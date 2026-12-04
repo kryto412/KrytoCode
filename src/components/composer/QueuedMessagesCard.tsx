@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import Icon from '../Icon';
+
+export interface QueuedItem {
+  id: number;
+  threadId: string;
+  text: string;
+}
+
+interface Props {
+  items: QueuedItem[];
+  paused: boolean;
+  onSendNow: (id: number) => void;
+  onEdit: (id: number) => void;
+  onDelete: (id: number) => void;
+}
+
+export default function QueuedMessagesCard({ items, paused, onSendNow, onEdit, onDelete }: Props) {
+  const [collapsed, setCollapsed] = useState(false);
+
+  if (!items.length) return null;
+
+  return (
+    <section
+      aria-label="Queued Messages"
+      className="animate-pop mb-2 overflow-hidden rounded-2xl border border-[var(--border)] bg-surface shadow-lg"
+    >
+      <header className="flex items-center justify-between gap-2 px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="text-xs font-medium text-ink">Queued Messages</span>
+          <span className="grid min-w-5 place-items-center rounded-full bg-raised px-1.5 py-0.5 text-[11px] font-medium text-ink">
+            {items.length}
+          </span>
+          <span className="truncate text-xs text-muted">
+            {paused ? 'Paused — click Send now or edit' : 'Sends after agent finishes working'}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="icon-btn size-7"
+          aria-label={collapsed ? 'Expand queued messages' : 'Collapse queued messages'}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          <span className={`transition-transform duration-150 ${collapsed ? '-rotate-90' : ''}`}>
+            <Icon name="chevron" size={14} />
+          </span>
+        </button>
+      </header>
+
+      {!collapsed && (
+        <ul className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
+          {items.map((item) => (
+            <li key={item.id} className="group flex items-center justify-between gap-2 px-3 py-2 hover:bg-raised/40">
+              <p className="line-clamp-2 min-w-0 flex-1 text-xs leading-relaxed text-ink">{item.text}</p>
+              <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+                <button
+                  type="button"
+                  className="icon-btn size-7"
+                  aria-label="Send now"
+                  title="Send now"
+                  onClick={() => onSendNow(item.id)}
+                >
+                  <Icon name="arrowRight" size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn size-7"
+                  aria-label="Edit queued message"
+                  title="Edit"
+                  onClick={() => onEdit(item.id)}
+                >
+                  <Icon name="pencil" size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn size-7 hover:text-bad"
+                  aria-label="Delete queued message"
+                  title="Delete"
+                  onClick={() => onDelete(item.id)}
+                >
+                  <Icon name="trash" size={14} />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

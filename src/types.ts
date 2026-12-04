@@ -1,0 +1,84 @@
+import type { LlmProvider } from './lib/llm';
+import type { EffortLevel } from './types/ipc';
+
+export type { EffortLevel };
+
+export type Mode = 'chat' | 'project' | 'automation';
+export type Tier = 'free' | 'local' | 'paid';
+export type ThemeId = 'obsidian' | 'light' | 'midnight' | 'sand' | 'nord' | 'rose';
+
+/** Never, only when the message matches, or on every message. */
+export type SkillMode = 'off' | 'auto' | 'always';
+
+export interface Model {
+  /** `provider:modelId`, unique across providers. */
+  id: string;
+  modelId: string;
+  name: string;
+  provider: LlmProvider;
+  tier: Tier;
+}
+
+export interface Agent {
+  id: string;
+  name: string;
+  about: string;
+  modelId: string;
+}
+
+export interface Message {
+  id: number;
+  from: 'user' | 'agent';
+  text: string;
+  agent?: string;
+  tier?: Tier;
+  error?: boolean;
+  setup?: boolean;
+  checkpoint?: { workspaceDir: string; filesCount: number };
+  /** Names of the skills added to the request behind this reply. */
+  skills?: string[];
+}
+
+export interface Thread {
+  id: string;
+  folder: string;
+  title: string;
+  forkedFrom?: { id: string; title: string };
+  status?: 'working' | 'done' | 'review';
+  worktree?: { path: string; branch: string };
+}
+
+export interface Playbook {
+  id: string;
+  name: string;
+  agentId?: string;
+  steps: string[];
+  builtin?: boolean;
+}
+
+export interface Prefs {
+  theme: ThemeId;
+  layout: 'knowledge' | 'engineering';
+  permission: 'ask' | 'edit' | 'read';
+  /** Old global switch; now only the default for built-in skills with no choice yet. */
+  autoSkills: boolean;
+  /** Keyed by built-in skill id, or by SKILL.md path for folder skills. */
+  skillModes: Record<string, SkillMode>;
+  localFirst: boolean;
+  sendKey: 'enter' | 'mod-enter';
+  whileBusy: 'queue' | 'interrupt';
+  /** Application, notification and plugin switches, keyed by id. */
+  flags: Record<string, boolean>;
+  disabledProviders: LlmProvider[];
+  hiddenModelIds: string[];
+  /** Hex colour, or '' to use the theme's own accent. */
+  accent: string;
+  density: 'comfortable' | 'compact';
+  fontSize: 'small' | 'medium' | 'large';
+  showQuotaIndicator: boolean;
+  quotaIndicatorMode: 'auto' | 'tokens' | 'off';
+  showNextSteps: boolean;
+  clipboardErrorHint: boolean;
+  quickAskShortcut: string;
+  customMcps: { name: string; command: string }[];
+}

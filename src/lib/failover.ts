@@ -1,0 +1,43 @@
+// Which model answers next when one fails. Pure, no imports, so it is easy to test.
+
+/** Failures another model may not share. Budget caps and bad input are not among them. */
+export const shouldFailover = (message: string): boolean =>
+  /HTTP (404|408|429|5\d\d)|rate.?limit|limit reached|overloaded|unavailable|timed? ?out|timeout|cannot reach|empty reply|no-route|did not start|not installed|no api key|exceeded.*quota|resource.?exhausted|upstream|^OpenCode(:| model error)/i.test(message);
+
+interface Candidate {
+  provider: string;
+  modelId: string;
+  tier?: string;
+}
+
+const ORDER = ['llamacpp', 'lmstudio', 'ollama', 'opencode/google', 'openrouter', 'google', 'groq', 'mistral', 'nvidia', 'kilo', 'pollinations', 'ovh', 'opencode'];
+const KEYLESS = ['kilo', 'pollinations', 'ovh'];
+const LOCAL = ['llamacpp', 'lmstudio', 'ollama'];
+
+/** An account connected inside OpenCode counts as its own provider. */
+const source = (m: { provider: string; modelId: string }) =>
+  m.provider === 'opencode' && m.modelId.includes('/') ? `opencode/${m.modelId.split('/')[0]}` : m.provider;
+
+/** Free and local models to try after `current`: local first (after the quick keyless ones if one of those failed), one per provider. */
+export function fallbackOrder<T extends Candidate>(models: T[], current: { provider: string; modelId: string }): T[] {
+  const rank = (m: T) => {
+    // Catalog providers go just before OpenCode's shared free models.
+    if (m.provider.startsWith('md:')) return ORDER.indexOf('opencode') - 0.5;
+    if (KEYLESS.includes(current.provider) && LOCAL.includes(m.provider)) return ORDER.indexOf('opencode') - 0.25;
+    const i = ORDER.indexOf(source(m));
+    return i < 0 ? ORDER.length : i;
+  };
+  const auto = (m: T) => Number(m.modelId === 'openrouter/free' || m.modelId === 'kilo-auto/free');
+  const used = new Set<string>();
+  return models
+    .filter((m) => (m.tier === 'free' || m.tier === 'local') && !(m.provider === current.provider && m.modelId === current.modelId))
+    // OpenCode has already walked all of its own free models by the time it reports a failure.
+    .filter((m) => !(source(current).startsWith('opencode') && source(m) === source(current)))
+    .sort((a, b) => rank(a) - rank(b) || auto(b) - auto(a))
+    .filter((m) => {
+      if (used.has(source(m))) return false;
+      used.add(source(m));
+      return true;
+    })
+    .slice(0, 4);
+}

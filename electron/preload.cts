@@ -1,0 +1,144 @@
+// Sandboxed preload: exposes a fixed API, never ipcRenderer itself.
+import type { AetherApi, ApprovalRequest, DownloadProgress, ModelsView, ProviderQuota, QuickAskPayload } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
+import electron = require('electron');
+
+const { contextBridge, ipcRenderer } = electron;
+const call = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
+
+const api: AetherApi = {
+  config: {
+    get: () => call('config:get'),
+    setAgent: (agentId, patch) => call('config:set-agent', agentId, patch),
+    setBaseUrl: (provider, url) => call('config:set-base-url', provider, url),
+    setBudget: (provider, budget) => call('config:set-budget', provider, budget),
+    setLocalFirst: (enabled) => call('config:set-local-first', enabled),
+    setCustomProvider: (custom) => call('config:set-custom-provider', custom),
+  },
+  local: {
+    status: () => call('local:status'),
+    searchHf: (query) => call('local:hf-search', query),
+    download: (modelId, filename, url) => call('local:download', modelId, filename, url),
+    cancelDownload: (filename) => call('local:cancel-download', filename),
+    load: (filename) => call('local:load', filename),
+    unload: () => call('local:unload'),
+    onProgress: (listener) => {
+      const forward = (_event: unknown, progress: DownloadProgress) => listener(progress);
+      ipcRenderer.on('local:download-progress', forward);
+      return () => void ipcRenderer.removeListener('local:download-progress', forward);
+    },
+  },
+  agents: {
+    create: (agent) => call('agents:create', agent),
+    remove: (agentId) => call('agents:remove', agentId),
+  },
+  models: {
+    list: () => call('models:list'),
+    refresh: () => call('models:refresh'),
+    syncFree: () => call('openrouter:syncFree'),
+    detectOllama: () => call('local:detectOllama'),
+    onChange: (listener) => {
+      const forward = (_event: unknown, models: ModelsView) => listener(models);
+      ipcRenderer.on('models:changed', forward);
+      return () => void ipcRenderer.removeListener('models:changed', forward);
+    },
+  },
+  keys: {
+    set: (provider, key) => call('keys:set', provider, key),
+    delete: (provider) => call('keys:delete', provider),
+  },
+  providers: {
+    catalog: () => call('providers:catalog'),
+    connect: (id, key) => call('providers:connect', id, key),
+    opencodeLogin: (account) => call('providers:opencode-login', account),
+    opencodeRefresh: () => call('providers:opencode-refresh'),
+  },
+  orchestrator: {
+    plan: (prompt, options) => call('orchestrator:plan', prompt, options),
+    run: (prompt, options) => call('orchestrator:run', prompt, options),
+  },
+  chat: {
+    send: async (id, request) => {
+      const error = await call('chat:send', id, request);
+      if (error) throw new Error(error);
+    },
+    abort: (id) => call('chat:abort', id),
+    onDelta: (listener) => {
+      const forward = (_event: unknown, id: string, text: string) => listener(id, text);
+      ipcRenderer.on('chat:delta', forward);
+      return () => void ipcRenderer.removeListener('chat:delta', forward);
+    },
+  },
+  auth: {
+    awaitCode: () => call('auth:await-code'),
+  },
+  quota: {
+    get: () => call('quota:get'),
+    ring: (provider, modelId) => call('quota:ring', provider, modelId),
+    onChange: (listener) => {
+      const forward = (_event: unknown, quotas: ProviderQuota[]) => listener(quotas);
+      ipcRenderer.on('quota:changed', forward);
+      return () => void ipcRenderer.removeListener('quota:changed', forward);
+    },
+  },
+  skills: {
+    list: () => call('skills:list'),
+    context: (message, modes) => call('skills:context', message, modes),
+    setEnabled: (enabled) => call('skills:set-enabled', enabled),
+    pin: (skillId, pinned) => call('skills:pin', skillId, pinned),
+    addFolder: () => call('skills:add-folder'),
+    removeFolder: (dir) => call('skills:remove-folder', dir),
+  },
+  checkpoints: {
+    pickWorkspace: () => call('checkpoints:pick-workspace'),
+    capture: (workspaceDir, messageId, files) => call('checkpoints:capture', workspaceDir, messageId, files),
+    finalize: (workspaceDir, messageId) => call('checkpoints:finalize', workspaceDir, messageId),
+    diff: (workspaceDir, messageId) => call('checkpoints:diff', workspaceDir, messageId),
+    revert: (workspaceDir, messageId) => call('checkpoints:revert', workspaceDir, messageId),
+    hunks: (workspaceDir, messageId) => call('checkpoints:hunks', workspaceDir, messageId),
+    applyHunks: (workspaceDir, messageId, rejected) => call('checkpoints:apply-hunks', workspaceDir, messageId, rejected),
+  },
+  symbols: {
+    index: (workspaceDir) => call('symbols:index', workspaceDir),
+    read: (workspaceDir, file, startLine, endLine) => call('symbols:read', workspaceDir, file, startLine, endLine),
+  },
+  verify: {
+    run: (workspaceDir, command) => call('verify:run', workspaceDir, command),
+  },
+  worktrees: {
+    list: (workspaceDir) => call('worktree:list', workspaceDir),
+    create: (workspaceDir, name) => call('worktree:create', workspaceDir, name),
+    merge: (workspaceDir, worktreePath) => call('worktree:merge', workspaceDir, worktreePath),
+    remove: (workspaceDir, worktreePath) => call('worktree:remove', workspaceDir, worktreePath),
+  },
+  agent: {
+    onApproval: (listener) => {
+      const forward = (_event: unknown, request: ApprovalRequest) => listener(request);
+      ipcRenderer.on('agent:approval', forward);
+      return () => void ipcRenderer.removeListener('agent:approval', forward);
+    },
+    onApprovalClosed: (listener) => {
+      const forward = (_event: unknown, id: string) => listener(id);
+      ipcRenderer.on('agent:approval-closed', forward);
+      return () => void ipcRenderer.removeListener('agent:approval-closed', forward);
+    },
+    respond: (id, approved) => call('agent:respond', id, approved),
+  },
+  window: {
+    setTheme: (color, symbolColor) => call('window:set-theme', color, symbolColor),
+  },
+  quickAsk: {
+    hide: () => call('quick-ask:hide'),
+    openInMain: (payload) => call('quick-ask:open-in-main', payload),
+    setShortcut: (accelerator) => call('quick-ask:set-shortcut', accelerator),
+    onContinue: (listener) => {
+      const forward = (_event: unknown, payload: QuickAskPayload) => listener(payload);
+      ipcRenderer.on('quick-ask:continue', forward);
+      return () => void ipcRenderer.removeListener('quick-ask:continue', forward);
+    },
+  },
+  clipboard: {
+    readText: () => call('clipboard:read-text'),
+  },
+};
+
+contextBridge.exposeInMainWorld('aether', api);

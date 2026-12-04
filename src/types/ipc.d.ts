@@ -1,0 +1,439 @@
+// IPC contract shared by main, preload and renderer. Declarations only.
+
+export type ProviderId =
+  | 'openrouter'
+  | 'google'
+  | 'groq'
+  | 'mistral'
+  | 'nvidia'
+  | 'deepseek'
+  | 'xai'
+  | 'ollama'
+  | 'lmstudio'
+  /** A GGUF file served by KrytoCode's own llama-server. */
+  | 'llamacpp'
+  | 'anthropic'
+  | 'openai'
+  | 'custom'
+  | 'opencode'
+  /** Free providers that need no key. */
+  | 'kilo'
+  | 'pollinations'
+  | 'ovh'
+  /** A provider added from the models.dev catalog. */
+  | `md:${string}`;
+export type Permission = 'read' | 'edit';
+export type EffortLevel = 'auto' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'standard' | 'deep';
+
+export interface ModelRef {
+  provider: ProviderId;
+  modelId: string;
+}
+
+export interface ModelInfo {
+  provider: ProviderId;
+  id: string;
+  name: string;
+  free: boolean;
+  local: boolean;
+  coding: boolean;
+}
+
+export interface ModelsView {
+  models: Partial<Record<ProviderId, ModelInfo[]>>;
+  syncedAt: Partial<Record<ProviderId, string>>;
+  ollamaRunning: boolean;
+  /** Where LM Studio answered on the last check. */
+  lmstudioUrl?: string;
+  /** Why a provider's last sync failed. */
+  errors: Partial<Record<ProviderId, string>>;
+}
+
+export interface ChatRequest extends ModelRef {
+  system: string;
+  messages: { role: 'user' | 'assistant'; content: string }[];
+  effort?: EffortLevel;
+  /** Set to let the model use tools in this workspace. */
+  agent?: AgentRun;
+}
+
+/** 'edit' applies edits without asking (commands still ask); 'ask' asks for both; 'read' refuses both. */
+export type AgentPermission = 'edit' | 'ask' | 'read';
+
+export interface AgentRun {
+  workspaceDir: string;
+  /** The reply's message id; file changes are recorded in its checkpoint. */
+  messageId: number;
+  permission: AgentPermission;
+}
+
+export interface ApprovalRequest {
+  id: string;
+  /** The chat request this belongs to. */
+  requestId: string;
+  tool: 'edit' | 'command';
+  title: string;
+  detail: string;
+}
+
+export interface AgentConfig {
+  name: string;
+  /** Used as the agent's instructions. */
+  about: string;
+  builtin: boolean;
+  /** Null means the router chooses. */
+  provider: ProviderId | null;
+  modelId: string | null;
+  permission: Permission;
+  /** While true, provider and model cannot change without unlocking first. */
+  locked: boolean;
+}
+
+export interface Budget {
+  monthlyTokens?: number;
+  monthlyUsd?: number;
+  /** User-entered prices, needed to turn tokens into USD. */
+  usdPerMInput?: number;
+  usdPerMOutput?: number;
+}
+
+export interface CustomProviderConfig {
+  name: string;
+  baseUrl: string;
+  modelId?: string;
+}
+
+/** A provider offered by the models.dev catalog. */
+export interface CatalogProvider {
+  id: ProviderId;
+  name: string;
+  /** Where the API key will be sent. */
+  host: string;
+  docUrl?: string;
+  total: number;
+  /** Models the catalog prices at zero. */
+  free: number;
+}
+
+export interface ConfigView {
+  /** Connected catalog providers. */
+  catalog: Partial<Record<ProviderId, { name: string }>>;
+  agents: Record<string, AgentConfig>;
+  baseUrls: Partial<Record<ProviderId, string>>;
+  budgets: Partial<Record<ProviderId, Budget>>;
+  skills: { enabled: boolean; dirs: string[]; pinned: string[] };
+  routing: { localFirst: boolean };
+  customProvider?: CustomProviderConfig | null;
+  /** Key presence only; key material never leaves the main process. */
+  keys: Partial<Record<ProviderId, { last4: string }>>;
+}
+
+export interface Usage {
+  input: number;
+  output: number;
+}
+
+export interface ProviderQuota {
+  provider: ProviderId;
+  session: Usage;
+  month: Usage;
+  budget: Budget | null;
+  /** 0-100, or null when no cap or live header/subscription reading exists. */
+  remainingPct: number | null;
+  source: 'budget' | 'subscription' | 'headers' | 'unmetered';
+  resetsAt: string | null;
+}
+
+export interface QuotaRing {
+  unlimited: boolean;
+  /** Null when a paid model has no cap to measure against. */
+  remainingPct: number | null;
+  source: ProviderQuota['source'];
+}
+
+export interface SkillInfo {
+  id: string;
+  name: string;
+  description: string;
+  path: string;
+  /** Characters of this skill that reach the model when it is used. */
+  size: number;
+  pinned: boolean;
+}
+
+export interface RouteStep extends ModelRef {
+  agentId: string;
+  task: string;
+  permission: Permission;
+  matched: string[];
+  /** Why this model was picked. */
+  reason: string;
+}
+
+export interface RunOptions {
+  /** 'default' if omitted, 'orchestrator', or any agent id. */
+  agentId?: string;
+  model?: ModelRef;
+  /** 'read' lowers every step to read-only. */
+  permission?: Permission;
+}
+
+export interface TraceStep extends RouteStep {
+  skills: string[];
+  status: 'planned' | 'done' | 'error';
+  result: string;
+  seconds: number;
+  usage: Usage;
+}
+
+export interface Trace {
+  steps: TraceStep[];
+}
+
+export type RamFit = 'Fits comfortably' | 'Tight fit' | 'Too large';
+
+export interface HfGgufFile {
+  filename: string;
+  quant: string;
+  sizeBytes: number;
+  fit: RamFit;
+  url: string;
+}
+
+export interface HfModelResult {
+  id: string;
+  downloads: number;
+  likes: number;
+  files: HfGgufFile[];
+}
+
+export interface LocalModelFile {
+  filename: string;
+  path: string;
+  sizeBytes: number;
+  fit: RamFit;
+  loaded: boolean;
+}
+
+export interface LocalRuntimeStatus {
+  totalRamBytes: number;
+  modelsDir: string;
+  loadedFilename: string | null;
+  runtime: 'llama-server' | 'ollama' | 'lmstudio' | 'none';
+  endpoint: string | null;
+  models: LocalModelFile[];
+}
+
+export interface DownloadProgress {
+  modelId: string;
+  filename: string;
+  downloadedBytes: number;
+  totalBytes: number;
+  speedBps: number;
+  status: 'downloading' | 'done' | 'error' | 'cancelled';
+  error?: string;
+}
+
+export interface LoadLocalResult {
+  ok: boolean;
+  needsRuntime?: boolean;
+  downloadUrl?: string;
+  endpoint?: string;
+  error?: string;
+}
+
+export interface CheckpointDiffLine {
+  type: 'ctx' | 'add' | 'del';
+  text: string;
+}
+
+export interface CheckpointFileDiff {
+  path: string;
+  lines: CheckpointDiffLine[];
+}
+
+export interface CheckpointDiff {
+  messageId: number;
+  createdAt: string;
+  files: CheckpointFileDiff[];
+}
+
+export interface SymbolInfo {
+  name: string;
+  kind: 'function' | 'class' | 'component' | 'type';
+  /** Workspace-relative path with forward slashes. */
+  file: string;
+  startLine: number;
+  endLine: number;
+  exported: boolean;
+}
+
+export interface SymbolBlock {
+  text: string;
+  startLine: number;
+  endLine: number;
+  /** True when the block was cut to the 60-line mention limit. */
+  truncated: boolean;
+}
+
+export interface VerifyResult {
+  ok: boolean;
+  exitCode: number;
+  /** Only the failing lines, at most 40. */
+  errors: string[];
+}
+
+export interface WorktreeInfo {
+  path: string;
+  branch: string | null;
+  head: string;
+  isMain: boolean;
+}
+
+export interface HunkLine {
+  type: 'ctx' | 'add' | 'del';
+  text: string;
+}
+
+export interface DiffHunk {
+  id: number;
+  oldStart: number;
+  newStart: number;
+  lines: HunkLine[];
+}
+
+export interface FileHunks {
+  path: string;
+  hunks: DiffHunk[];
+}
+
+export interface QuickAskPayload {
+  prompt: string;
+  reply: string;
+  modelName?: string;
+}
+
+export interface AetherApi {
+  config: {
+    get(): Promise<ConfigView>;
+    setAgent(agentId: string, patch: Partial<AgentConfig>): Promise<ConfigView>;
+    setBaseUrl(provider: ProviderId, url: string): Promise<ConfigView>;
+    setBudget(provider: ProviderId, budget: Budget | null): Promise<ConfigView>;
+    setLocalFirst(enabled: boolean): Promise<ConfigView>;
+    /** A blank key keeps the saved one while the address is unchanged. */
+    setCustomProvider(custom: CustomProviderConfig & { key?: string; removeKey?: boolean }): Promise<{ config: ConfigView; models: ModelsView; verified: boolean }>;
+  };
+  local: {
+    status(): Promise<LocalRuntimeStatus>;
+    searchHf(query: string): Promise<HfModelResult[]>;
+    download(modelId: string, filename: string, url: string): Promise<void>;
+    cancelDownload(filename: string): Promise<void>;
+    load(filename: string): Promise<LoadLocalResult>;
+    unload(): Promise<LocalRuntimeStatus>;
+    onProgress(listener: (progress: DownloadProgress) => void): () => void;
+  };
+  agents: {
+    create(agent: { id: string; name: string; about: string; permission?: Permission }): Promise<ConfigView>;
+    remove(agentId: string): Promise<ConfigView>;
+  };
+  models: {
+    list(): Promise<ModelsView>;
+    refresh(): Promise<ModelsView>;
+    syncFree(): Promise<ModelInfo[]>;
+    detectOllama(): Promise<{ running: boolean; models: ModelInfo[] }>;
+    onChange(listener: (models: ModelsView) => void): () => void;
+  };
+  keys: {
+    set(provider: ProviderId, key: string): Promise<ConfigView>;
+    delete(provider: ProviderId): Promise<ConfigView>;
+  };
+  providers: {
+    catalog(): Promise<CatalogProvider[]>;
+    /** Checks the key, pins the provider's address and adds its models. */
+    /** `verified` is false when the provider offered no free way to test the key. */
+    connect(id: ProviderId, key: string): Promise<{ config: ConfigView; models: ModelsView; verified: boolean }>;
+    /** Opens a terminal running OpenCode's own sign-in. */
+    opencodeLogin(account: 'github-copilot' | 'openai'): Promise<{ ok: boolean; error?: string }>;
+    /** Restarts the OpenCode backend so new sign-ins show up. */
+    opencodeRefresh(): Promise<ModelsView>;
+  };
+  orchestrator: {
+    plan(prompt: string, options?: RunOptions): Promise<Trace>;
+    run(prompt: string, options?: RunOptions): Promise<Trace>;
+  };
+  chat: {
+    /** Resolves when the reply is complete; rejects with a readable reason. */
+    send(id: string, request: ChatRequest): Promise<void>;
+    abort(id: string): Promise<void>;
+    onDelta(listener: (id: string, text: string) => void): () => void;
+  };
+  auth: {
+    /** Resolves with the OAuth code sent to the loopback redirect. */
+    awaitCode(): Promise<string>;
+  };
+  quota: {
+    get(): Promise<ProviderQuota[]>;
+    ring(provider: ProviderId, modelId: string): Promise<QuotaRing>;
+    onChange(listener: (quotas: ProviderQuota[]) => void): () => void;
+  };
+  skills: {
+    list(): Promise<SkillInfo[]>;
+    /** The text to add to one message for the folder skills the user switched on. */
+    context(message: string, modes: Record<string, 'off' | 'auto' | 'always'>): Promise<{ text: string; names: string[] }>;
+    setEnabled(enabled: boolean): Promise<ConfigView>;
+    pin(skillId: string, pinned: boolean): Promise<ConfigView>;
+    /** Opens a native folder picker; the chosen folder becomes trusted. */
+    addFolder(): Promise<ConfigView>;
+    removeFolder(dir: string): Promise<ConfigView>;
+  };
+  checkpoints: {
+    pickWorkspace(): Promise<string | null>;
+    capture(workspaceDir: string, messageId: number, files?: string[]): Promise<{ filesCount: number }>;
+    finalize(workspaceDir: string, messageId: number): Promise<{ filesCount: number }>;
+    diff(workspaceDir: string, messageId: number): Promise<CheckpointDiff>;
+    revert(workspaceDir: string, messageId: number): Promise<{ ok: boolean; restoredCount: number }>;
+    /** The checkpoint's changes grouped into hunks. */
+    hunks(workspaceDir: string, messageId: number): Promise<FileHunks[]>;
+    /** Reverts the rejected hunks on disk; accepted hunks stay as written. */
+    applyHunks(workspaceDir: string, messageId: number, rejected: { path: string; hunkIds: number[] }[]): Promise<{ revertedCount: number }>;
+  };
+  symbols: {
+    /** Cached per project; only files changed since the last call are re-scanned. */
+    index(workspaceDir: string): Promise<SymbolInfo[]>;
+    read(workspaceDir: string, file: string, startLine: number, endLine: number): Promise<SymbolBlock>;
+  };
+  verify: {
+    /** Runs the check command (default `npx tsc --noEmit`) in the workspace. */
+    run(workspaceDir: string, command?: string): Promise<VerifyResult>;
+  };
+  worktrees: {
+    list(workspaceDir: string): Promise<WorktreeInfo[]>;
+    create(workspaceDir: string, name: string): Promise<WorktreeInfo>;
+    merge(workspaceDir: string, worktreePath: string): Promise<{ merged: boolean; message: string }>;
+    remove(workspaceDir: string, worktreePath: string): Promise<void>;
+  };
+  agent: {
+    onApproval(listener: (request: ApprovalRequest) => void): () => void;
+    /** Fires when a pending approval is no longer needed (answered elsewhere or the run stopped). */
+    onApprovalClosed(listener: (id: string) => void): () => void;
+    respond(id: string, approved: boolean): Promise<void>;
+  };
+  window: {
+    setTheme(color: string, symbolColor: string): Promise<void>;
+  };
+  quickAsk: {
+    hide(): Promise<void>;
+    openInMain(payload: QuickAskPayload): Promise<void>;
+    setShortcut(accelerator: string): Promise<{ ok: boolean; error?: string }>;
+    onContinue(listener: (payload: QuickAskPayload) => void): () => void;
+  };
+  clipboard: {
+    readText(): Promise<string>;
+  };
+}
+
+declare global {
+  interface Window {
+    aether?: AetherApi;
+  }
+}

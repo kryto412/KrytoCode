@@ -1,0 +1,76 @@
+// The real window: a fresh profile must pick LM Studio first, and fall back when it fails.
+// Run: npm run build && electron test/ui-local.mjs
+import { app, BrowserWindow } from 'electron';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { registerIpc } from '../dist-electron/electron/ipc.js';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dataDir = mkdtempSync(path.join(tmpdir(), 'kc-ui-'));
+app.setPath('userData', dataDir);
+// Keep the test offline: hide any real OpenCode install from the backend.
+process.env.USERPROFILE = dataDir; // no real `lms` either
+process.env.LOCALAPPDATA = dataDir;
+process.env.APPDATA = dataDir;
+
+app.whenReady().then(async () => {
+  try {
+    const indexHtml = path.join(root, 'dist/index.html');
+    const replies = {
+      'http://127.0.0.1:1234/api/v0/models': { data: [{ id: 'qwen/qwen3.5-9b', type: 'vlm' }] },
+      'https://openrouter.ai/api/v1/models': { data: [{ id: 'a/one:free', context_length: 8000, top_provider: {} }] },
+      // A key is checked against the account before it is saved.
+      'https://openrouter.ai/api/v1/auth/key': { data: {} },
+    };
+    const calls = [];
+    const { refresh } = registerIpc({
+      dataDir,
+      appUrl: pathToFileURL(indexHtml).href,
+      fetch: async (url) => {
+        if (!(url in replies)) throw new Error('offline');
+        return new Response(JSON.stringify(replies[url]));
+      },
+      complete: async ({ provider, modelId, baseUrl, onDelta }) => {
+        calls.push([provider, modelId, baseUrl]);
+        if (provider === 'lmstudio') throw new Error('LM Studio returned HTTP 500. model crashed');
+        onDelta?.('ANSWER FROM FALLBACK');
+        return { text: 'ANSWER FROM FALLBACK', usage: { input: 1, output: 1 } };
+      },
+    });
+    const win = new BrowserWindow({
+      show: false,
+      width: 1280,
+      height: 800,
+      webPreferences: { sandbox: true, contextIsolation: true, preload: path.join(root, 'dist-electron/electron/preload.cjs') },
+    });
+    await win.loadFile(indexHtml);
+    await win.webContents.executeJavaScript(`window.aether.keys.set('openrouter', 'test-key-not-real-0000')`);
+    await refresh();
+    await win.loadFile(indexHtml);
+
+    const body = await win.webContents.executeJavaScript(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      await wait(2000);
+      const box = document.querySelector('textarea');
+      if (!box) return 'NO TEXTAREA: ' + document.body.innerText;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, 'hello there');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait(200);
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await wait(3000);
+      return document.body.innerText;
+    })()`);
+
+    assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['lmstudio', 'qwen/qwen3.5-9b'], ['openrouter', 'openrouter/free']], body);
+    assert.equal(calls[0][2], 'http://127.0.0.1:1234/v1');
+    assert.match(body, /ANSWER FROM FALLBACK/);
+    console.log('UI: local first, then fallback OK');
+    app.exit(0);
+  } catch (error) {
+    console.error(error);
+    app.exit(1);
+  }
+});

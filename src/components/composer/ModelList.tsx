@@ -1,0 +1,242 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { SearchField } from 'glisse';
+import { getEffortSpec } from '../../lib/effort';
+import { PROVIDER_NAMES } from '../../lib/platform';
+import { useStored } from '../../storage';
+import type { EffortLevel, Model, Tier } from '../../types';
+import Icon from '../Icon';
+
+const TABS: { id: Tier | 'all' | 'favorites' | 'recent'; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'free', label: 'Free' },
+  { id: 'favorites', label: 'Favorites' },
+  { id: 'recent', label: 'Recent' },
+  { id: 'local', label: 'Local' },
+  { id: 'paid', label: 'Paid' },
+];
+
+interface Props {
+  models: Model[];
+  selected: string;
+  effortByModel: Record<string, EffortLevel>;
+  onEffort: (modelId: string, effort: EffortLevel) => void;
+  onHideModel?: (modelId: string) => void;
+  onPick: (id: string) => void;
+}
+
+export default function ModelList({ models, selected, effortByModel, onEffort, onHideModel, onPick }: Props) {
+  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<Tier | 'all' | 'favorites' | 'recent'>('all');
+  const [favorites, setFavorites] = useStored<string[]>('kryto.modelFavorites', []);
+  const [recent, setRecent] = useStored<string[]>('kryto.modelRecent', []);
+  const [ctxMenu, setCtxMenu] = useState<{ model: Model; x: number; y: number } | null>(null);
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+  const menuRef = useRef<HTMLDivElement>(null);
+  const needle = query.trim().toLowerCase();
+
+  const toggleFav = (id: string) =>
+    setFavorites(favorites.includes(id) ? favorites.filter((f) => f !== id) : [...favorites, id]);
+
+  const pick = (id: string) => {
+    setRecent([id, ...recent.filter((r) => r !== id)].slice(0, 8));
+    onPick(id);
+  };
+
+  useLayoutEffect(() => {
+    if (!ctxMenu || !menuRef.current) return;
+    const rect = menuRef.current.getBoundingClientRect();
+    const pad = 8;
+    const left = Math.max(pad, Math.min(ctxMenu.x, window.innerWidth - rect.width - pad));
+    const top = Math.max(pad, Math.min(ctxMenu.y, window.innerHeight - rect.height - pad));
+    setMenuPos({ left, top });
+  }, [ctxMenu]);
+
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const onDown = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setCtxMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setCtxMenu(null);
+      }
+    };
+    const close = () => setCtxMenu(null);
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [ctxMenu]);
+
+  const shown = models.filter((m) => {
+    if (!`${m.name} ${m.id} ${PROVIDER_NAMES[m.provider]}`.toLowerCase().includes(needle)) return false;
+    if (tab === 'favorites') return favorites.includes(m.id);
+    if (tab === 'recent') return recent.includes(m.id);
+    if (tab === 'all') return true;
+    return m.tier === tab;
+  });
+
+  const sorted =
+    tab === 'recent'
+      ? [...shown].sort((a, b) => recent.indexOf(a.id) - recent.indexOf(b.id))
+      : shown;
+
+  const pinnedFavorites = tab === 'all' ? sorted.filter((m) => favorites.includes(m.id)) : [];
+  const rest = tab === 'all' ? sorted.filter((m) => !favorites.includes(m.id)) : sorted;
+  const providers = [...new Set(rest.map((m) => m.provider))];
+
+  /** A group that is all free (or all local) is tagged once, on its heading. */
+  const groupTag = (list: Model[]) => (list.every((m) => m.tier === 'free') ? 'Free' : list.every((m) => m.tier === 'local') ? 'Local' : null);
+
+  const renderRow = (m: Model, tagged = false) => {
+    const fav = favorites.includes(m.id);
+    const activeEffort = effortByModel[m.id];
+    return (
+      <li
+        key={m.id}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setMenuPos({ left: e.clientX, top: e.clientY });
+          setCtxMenu({ model: m, x: e.clientX, y: e.clientY });
+        }}
+        className="flex items-center gap-0.5 [contain-intrinsic-size:auto_32px] [content-visibility:auto]"
+      >
+        <button type="button" className="menu-item min-w-0 flex-1" aria-pressed={m.id === selected} onClick={() => pick(m.id)}>
+          <span className="min-w-0 flex-1 truncate">{m.name}</span>
+          {activeEffort && (
+            <span className="shrink-0 rounded bg-sidebar px-1.5 py-0.5 text-[11px] capitalize text-muted">
+              {activeEffort === 'deep' ? 'Deep think' : activeEffort}
+            </span>
+          )}
+          {!tagged && (m.tier === 'local' || (m.tier === 'free' && tab !== 'free')) && (
+            <span className="shrink-0 rounded bg-good/15 px-1.5 py-0.5 text-[11px] font-medium text-good">
+              {m.tier === 'local' ? 'Local' : 'Free'}
+            </span>
+          )}
+          {m.id === selected && <Icon name="check" />}
+        </button>
+        <button
+          type="button"
+          aria-label={fav ? `Unfavorite ${m.name}` : `Favorite ${m.name}`}
+          title={fav ? 'Remove from favorites' : 'Add to favorites'}
+          onClick={() => toggleFav(m.id)}
+          className={`grid size-7 shrink-0 place-items-center rounded-md text-xs hover:bg-raised ${fav ? 'text-warn' : 'text-muted/50 hover:text-ink'}`}
+        >
+          {fav ? '★' : '☆'}
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <>
+      <SearchField className="search-wide" size="md" aria-label="Search models" placeholder="Search models or providers…" value={query} onValueChange={setQuery} autoFocus />
+      <div role="group" aria-label="Model source" className="my-2 flex gap-0.5 rounded-full bg-canvas/60 p-0.5">
+        {TABS.filter((t) => t.id !== 'paid' || models.some((m) => m.tier === 'paid')).map((t) => (
+          <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)} className="min-h-7 flex-1 rounded-full px-1.5 text-xs whitespace-nowrap text-muted hover:text-ink aria-pressed:bg-accent aria-pressed:text-accent-ink">
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-2">
+        {pinnedFavorites.length > 0 && (
+          <section>
+            <h4 className="px-2 py-0.5 text-[11px] font-medium text-warn">Favorites</h4>
+            <ul>{pinnedFavorites.map((m) => renderRow(m))}</ul>
+          </section>
+        )}
+        {providers.map((provider) => {
+          const list = rest.filter((m) => m.provider === provider);
+          const tag = groupTag(list);
+          return (
+            <section key={provider}>
+              <div className="flex items-center gap-2 px-2.5 pb-1">
+                <h4 className="text-[11px] font-semibold tracking-wide text-muted">{PROVIDER_NAMES[provider]}</h4>
+                {tag && <span className="rounded-full border border-line-strong px-1.5 text-[10px] leading-4 text-muted">{tag}</span>}
+                <span aria-hidden="true" className="h-px flex-1 bg-line" />
+              </div>
+              <ul>{list.map((m) => renderRow(m, Boolean(tag)))}</ul>
+            </section>
+          );
+        })}
+      </div>
+      {!sorted.length && (
+        <p className="p-2 text-muted">
+          {!models.length ? 'No models yet. Open Settings → Models to sync free providers.' : 'No models match.'}
+        </p>
+      )}
+
+      {ctxMenu &&
+        createPortal(
+          <div
+            ref={menuRef}
+            data-model-context-menu="true"
+            role="menu"
+            aria-label={`Options for ${ctxMenu.model.name}`}
+            style={{ left: menuPos.left, top: menuPos.top }}
+            className="animate-pop fixed z-50 w-56 rounded-2xl border border-line-strong bg-surface p-1.5 shadow-2xl"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item text-xs"
+              onClick={() => {
+                toggleFav(ctxMenu.model.id);
+                setCtxMenu(null);
+              }}
+            >
+              <span>{favorites.includes(ctxMenu.model.id) ? '★' : '☆'}</span>
+              <span>{favorites.includes(ctxMenu.model.id) ? 'Remove from Favorites' : 'Add to Favorites'}</span>
+            </button>
+            {onHideModel && (
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item text-xs text-muted hover:text-bad"
+                onClick={() => {
+                  onHideModel(ctxMenu.model.id);
+                  setCtxMenu(null);
+                }}
+              >
+                <Icon name="close" size={12} />
+                <span>Hide this model</span>
+              </button>
+            )}
+            <div className="my-1 border-t border-[var(--border)]" />
+            <p className="px-2 py-1 text-[11px] font-medium text-muted">Model effort</p>
+            {(() => {
+              const spec = getEffortSpec(ctxMenu.model.provider, ctxMenu.model.modelId);
+              if (!spec.options.length) {
+                return <p className="px-2 py-1 text-xs text-muted">Not supported</p>;
+              }
+              const current = effortByModel[ctxMenu.model.id];
+              return spec.options.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={current === opt.id}
+                  className="menu-item justify-between text-xs"
+                  onClick={() => {
+                    onEffort(ctxMenu.model.id, opt.id);
+                    setCtxMenu(null);
+                  }}
+                >
+                  <span>{opt.label}</span>
+                  {current === opt.id && <Icon name="check" size={14} />}
+                </button>
+              ));
+            })()}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

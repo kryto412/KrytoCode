@@ -1,0 +1,468 @@
+// Registers every IPC handler. Each one checks the sender and validates its arguments.
+import { BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainInvokeEvent } from 'electron';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, ProviderId, QuickAskPayload, RunOptions } from '../src/types/ipc.js';
+
+const EFFORTS = new Set<EffortLevel>(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'standard', 'deep']);
+import { ProviderCatalog } from './backend/catalog.js';
+import { CheckpointManager } from './backend/checkpoints.js';
+import { assertProvider, assertText, Config } from './backend/config.js';
+import { ensureLmStudio } from './backend/lmstudio.js';
+import { LocalHub } from './backend/localHub.js';
+import { ModelRegistry, type Fetch } from './backend/models.js';
+import { listModels } from '../src/lib/llm.js';
+import { Orchestrator } from './backend/orchestrator.js';
+import { complete, type Complete } from './backend/providers.js';
+import { log, OpenCodeBackend, openCodeLogin } from './backend/opencode.js';
+import { openRouterQuota, QuotaTracker } from './backend/quota.js';
+import { waitForOAuthCode } from './backend/oauth.js';
+import { SymbolIndexer } from './backend/symbols.js';
+import { runCheck } from './backend/verify.js';
+import { createWorktree, listWorktrees, mergeWorktree, removeWorktree } from './backend/worktrees.js';
+import { chosenSkills, injectedSize, scanSkills, skillContext } from './backend/skills.js';
+import { Vault } from './backend/vault.js';
+
+export interface IpcOptions {
+  dataDir: string;
+  /** Only frames loaded from this URL may call the handlers. */
+  appUrl: string;
+  setTitlebarTheme?(color: string, symbolColor: string): void;
+  complete?: Complete;
+  fetch?: Fetch;
+  quickAsk?: {
+    hide(): void;
+    openInMain(payload: QuickAskPayload): void;
+    setShortcut(accelerator: string): { ok: boolean; error?: string };
+  };
+}
+
+/** Returns `refresh`, which the app calls once at startup to detect and sync models. */
+export function registerIpc({ dataDir, appUrl, complete: completeWith = complete, fetch: fetcher = fetch, quickAsk, setTitlebarTheme }: IpcOptions) {
+  const config = new Config(dataDir, [path.join(dataDir, 'skills'), path.join(homedir(), '.claude', 'skills')]);
+  const vault = new Vault(dataDir, safeStorage);
+  const quota = new QuotaTracker(dataDir, () => config.data.budgets);
+  const registry = new ModelRegistry(dataDir, fetcher);
+  const localHub = new LocalHub(fetcher);
+  const catalog = new ProviderCatalog(dataDir, fetcher);
+  quota.extraProviders = () => config.providerIds().filter((id) => id.startsWith('md:'));
+  const checkpoints = new CheckpointManager();
+  const symbols = new SymbolIndexer();
+  quota.register(openRouterQuota(() => vault.get('openrouter'), fetcher));
+  const opencode = new OpenCodeBackend(path.join(dataDir, 'opencode-workspace'));
+  // OpenCode free models need no key; every other provider keeps its direct BYOK/local path.
+  const route: Complete = (request) => (request.provider === 'opencode' ? opencode.complete(request) : completeWith(request));
+  const orchestrator = new Orchestrator(config, vault, quota, registry, route);
+
+  const broadcast = (channel: string, payload: unknown) => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload);
+  };
+  const modelsChanged = () => broadcast('models:changed', registry.view());
+
+  const detectOllama = async () => {
+    const found = await registry.detectOllama(config.data.baseUrls.ollama);
+    modelsChanged();
+    return found;
+  };
+  /** Settles once the latest LM Studio check, which may be starting its server, is over. */
+  let localReady: Promise<unknown> = Promise.resolve();
+  const detectLmStudio = () => {
+    const check = ensureLmStudio(() => registry.detectLmStudio(config.data.baseUrls.lmstudio)).then((up) => {
+      if (!up) registry.clear('lmstudio');
+    });
+    localReady = check.catch(() => {});
+    return check;
+  };
+  const syncFree = async () => {
+    const free = await registry.syncOpenRouterFree();
+    modelsChanged();
+    return free;
+  };
+  /** A provider that cannot be reached keeps its cached list; the reason is shown in Settings. */
+  const syncProvider = async (provider: ProviderId) => {
+    try {
+      let problem: string | null = null;
+      if (provider === 'opencode') {
+        registry.setModels('opencode', await opencode.models());
+      } else if (provider === 'ollama') await detectOllama();
+      else if (provider === 'lmstudio') await detectLmStudio();
+      else if (provider === 'openrouter') await syncFree();
+      else if (provider === 'kilo' || provider === 'pollinations' || provider === 'ovh') await registry.syncKeyed(provider, null);
+      else if (provider === 'custom') {
+        const base = config.data.baseUrls.custom;
+        const manual = config.data.customProvider?.modelId;
+        if (base) await registry.syncKeyed(provider, vault.get(provider), base, () => config.data.baseUrls.custom === base, manual);
+      } else if (provider.startsWith('md:')) {
+        // Only the model list is refreshed; the address stays the one pinned at connect time.
+        if (vault.has(provider)) registry.setModels(provider, (await catalog.find(provider)).models);
+      } else {
+        const key = vault.get(provider);
+        if (key) await registry.syncKeyed(provider, key, undefined, () => vault.has(provider));
+      }
+      registry.setError(provider, problem);
+    } catch (error) {
+      if (provider === 'opencode') log(`model sync failed: ${error instanceof Error ? error.message : String(error)}`);
+      registry.setError(provider, error instanceof Error ? error.message : String(error));
+    }
+    modelsChanged();
+  };
+  const refresh = async () => {
+    await Promise.all(config.providerIds().map(syncProvider));
+    return registry.view();
+  };
+
+  const runOptions = (value: unknown): RunOptions => {
+    if (value === undefined) return {};
+    if (typeof value !== 'object' || !value) throw new Error('Invalid options');
+    const { agentId, model, permission } = value as RunOptions;
+    return {
+      agentId: agentId === undefined ? undefined : assertText(agentId, 'agent id', 40),
+      model: model === undefined ? undefined : { provider: assertProvider(model.provider), modelId: assertText(model.modelId, 'model id') },
+      permission: permission === 'read' ? 'read' : undefined,
+    };
+  };
+
+  const view = (): ConfigView => ({ ...structuredClone(config.data), keys: vault.summary() });
+
+  const handle = (channel: string, fn: (...args: any[]) => unknown) => {
+    ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+      if (event.senderFrame?.url.split(/[?#]/)[0] !== appUrl) throw new Error('Untrusted sender');
+      return fn(...args, event);
+    });
+  };
+
+  handle('config:get', view);
+  handle('config:set-agent', (agentId, patch) => (config.setAgent(agentId, patch), view()));
+  handle('config:set-base-url', async (provider, url) => {
+    const id = assertProvider(provider);
+    config.setBaseUrl(id, url);
+    vault.delete(id); // a saved key must not follow to a new host
+    registry.clear(id);
+    await syncProvider(id);
+    return view();
+  });
+  handle('config:set-budget', (provider, budget) => (config.setBudget(assertProvider(provider), budget), view()));
+
+  handle('config:set-local-first', (enabled) => (config.setLocalFirst(enabled), view()));
+  handle('config:set-custom-provider', async (input) => {
+    const next = config.parseCustomProvider(input);
+    const { key: typed, removeKey } = input as { key?: unknown; removeKey?: unknown };
+    const fresh = typeof typed === 'string' && typed.trim() ? assertText(typed, 'API key', 500) : null;
+    // A saved key stays only while the address is the same: it must never follow to a new host.
+    const kept = removeKey !== true && config.data.baseUrls.custom === next.baseUrl ? vault.get('custom') : null;
+    const key = fresh ?? kept;
+    let verified = true;
+    try {
+      await listModels({ provider: 'custom', key, baseUrl: next.baseUrl, fetch: fetcher });
+    } catch (error) {
+      // A refused key is never saved. Without a model list, a typed model id is the only way to use the endpoint.
+      if (!next.modelId || /HTTP 40[13]\b/.test(String(error))) throw error;
+      verified = false;
+    }
+    config.setCustomProvider(input);
+    if (key) vault.set('custom', key);
+    else vault.delete('custom');
+    await syncProvider('custom');
+    return { config: view(), models: registry.view(), verified };
+  });
+
+  handle('local:status', () => localHub.status());
+  handle('local:hf-search', (query) => localHub.searchHf(assertText(query, 'search query', 120)));
+  handle('local:download', (modelId, filename, url) =>
+    localHub.download(assertText(modelId, 'model id', 160), assertText(filename, 'filename', 200), assertText(url, 'url', 500), (progress) =>
+      broadcast('local:download-progress', progress),
+    ),
+  );
+  handle('local:cancel-download', (filename) => localHub.cancelDownload(assertText(filename, 'filename', 200)));
+  handle('local:load', async (filename) => {
+    const name = assertText(filename, 'filename', 200);
+    registry.clear('llamacpp');
+    const res = await localHub.load(name);
+    if (res.ok) registry.setLocalLoaded(name);
+    modelsChanged();
+    return res;
+  });
+  handle('local:unload', async () => {
+    const status = await localHub.unload();
+    registry.clear('llamacpp');
+    modelsChanged();
+    return status;
+  });
+
+  handle('agents:create', (input) => (config.createAgent(input), view()));
+  handle('agents:remove', (agentId) => (config.removeAgent(agentId), view()));
+
+  /** NVIDIA lists its models to anyone, so only a one-token reply proves a key. */
+  const checkNvidiaKey = async (key: string) => {
+    const models = registry.of('nvidia');
+    const model = models.find((m) => /nemotron.*nano/i.test(m.id)) ?? models[0];
+    if (!model) return;
+    const res = await fetcher('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: model.id, max_tokens: 1, messages: [{ role: 'user', content: 'ok' }] }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (res.status === 401 || res.status === 403) throw new Error(`HTTP ${res.status}`);
+  };
+
+  handle('keys:set', async (provider, key) => {
+    const id = assertProvider(provider);
+    if (id.startsWith('md:')) throw new Error('Connect catalog providers from the catalog');
+    const secret = assertText(key, 'API key', 500);
+    if (['ollama', 'lmstudio', 'llamacpp', 'opencode', 'custom', 'kilo', 'pollinations', 'ovh'].includes(id)) throw new Error('This provider does not take a key here');
+    // Test first, save only on success, so a bad key never replaces a good one.
+    if (id === 'openrouter') {
+      // Its model list is public, so the key is checked against the account endpoint.
+      const res = await fetcher('https://openrouter.ai/api/v1/auth/key', { headers: { authorization: `Bearer ${secret}` }, redirect: 'error', signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? `OpenRouter rejected this key (HTTP ${res.status}).` : `OpenRouter could not check this key (HTTP ${res.status}). Try again.`);
+      vault.set(id, secret);
+      await syncProvider(id);
+    } else {
+      try {
+        await registry.syncKeyed(id, secret);
+        if (id === 'nvidia') await checkNvidiaKey(secret);
+      } catch (error) {
+        const refused = /HTTP (401|403)\b/.exec(String(error));
+        if (!refused) throw error;
+        // Nothing was saved, so "check the saved key" would point at the wrong thing.
+        registry.clear(id);
+        if (vault.has(id)) await syncProvider(id);
+        throw new Error(`This key was rejected (HTTP ${refused[1]}). Nothing was saved.`);
+      }
+      vault.set(id, secret);
+      registry.setError(id, null);
+      modelsChanged();
+    }
+    return view();
+  });
+  handle('keys:delete', (provider) => {
+    const id = assertProvider(provider);
+    vault.delete(id);
+    // The OpenRouter list is public and Ollama needs no key, so both stay.
+    if (id !== 'openrouter' && id !== 'ollama' && id !== 'lmstudio') registry.clear(id);
+    // Otherwise the next sync would bring a disconnected custom endpoint back.
+    if (id === 'custom') config.removeCustomProvider();
+    if (id.startsWith('md:')) config.removeCatalogProvider(id);
+    modelsChanged();
+    return view();
+  });
+
+  handle('providers:catalog', async () => (await catalog.list()).map(({ baseUrl: _url, models: _models, ...info }) => info));
+  handle('providers:connect', async (provider, key) => {
+    const entry = await catalog.find(assertProvider(provider));
+    const secret = assertText(key, 'API key', 500);
+    const verified = await catalog.checkKey(entry, secret);
+    vault.set(entry.id, secret);
+    config.addCatalogProvider(entry.id, entry.name, entry.baseUrl);
+    registry.setModels(entry.id, entry.models);
+    registry.setError(entry.id, null);
+    modelsChanged();
+    return { config: view(), models: registry.view(), verified };
+  });
+  handle('providers:opencode-login', (account) => openCodeLogin(String(account)));
+  handle('providers:opencode-refresh', async () => {
+    opencode.restart();
+    await syncProvider('opencode');
+    return registry.view();
+  });
+
+  handle('models:list', () => registry.view());
+  handle('models:refresh', refresh);
+  handle('openrouter:syncFree', syncFree);
+  handle('local:detectOllama', detectOllama);
+
+  handle('orchestrator:plan', (prompt, options) => orchestrator.plan(assertText(prompt, 'prompt', 20_000), runOptions(options)));
+  handle('orchestrator:run', async (prompt, options) => {
+    const trace = await orchestrator.run(assertText(prompt, 'prompt', 20_000), runOptions(options));
+    broadcast('quota:changed', await quota.snapshot());
+    return trace;
+  });
+
+  const running = new Map<string, AbortController>();
+  /** Approvals waiting on the user, by approval id. */
+  const approvals = new Map<string, { requestId: string; resolve: (ok: boolean) => void }>();
+  const PERMISSIONS = new Set<AgentPermission>(['edit', 'ask', 'read']);
+  // Returns the error text instead of throwing, so the user sees it without Electron's IPC prefix.
+  handle('chat:send', async (id, request, event: IpcMainInvokeEvent) => {
+    const requestId = assertText(id, 'request id', 80);
+    const controller = new AbortController();
+    running.set(requestId, controller);
+    try {
+      const { provider, modelId, system, messages, effort } = request as ChatRequest;
+      if (!Array.isArray(messages) || !messages.length || messages.length > 200) throw new Error('Invalid conversation');
+      const clean: ChatRequest = {
+        provider: assertProvider(provider),
+        modelId: assertText(modelId, 'model id'),
+        system: assertText(system, 'instructions', 8000),
+        messages: messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: assertText(m.content, 'message', 200_000) })),
+        effort: effort && EFFORTS.has(effort) ? effort : undefined,
+      };
+      const onDelta = (text: string) => {
+        if (!event.sender.isDestroyed()) event.sender.send('chat:delta', requestId, text);
+      };
+      // A message sent right after launch waits for the local server instead of going to a cloud model.
+      if (clean.provider === 'lmstudio') await localReady;
+      const run = (request as ChatRequest).agent;
+      if (run && typeof run === 'object') {
+        const workspaceDir = assertText(run.workspaceDir, 'workspace path', 500);
+        const messageId = Number(run.messageId);
+        const permission = PERMISSIONS.has(run.permission) ? run.permission : 'ask';
+        await orchestrator.agentChat(
+          clean,
+          {
+            workspaceDir,
+            permission,
+            signal: controller.signal,
+            beforeWrite: (rel) => {
+              if (Number.isInteger(messageId)) checkpoints.track(workspaceDir, messageId, rel);
+            },
+            approve: (ask) =>
+              new Promise<boolean>((resolve) => {
+                if (controller.signal.aborted || event.sender.isDestroyed()) return resolve(false);
+                const id = crypto.randomUUID();
+                const settle = (ok: boolean) => {
+                  if (!approvals.delete(id)) return;
+                  controller.signal.removeEventListener('abort', onAbort);
+                  if (!event.sender.isDestroyed()) event.sender.send('agent:approval-closed', id);
+                  resolve(ok);
+                };
+                const onAbort = () => settle(false);
+                approvals.set(id, { requestId, resolve: settle });
+                controller.signal.addEventListener('abort', onAbort, { once: true });
+                const payload: ApprovalRequest = { id, requestId, ...ask };
+                event.sender.send('agent:approval', payload);
+              }),
+          },
+          onDelta,
+        );
+      } else {
+        await orchestrator.chat(clean, controller.signal, onDelta);
+      }
+      broadcast('quota:changed', await quota.snapshot());
+      return null;
+    } catch (error) {
+      return controller.signal.aborted ? null : error instanceof Error ? error.message : String(error);
+    } finally {
+      running.delete(requestId);
+    }
+  });
+  handle('agent:respond', (id, approved) => void approvals.get(String(id))?.resolve(approved === true));
+  handle('chat:abort', (id) => void running.get(String(id))?.abort());
+  handle('auth:await-code', () => waitForOAuthCode());
+
+  handle('quota:get', () => quota.snapshot());
+  handle('quota:ring', (provider, modelId) => {
+    const id = assertProvider(provider);
+    const model = assertText(modelId, 'model id');
+    const freeFromCatalog = id.startsWith('md:') && registry.of(id).some((m) => m.id === model && m.free);
+    return freeFromCatalog ? { unlimited: true, remainingPct: 100, source: 'unmetered' } : quota.ring(id, model);
+  });
+
+  handle('skills:list', () => {
+    const { dirs, pinned } = config.data.skills;
+    return scanSkills(dirs).map((skill) => {
+      const { body: _body, ...info } = skill;
+      return { ...info, size: injectedSize(skill), pinned: pinned.includes(info.id) };
+    });
+  });
+  // The renderer only says which scanned skills are on; the text always comes from the trusted folders.
+  handle('skills:context', (message, modes) => {
+    const wanted = modes && typeof modes === 'object' ? (modes as Record<string, unknown>) : {};
+    const chosen = chosenSkills(scanSkills(config.data.skills.dirs), String(message).slice(0, 20_000), wanted);
+    return { text: skillContext(chosen), names: chosen.map((s) => s.name) };
+  });
+  handle('skills:set-enabled', (enabled) => (config.updateSkills((s) => (s.enabled = enabled === true)), view()));
+  handle('skills:pin', (skillId, pin) => {
+    const id = assertText(skillId, 'skill id', 1000);
+    config.updateSkills((s) => {
+      s.pinned = s.pinned.filter((p) => p !== id);
+      if (pin === true) s.pinned.push(id);
+    });
+    return view();
+  });
+  // Folders become trusted only through the native picker, never from a renderer-supplied path.
+  handle('skills:add-folder', async () => {
+    const picked = await dialog.showOpenDialog({ title: 'Trust a skills folder', properties: ['openDirectory'] });
+    if (!picked.canceled) config.updateSkills((s) => (s.dirs = [...new Set([...s.dirs, ...picked.filePaths])]));
+    return view();
+  });
+  handle('skills:remove-folder', (dir) => (config.updateSkills((s) => (s.dirs = s.dirs.filter((d) => d !== dir))), view()));
+
+  handle('checkpoints:pick-workspace', async () => {
+    const picked = await dialog.showOpenDialog({ title: 'Select Project Workspace', properties: ['openDirectory'] });
+    return picked.canceled ? null : picked.filePaths[0] ?? null;
+  });
+  handle('checkpoints:capture', (workspaceDir, messageId, files) =>
+    checkpoints.capture(
+      assertText(workspaceDir, 'workspace path', 500),
+      Number(messageId),
+      Array.isArray(files) ? files.map((f) => assertText(f, 'file path', 300)) : undefined,
+    ),
+  );
+  handle('checkpoints:finalize', (workspaceDir, messageId) =>
+    checkpoints.finalize(assertText(workspaceDir, 'workspace path', 500), Number(messageId)),
+  );
+  handle('checkpoints:diff', (workspaceDir, messageId) =>
+    checkpoints.diff(assertText(workspaceDir, 'workspace path', 500), Number(messageId)),
+  );
+  handle('checkpoints:revert', (workspaceDir, messageId) =>
+    checkpoints.revert(assertText(workspaceDir, 'workspace path', 500), Number(messageId)),
+  );
+
+  handle('checkpoints:hunks', (workspaceDir, messageId) => checkpoints.hunks(assertText(workspaceDir, 'workspace path', 500), Number(messageId)));
+  handle('checkpoints:apply-hunks', (workspaceDir, messageId, rejected) =>
+    checkpoints.applyHunks(
+      assertText(workspaceDir, 'workspace path', 500),
+      Number(messageId),
+      Array.isArray(rejected)
+        ? rejected.map((r: { path: unknown; hunkIds: unknown }) => ({
+            path: assertText(r.path, 'file path', 300),
+            hunkIds: Array.isArray(r.hunkIds) ? r.hunkIds.map(Number).filter(Number.isInteger) : [],
+          }))
+        : [],
+    ),
+  );
+
+  handle('symbols:index', (workspaceDir) => symbols.index(assertText(workspaceDir, 'workspace path', 500)));
+  handle('symbols:read', (workspaceDir, file, start, end) =>
+    symbols.read(assertText(workspaceDir, 'workspace path', 500), assertText(file, 'file path', 300), Number(start), Number(end)),
+  );
+  handle('verify:run', (workspaceDir, command) =>
+    runCheck(assertText(workspaceDir, 'workspace path', 500), typeof command === 'string' ? command : undefined),
+  );
+
+  handle('worktree:list', (workspaceDir) => listWorktrees(assertText(workspaceDir, 'workspace path', 500)));
+  handle('worktree:create', (workspaceDir, name) => createWorktree(assertText(workspaceDir, 'workspace path', 500), assertText(name, 'worktree name', 60)));
+  handle('worktree:merge', (workspaceDir, wt) => mergeWorktree(assertText(workspaceDir, 'workspace path', 500), assertText(wt, 'worktree path', 500)));
+  handle('worktree:remove', (workspaceDir, wt) => removeWorktree(assertText(workspaceDir, 'workspace path', 500), assertText(wt, 'worktree path', 500)));
+
+  handle('window:set-theme', (color, symbolColor) => {
+    const hex = /^#[0-9a-fA-F]{6}$/;
+    if (typeof color === 'string' && typeof symbolColor === 'string' && hex.test(color) && hex.test(symbolColor)) setTitlebarTheme?.(color, symbolColor);
+  });
+
+  handle('quick-ask:hide', () => quickAsk?.hide());
+  handle('quick-ask:open-in-main', (payload) => {
+    if (!payload || typeof payload !== 'object') return;
+    const p = payload as QuickAskPayload;
+    quickAsk?.openInMain({
+      prompt: typeof p.prompt === 'string' ? p.prompt : '',
+      reply: typeof p.reply === 'string' ? p.reply : '',
+      modelName: typeof p.modelName === 'string' ? p.modelName : undefined,
+    });
+  });
+  handle('quick-ask:set-shortcut', (accelerator) =>
+    quickAsk ? quickAsk.setShortcut(typeof accelerator === 'string' ? accelerator : '') : { ok: true },
+  );
+  handle('clipboard:read-text', () => clipboard.readText());
+
+  return {
+    refresh,
+    unloadLocal: () => {
+      opencode.stop();
+      return localHub.unload();
+    },
+  };
+}

@@ -1,0 +1,297 @@
+// Agent tool loop: the model asks for tools in plain text tags, so it works with every provider,
+// including free and local models without native function calling.
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import type { AgentPermission, ApprovalRequest } from '../../src/types/ipc.js';
+import { atomicWriteFileSync } from './store.js';
+
+export const MAX_STEPS = 15;
+const MAX_READ_LINES = 400;
+const MAX_OUTPUT = 8_000;
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'dist-electron', 'build', 'release', 'release-next', 'out', 'coverage', '.krytocode', '__pycache__', '.venv', 'venv', '.next']);
+
+export interface ToolCall {
+  name: string;
+  args: Record<string, string>;
+}
+
+export interface ToolContext {
+  workspaceDir: string;
+  permission: AgentPermission;
+  signal?: AbortSignal;
+  /** Resolves true when the user allows the action. */
+  approve(request: Omit<ApprovalRequest, 'id' | 'requestId'>): Promise<boolean>;
+  /** Called once per file before its first change, so the checkpoint can restore it. */
+  beforeWrite(relPath: string): void;
+}
+
+export const TOOLS_PROMPT = `
+You can work directly in the user's project. To use a tool, write a block like this and then stop and wait for the result:
+
+<tool_call name="read_file">
+<path>src/App.tsx</path>
+</tool_call>
+
+Tools (paths are relative to the project root):
+- read_file: <path>, optional <start_line> and <end_line>. Returns numbered lines (at most ${MAX_READ_LINES}).
+- list_files: optional <path> (default "."). Lists files and folders two levels deep.
+- search: <pattern> (plain text, case-insensitive), optional <path>. Returns matching lines as file:line.
+- edit_file: <path>, <old> (exact text that appears once in the file), <new>. Replaces old with new.
+- write_file: <path>, <content>. Creates or overwrites the whole file.
+- run_command: <command>. Runs a shell command in the project root (2 minute limit) and returns its output.
+
+Rules:
+- Read a file before editing it. Prefer edit_file over write_file for existing files.
+- Put tag values on their own lines exactly as they should appear; do not escape them.
+- After the tool results arrive, continue. When the task is done, reply normally with no tool_call block and summarise what you changed.`;
+
+/** Parses every complete tool_call block in a reply. */
+export function parseToolCalls(text: string): ToolCall[] {
+  const calls: ToolCall[] = [];
+  for (const m of text.matchAll(/<tool_call\s+name="([a-z_]+)"\s*>([\s\S]*?)<\/tool_call>/g)) {
+    const args: Record<string, string> = {};
+    for (const a of m[2].matchAll(/<([a-z_]+)>([\s\S]*?)<\/\1>/g)) {
+      // One leading and one trailing newline belong to the tag layout, not the value.
+      args[a[1]] = a[2].replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+    }
+    calls.push({ name: m[1], args });
+  }
+  return calls;
+}
+
+/** Hides tool_call blocks from the streamed text while passing everything else through promptly. */
+export class ToolTagFilter {
+  private buffer = '';
+  private inside = false;
+  private thinking = false;
+  private static readonly OPEN = '<tool_call';
+  private static readonly CLOSE = '</tool_call>';
+
+  constructor(private readonly emit: (text: string) => void) {}
+
+  push(chunk: string): void {
+    this.buffer += chunk;
+    for (;;) {
+      if (this.inside) {
+        const end = this.buffer.indexOf(ToolTagFilter.CLOSE);
+        if (end < 0) return;
+        this.buffer = this.buffer.slice(end + ToolTagFilter.CLOSE.length);
+        this.inside = false;
+        continue;
+      }
+      if (this.thinking) {
+        // Reasoning passes through untouched: a tool tag mentioned there must not swallow the answer.
+        const close = this.buffer.indexOf('</think>');
+        const upTo = close < 0 ? this.buffer.length - tailOf(this.buffer, '</think>') : close + '</think>'.length;
+        if (upTo) this.emit(this.buffer.slice(0, upTo));
+        this.buffer = this.buffer.slice(upTo);
+        if (close < 0) return;
+        this.thinking = false;
+        continue;
+      }
+      const start = this.buffer.indexOf(ToolTagFilter.OPEN);
+      const think = this.buffer.indexOf('<think>');
+      if (think >= 0 && (start < 0 || think < start)) {
+        const upTo = think + '<think>'.length;
+        this.emit(this.buffer.slice(0, upTo));
+        this.buffer = this.buffer.slice(upTo);
+        this.thinking = true;
+        continue;
+      }
+      if (start >= 0) {
+        if (start) this.emit(this.buffer.slice(0, start));
+        this.buffer = this.buffer.slice(start);
+        this.inside = true;
+        continue;
+      }
+      // Keep back a tail that could be the start of either tag.
+      const keep = Math.max(tailOf(this.buffer, ToolTagFilter.OPEN), tailOf(this.buffer, '<think>'));
+      const out = this.buffer.slice(0, this.buffer.length - keep);
+      if (out) this.emit(out);
+      this.buffer = this.buffer.slice(this.buffer.length - keep);
+      return;
+    }
+  }
+
+  flush(): void {
+    if (!this.inside && this.buffer) this.emit(this.buffer);
+    this.buffer = '';
+    this.inside = false;
+    this.thinking = false;
+  }
+}
+
+/** Length of the longest tail of `text` that could be the start of `tag`. */
+function tailOf(text: string, tag: string): number {
+  for (let k = Math.min(tag.length - 1, text.length); k > 0; k--) if (text.endsWith(tag.slice(0, k))) return k;
+  return 0;
+}
+
+function resolveIn(root: string, rel: string | undefined): { full: string; rel: string } {
+  if (!rel?.trim()) throw new Error('Missing <path>');
+  const full = path.resolve(root, rel.trim());
+  if (full !== root && !full.startsWith(`${root}${path.sep}`)) throw new Error(`Path is outside the project: ${rel}`);
+  const relPath = path.relative(root, full).replace(/\\/g, '/') || '.';
+  if (relPath === '.git' || relPath.startsWith('.git/')) throw new Error('The .git folder is off limits');
+  return { full, rel: relPath };
+}
+
+const cap = (text: string, max = MAX_OUTPUT) => (text.length > max ? `${text.slice(0, max)}\n… (${text.length - max} more characters cut)` : text);
+
+function listFiles(root: string, dir: string, depth: number, out: string[]): void {
+  if (out.length >= 300) return;
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  entries.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
+  for (const e of entries) {
+    if (out.length >= 300) return;
+    if (e.isDirectory() && SKIP_DIRS.has(e.name)) continue;
+    const rel = path.relative(root, path.join(dir, e.name)).replace(/\\/g, '/');
+    out.push(e.isDirectory() ? `${rel}/` : rel);
+    if (e.isDirectory() && depth > 1) listFiles(root, path.join(dir, e.name), depth - 1, out);
+  }
+}
+
+function searchFiles(root: string, dir: string, needle: string, out: string[], seen = { files: 0 }): void {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const e of entries) {
+    if (out.length >= 60 || seen.files > 4000) return;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      if (!SKIP_DIRS.has(e.name)) searchFiles(root, full, needle, out, seen);
+      continue;
+    }
+    if (!e.isFile()) continue;
+    seen.files++;
+    let text: string;
+    try {
+      if (statSync(full).size > 1_000_000) continue;
+      text = readFileSync(full, 'utf8');
+    } catch {
+      continue;
+    }
+    if (text.includes('\u0000')) continue; // binary
+    const rel = path.relative(root, full).replace(/\\/g, '/');
+    text.split(/\r?\n/).forEach((line, i) => {
+      if (out.length < 60 && line.toLowerCase().includes(needle)) out.push(`${rel}:${i + 1}: ${line.trim().slice(0, 200)}`);
+    });
+  }
+}
+
+function runShell(command: string, cwd: string, signal?: AbortSignal): Promise<string> {
+  return new Promise((resolve) => {
+    const child = spawn(command, { cwd, shell: true, windowsHide: true });
+    let output = '';
+    const collect = (chunk: Buffer) => {
+      output += chunk.toString('utf8');
+      if (output.length > 200_000) output = output.slice(-100_000);
+    };
+    child.stdout.on('data', collect);
+    child.stderr.on('data', collect);
+    const kill = () => child.kill();
+    signal?.addEventListener('abort', kill, { once: true });
+    const timer = setTimeout(kill, 120_000);
+    child.on('error', (error) => resolve(`Failed to start: ${error.message}`));
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', kill);
+      const tail = output.length > MAX_OUTPUT ? `… (earlier output cut)\n${output.slice(-MAX_OUTPUT)}` : output;
+      resolve(`exit code ${code ?? 'killed'}\n${tail.trim()}`);
+    });
+  });
+}
+
+/** Asks the user unless the permission level already allows the action. */
+async function allowed(ctx: ToolContext, kind: 'edit' | 'command', title: string, detail: string): Promise<boolean> {
+  if (ctx.permission === 'read') return false;
+  if (ctx.permission === 'edit' && kind === 'edit') return true;
+  return ctx.approve({ tool: kind === 'edit' ? 'edit' : 'command', title, detail: cap(detail, 4000) });
+}
+
+export interface ToolOutcome {
+  /** Fed back to the model. */
+  result: string;
+  /** One line for the chat transcript. */
+  summary: string;
+}
+
+export async function runTool(call: ToolCall, ctx: ToolContext): Promise<ToolOutcome> {
+  const root = path.resolve(ctx.workspaceDir);
+  const a = call.args;
+  switch (call.name) {
+    case 'read_file': {
+      const { full, rel } = resolveIn(root, a.path);
+      if (!existsSync(full)) throw new Error(`No such file: ${rel}`);
+      const lines = readFileSync(full, 'utf8').split(/\r?\n/);
+      const start = Math.max(1, Number(a.start_line) || 1);
+      const end = Math.min(lines.length, Number(a.end_line) || lines.length, start + MAX_READ_LINES - 1);
+      const body = lines.slice(start - 1, end).map((l, i) => `${start + i}\t${l}`).join('\n');
+      const more = end < lines.length ? `\n(${lines.length - end} more lines; ask with start_line=${end + 1})` : '';
+      return { result: `${rel} lines ${start}-${end} of ${lines.length}\n${cap(body, 30_000)}${more}`, summary: `read_file ${rel}:${start}-${end}` };
+    }
+    case 'list_files': {
+      const { full, rel } = resolveIn(root, a.path || '.');
+      const out: string[] = [];
+      listFiles(root, full, 2, out);
+      return { result: out.join('\n') || '(empty)', summary: `list_files ${rel} · ${out.length} entries` };
+    }
+    case 'search': {
+      const needle = (a.pattern ?? '').trim().toLowerCase();
+      if (!needle) throw new Error('Missing <pattern>');
+      const { full } = resolveIn(root, a.path || '.');
+      const out: string[] = [];
+      searchFiles(root, full, needle, out);
+      return { result: out.join('\n') || 'No matches', summary: `search "${a.pattern}" · ${out.length} matches` };
+    }
+    case 'edit_file': {
+      const { full, rel } = resolveIn(root, a.path);
+      if (!existsSync(full)) throw new Error(`No such file: ${rel}. Use write_file to create it.`);
+      if (!a.old) throw new Error('Missing <old>');
+      const text = readFileSync(full, 'utf8');
+      const eol = text.includes('\r\n') ? '\r\n' : '\n';
+      const oldText = a.old.replace(/\r?\n/g, eol);
+      const newText = (a.new ?? '').replace(/\r?\n/g, eol);
+      const count = text.split(oldText).length - 1;
+      if (count !== 1) throw new Error(count ? `<old> appears ${count} times in ${rel}; include more surrounding lines` : `<old> was not found in ${rel}; read the file again`);
+      if (!(await allowed(ctx, 'edit', `Edit ${rel}`, `- ${a.old.split('\n').join('\n- ')}\n+ ${(a.new ?? '').split('\n').join('\n+ ')}`))) {
+        return { result: 'The user declined this edit.', summary: `edit_file ${rel} · declined` };
+      }
+      ctx.beforeWrite(rel);
+      atomicWriteFileSync(full, text.replace(oldText, newText), 0o644);
+      return { result: `Edited ${rel}.`, summary: `edit_file ${rel}` };
+    }
+    case 'write_file': {
+      const { full, rel } = resolveIn(root, a.path);
+      const content = a.content ?? '';
+      const existed = existsSync(full);
+      if (!(await allowed(ctx, 'edit', `${existed ? 'Overwrite' : 'Create'} ${rel}`, content))) {
+        return { result: 'The user declined this write.', summary: `write_file ${rel} · declined` };
+      }
+      ctx.beforeWrite(rel);
+      mkdirSync(path.dirname(full), { recursive: true });
+      atomicWriteFileSync(full, content, 0o644);
+      return { result: `${existed ? 'Overwrote' : 'Created'} ${rel} (${content.split('\n').length} lines).`, summary: `write_file ${rel}` };
+    }
+    case 'run_command': {
+      const command = (a.command ?? '').trim();
+      if (!command || /[\r\n]/.test(command)) throw new Error('Give one command on one line in <command>');
+      if (!(await allowed(ctx, 'command', 'Run a command', command))) {
+        return { result: 'The user declined this command.', summary: `run_command · declined` };
+      }
+      const output = await runShell(command, root, ctx.signal);
+      return { result: output, summary: `run_command ${command.slice(0, 80)} · ${output.split('\n')[0]}` };
+    }
+    default:
+      throw new Error(`Unknown tool "${call.name}"`);
+  }
+}
