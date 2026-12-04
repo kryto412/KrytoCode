@@ -1,5 +1,6 @@
 import { PROVIDER_NAMES } from '../lib/platform';
 import type { Model } from '../types';
+import { Reply } from './Message';
 
 export interface CompareSlot {
   model: Model;
@@ -28,11 +29,11 @@ export default function CompareView({ left, right, onKeep, onDiscard }: Props) {
         </span>
       </header>
 
-      <div className="max-h-80 min-h-24 flex-1 overflow-y-auto text-sm leading-relaxed break-words whitespace-pre-wrap">
+      <div className="max-h-80 min-h-24 flex-1 overflow-y-auto text-sm leading-relaxed break-words">
         {slot.error && !slot.text ? (
-          <p className="text-bad">{slot.error}</p>
+          <p className="whitespace-pre-wrap text-bad">{slot.error}</p>
         ) : slot.text ? (
-          <p>{slot.text}</p>
+          <Reply text={slot.text} />
         ) : (
           <p className="text-muted">Waiting for response…</p>
         )}

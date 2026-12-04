@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { platform } from '../lib/platform';
 import type { Model } from '../types';
 import Icon from './Icon';
+import { Reply } from './Message';
 
 interface SideMessage {
   id: number;
@@ -206,15 +207,15 @@ export default function SideChatDrawer({
               {messages.map((m) => (
                 <div key={m.id} className={`flex flex-col gap-1 ${m.from === 'user' ? 'items-end' : 'items-start'}`}>
                   <div
-                    className={`max-w-[92%] rounded-xl px-3 py-2 leading-relaxed break-words whitespace-pre-wrap ${
+                    className={`max-w-[92%] min-w-0 rounded-xl px-3 py-2 leading-relaxed break-words ${
                       m.from === 'user'
-                        ? 'bg-surface text-ink'
+                        ? 'bg-surface whitespace-pre-wrap text-ink'
                         : m.error
-                          ? 'bg-bad/10 text-bad'
+                          ? 'bg-bad/10 whitespace-pre-wrap text-bad'
                           : 'border border-[var(--border)] bg-canvas/60 text-ink'
                     }`}
                   >
-                    {m.text || (streaming && m.from === 'agent' ? 'Thinking…' : '')}
+                    {m.from === 'agent' && !m.error && m.text ? <Reply text={m.text} /> : m.text || (streaming && m.from === 'agent' ? 'Thinking…' : '')}
                   </div>
                   {m.from === 'agent' && !m.error && m.text && (
                     <button

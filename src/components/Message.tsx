@@ -176,6 +176,11 @@ function Body({ text, onPin }: { text: string; onPin?: (snippet: string) => void
   return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">{parts}</div>;
 }
 
+/** A model reply on its own, formatted as in the main chat. Used by Compare and Side Chat. */
+export function Reply({ text }: { text: string }) {
+  return <Body text={extractNextSteps(text).cleanText} />;
+}
+
 interface Props {
   message: Message;
   /** True while this reply is still streaming. */
