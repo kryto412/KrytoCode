@@ -58,12 +58,27 @@ const api: AetherApi = {
   },
   chat: {
     send: async (id, request) => {
-      const error = await call('chat:send', id, request);
-      if (error) throw new Error(error);
+      let arrived = () => {};
+      const ended = new Promise<void>((resolve) => (arrived = resolve));
+      const watch = (_event: unknown, from: string, _text: string, end?: boolean) => {
+        if (end && from === id) arrived();
+      };
+      ipcRenderer.on('chat:delta', watch);
+      try {
+        const error = await call('chat:send', id, request);
+        // The reply can arrive before the last text. Wait for the end marker, so callers can stop listening.
+        // The time limit only keeps a lost marker from leaving the chat busy forever.
+        await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 1000))]);
+        if (error) throw new Error(error);
+      } finally {
+        ipcRenderer.removeListener('chat:delta', watch);
+      }
     },
     abort: (id) => call('chat:abort', id),
     onDelta: (listener) => {
-      const forward = (_event: unknown, id: string, text: string) => listener(id, text);
+      const forward = (_event: unknown, id: string, text: string, end?: boolean) => {
+        if (!end) listener(id, text);
+      };
       ipcRenderer.on('chat:delta', forward);
       return () => void ipcRenderer.removeListener('chat:delta', forward);
     },

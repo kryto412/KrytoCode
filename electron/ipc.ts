@@ -345,6 +345,8 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     } catch (error) {
       return controller.signal.aborted ? null : error instanceof Error ? error.message : String(error);
     } finally {
+      // End marker on the delta channel: it cannot overtake the text sent before it, as the reply to this call can.
+      if (!event.sender.isDestroyed()) event.sender.send('chat:delta', requestId, '', true);
       running.delete(requestId);
     }
   });
