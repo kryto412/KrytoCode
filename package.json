@@ -10,7 +10,10 @@
     "build": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.electron.json && vite build",
     "build:win": "npm run build && electron-builder --win",
     "start": "npm run build && electron .",
-    "build:web": "tsc --noEmit -p tsconfig.json && vite build"
+    "build:web": "tsc --noEmit -p tsconfig.json && vite build",
+    "test": "node scripts/test.mjs",
+    "test:node": "node scripts/test.mjs node",
+    "test:live": "node scripts/test.mjs live"
   },
   "build": {
     "appId": "com.krytocode.app",
