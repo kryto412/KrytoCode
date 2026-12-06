@@ -5,6 +5,8 @@ import { getEffortSpec } from '../../lib/effort';
 import { PROVIDER_NAMES } from '../../lib/platform';
 import { useStored } from '../../storage';
 import type { EffortLevel, Model, Tier } from '../../types';
+import { brandOf, cleanName } from '../../lib/brand';
+import { BrandMark, TierTag } from '../Brand';
 import Icon from '../Icon';
 
 const TABS: { id: Tier | 'all' | 'favorites' | 'recent'; label: string }[] = [
@@ -106,20 +108,19 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
           setMenuPos({ left: e.clientX, top: e.clientY });
           setCtxMenu({ model: m, x: e.clientX, y: e.clientY });
         }}
-        className="flex items-center gap-0.5 [contain-intrinsic-size:auto_32px] [content-visibility:auto]"
+        className={`brand-${brandOf(m.provider, m.modelId).id} flex items-center gap-0.5 [contain-intrinsic-size:auto_32px] [content-visibility:auto]`}
       >
-        <button type="button" className="menu-item min-w-0 flex-1" aria-pressed={m.id === selected} onClick={() => pick(m.id)}>
-          <span className="min-w-0 flex-1 truncate">{m.name}</span>
+        <button type="button" className="menu-item brand-row min-w-0 flex-1" aria-pressed={m.id === selected} onClick={() => pick(m.id)}>
+          <span className="brand-tile">
+            <BrandMark brand={brandOf(m.provider, m.modelId).mark} size={16} />
+          </span>
+          <span className="brand-name min-w-0 flex-1 truncate" title={m.name}>{cleanName(m.name)}</span>
           {activeEffort && (
             <span className="shrink-0 rounded bg-sidebar px-1.5 py-0.5 text-[11px] capitalize text-muted">
               {activeEffort === 'deep' ? 'Deep think' : activeEffort}
             </span>
           )}
-          {!tagged && (m.tier === 'local' || (m.tier === 'free' && tab !== 'free')) && (
-            <span className="shrink-0 rounded bg-good/15 px-1.5 py-0.5 text-[11px] font-medium text-good">
-              {m.tier === 'local' ? 'Local' : 'Free'}
-            </span>
-          )}
+          {!tagged && (m.tier === 'local' || (m.tier === 'free' && tab !== 'free')) && <TierTag tier={m.tier} />}
           {m.id === selected && <Icon name="check" />}
         </button>
         <button
@@ -156,11 +157,12 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
           const list = rest.filter((m) => m.provider === provider);
           const tag = groupTag(list);
           return (
-            <section key={provider}>
-              <div className="flex items-center gap-2 px-2.5 pb-1">
-                <h4 className="text-[11px] font-semibold tracking-wide text-muted">{PROVIDER_NAMES[provider]}</h4>
-                {tag && <span className="rounded-full border border-line-strong px-1.5 text-[10px] leading-4 text-muted">{tag}</span>}
-                <span aria-hidden="true" className="h-px flex-1 bg-line" />
+            <section key={provider} className={`brand-${brandOf(provider, list[0]?.modelId).id}`}>
+              <div className="brand-banner">
+                <BrandMark brand={brandOf(provider, list[0]?.modelId).mark} size={15} />
+                <h4 className="brand-group-head">{PROVIDER_NAMES[provider]}</h4>
+                {tag && <TierTag tier={list[0].tier} />}
+                <span className="brand-count">{list.length}</span>
               </div>
               <ul>{list.map((m) => renderRow(m, Boolean(tag)))}</ul>
             </section>
