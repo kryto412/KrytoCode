@@ -1,11 +1,11 @@
 // Sandboxed preload: exposes a fixed API, never ipcRenderer itself.
-import type { AetherApi, ApprovalRequest, DownloadProgress, ModelsView, ProviderQuota, QuestionRequest, QuickAskPayload } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
+import type { KrytoCodeApi, ApprovalRequest, DownloadProgress, ModelsView, ProviderQuota, QuestionRequest, QuickAskPayload } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
 import electron = require('electron');
 
 const { contextBridge, ipcRenderer } = electron;
 const call = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
 
-const api: AetherApi = {
+const api: KrytoCodeApi = {
   config: {
     get: () => call('config:get'),
     setAgent: (agentId, patch) => call('config:set-agent', agentId, patch),
@@ -171,4 +171,4 @@ const api: AetherApi = {
   },
 };
 
-contextBridge.exposeInMainWorld('aether', api);
+contextBridge.exposeInMainWorld('krytocode', api);

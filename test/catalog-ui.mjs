@@ -133,7 +133,7 @@ app.whenReady().then(async () => {
     // The catalog moving afterwards must not move the saved key.
     catalogUrl = 'https://elsewhere.example.com/v1';
     const out = await win.webContents.executeJavaScript(`(async () => {
-      const a = window.aether;
+      const a = window.krytocode;
       await a.chat.send('t1', { provider: 'md:zai', modelId: 'glm-flash', system: 's', messages: [{ role: 'user', content: 'hi' }] });
       const quota = await a.quota.get();
       const viaKeys = await a.keys.set('md:zai', 'x-test-key').then(() => null, (e) => e.message);
@@ -150,8 +150,8 @@ app.whenReady().then(async () => {
     for (const file of ['keys.json', 'models.json', 'config.json']) assert.ok(!readFileSync(path.join(dataDir, file), 'utf8').includes('test-key'), file);
 
     const gone = await win.webContents.executeJavaScript(`(async () => {
-      const config = await window.aether.keys.delete('md:zai');
-      return { config, models: (await window.aether.models.list()).models['md:zai'] ?? null };
+      const config = await window.krytocode.keys.delete('md:zai');
+      return { config, models: (await window.krytocode.models.list()).models['md:zai'] ?? null };
     })()`);
     assert.deepEqual([gone.config.catalog, gone.config.baseUrls['md:zai'] ?? null, gone.models], [{}, null, null]);
     assert.deepEqual(errors, []);

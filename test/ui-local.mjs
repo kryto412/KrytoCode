@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
       webPreferences: { sandbox: true, contextIsolation: true, preload: path.join(root, 'dist-electron/electron/preload.cjs') },
     });
     await win.loadFile(indexHtml);
-    await win.webContents.executeJavaScript(`window.aether.keys.set('openrouter', 'test-key-not-real-0000')`);
+    await win.webContents.executeJavaScript(`window.krytocode.keys.set('openrouter', 'test-key-not-real-0000')`);
     await refresh();
     await win.loadFile(indexHtml);
 

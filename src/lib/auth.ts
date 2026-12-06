@@ -61,7 +61,7 @@ const supabase = (): Promise<SupabaseClient> => {
         flowType: 'pkce',
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: !window.aether,
+        detectSessionInUrl: !window.krytocode,
         storageKey: 'kryto.supabase.session',
       },
     }),
@@ -134,7 +134,7 @@ export async function signIn(provider: 'google' | 'github'): Promise<void> {
     const name = provider === 'github' ? 'GitHub' : 'Google';
     throw new Error(`${name} sign-in is not switched on for this account backend. Turn it on in Supabase under Authentication > Providers, or use your email above.`);
   }
-  const desktop = window.aether;
+  const desktop = window.krytocode;
   const redirectTo = desktop ? DESKTOP_REDIRECT : window.location.origin + window.location.pathname;
   const { data, error } = await db.auth.signInWithOAuth({ provider, options: { redirectTo, skipBrowserRedirect: true } });
   if (error) throw new Error(formatAuthError(error));

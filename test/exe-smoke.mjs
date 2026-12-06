@@ -21,15 +21,15 @@ await send('Runtime.enable');
 const body = await evaluate(`({ text: document.body.innerText.slice(0, 400), nodes: document.querySelectorAll('*').length, bg: getComputedStyle(document.body).backgroundColor })`);
 console.log('RENDER:', JSON.stringify(body));
 
-// Same IPC path the composer uses: window.aether.chat.send streams deltas back over chat:delta.
+// Same IPC path the composer uses: window.krytocode.chat.send streams deltas back over chat:delta.
 const chat = await evaluate(`(async () => {
-  const models = await window.aether.models.list();
+  const models = await window.krytocode.models.list();
   const free = models.models.opencode ?? [];
   if (!free.length) return { error: 'no opencode models synced', errors: models.errors };
   let streamed = '';
-  const off = window.aether.chat.onDelta((rid, t) => { if (rid === 'smoke') streamed += t; });
+  const off = window.krytocode.chat.onDelta((rid, t) => { if (rid === 'smoke') streamed += t; });
   try {
-    await window.aether.chat.send('smoke', { provider: 'opencode', modelId: free[0].id, system: 'You are concise.', messages: [{ role: 'user', content: 'Reply with just: KrytoCode backend is live!' }] });
+    await window.krytocode.chat.send('smoke', { provider: 'opencode', modelId: free[0].id, system: 'You are concise.', messages: [{ role: 'user', content: 'Reply with just: KrytoCode backend is live!' }] });
     return { model: free[0].id, streamed };
   } catch (e) {
     return { model: free[0].id, error: e.message, streamed };
