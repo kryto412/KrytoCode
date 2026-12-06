@@ -85,6 +85,8 @@ import { errorMessage } from '../../lib/platform';
 
 type AuthMode = 'signin' | 'signup' | 'otp';
 
+const SIGN_IN_MODES: ReadonlyArray<readonly [AuthMode, string]> = [['signin', 'Sign In']];
+
 export default function AccountPane() {
   const auth = useAuthState();
   const { configured, user, displayName, email, verified } = auth;
@@ -427,14 +429,11 @@ export default function AccountPane() {
               </form>
             ) : (
               <>
+                {/* Sign Up and Email Code stay hidden: the project's emails carry a link, not the 6-digit code they need.
+                    Turn them back on once custom SMTP lets the templates show {{ .Token }}. */}
+                {SIGN_IN_MODES.length > 1 && (
                 <div className="inline-flex rounded-lg border border-line bg-canvas p-0.5">
-                  {(
-                    [
-                      ['signin', 'Sign In'],
-                      ['signup', 'Sign Up'],
-                      ['otp', 'Email Code'],
-                    ] as const
-                  ).map(([id, label]) => (
+                  {SIGN_IN_MODES.map(([id, label]) => (
                     <button
                       key={id}
                       type="button"
@@ -449,6 +448,7 @@ export default function AccountPane() {
                     </button>
                   ))}
                 </div>
+                )}
 
                 <form onSubmit={handlePrimarySubmit} className="space-y-3">
                   <div>
