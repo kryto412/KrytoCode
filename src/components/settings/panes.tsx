@@ -59,6 +59,7 @@ export function General({ prefs, onPrefs }: PaneProps) {
 
       <div className="divide-y divide-[var(--border)]">
         <Switch label="Local-first code routing" about="Try a local model before a paid one for code tasks." checked={prefs.localFirst} onChange={(v) => set('localFirst', v)} />
+        <Switch label="Switch to another free model on failure" about="When a free model errors or is rate-limited, retry on another free model. Turn off to see the real error instead." checked={prefs.freeFailover} onChange={(v) => set('freeFailover', v)} />
         <Switch label="Show suggested next steps" about="Show follow-up suggestions below the latest assistant reply." checked={prefs.showNextSteps} onChange={(v) => set('showNextSteps', v)} />
         <Switch label="Smart clipboard error detection" about="Offer to debug copied stack traces when focusing KrytoCode." checked={prefs.clipboardErrorHint} onChange={(v) => set('clipboardErrorHint', v)} />
       </div>

@@ -301,11 +301,12 @@ function MainApp() {
             currentReq.modelId.endsWith(':free') ||
             models.some((m) => m.provider === currentReq.provider && m.modelId === currentReq.modelId && (m.tier === 'free' || m.tier === 'local'));
           failures.push(`${PROVIDER_NAMES[currentReq.provider]} (${currentReq.modelId}): ${msg}`);
-          const next = !streamed && currentIsFree && shouldFailover(msg) ? freeFallbacks[attempt] : undefined;
+          const next = !streamed && prefs.freeFailover && currentIsFree && shouldFailover(msg) ? freeFallbacks[attempt] : undefined;
           if (!next) throw failures.length > 1 ? new Error(`Every model failed.\n\n${failures.map((f) => `- ${f}`).join('\n')}`) : error;
           patch(threadId, replyId, (m) => ({ ...m, text: '', agent: agent.name, tier: next.tier, provider: next.provider, modelId: next.modelId, modelName: next.name }));
           setToast({ text: `${PROVIDER_NAMES[currentReq.provider]} failed. Switched to ${PROVIDER_NAMES[next.provider]} (${next.modelId})` });
-          currentReq = { ...currentReq, provider: next.provider, modelId: next.modelId };
+          currentReq = { ...currentReq, provider: next.provider, modelId: next.modelId, system: `${currentReq.system}
+The model answering is now ${next.name}.` };
         }
       }
     };
@@ -366,7 +367,7 @@ function MainApp() {
     const streamSide = (side: 'left' | 'right', m: Model, system: string) =>
       platform
         .chat(
-          { provider: m.provider, modelId: m.modelId, system, messages, effort: effortByModel[m.id] },
+          { provider: m.provider, modelId: m.modelId, system, messages, effort: effortByModel[m.id], strict: true },
           (delta) =>
             setCompareRun((cur) =>
               cur && cur.id === id ? { ...cur, [side]: { ...cur[side], text: cur[side].text + delta } } : cur,
@@ -409,7 +410,8 @@ function MainApp() {
       ? '\n\nAt the end of substantive replies, append 1 to 3 concise follow-up suggestions inside <next_steps>[{"label":"Short 5-8 word card label","prompt":"Full self-contained follow-up prompt"}]</next_steps>. Do not mention these tags in your prose.'
       : '';
     const builtIn = skillPrompt(prefs, text);
-    const system = `You are the ${agent.name} agent. ${agent.about}.${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : prefs.permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
+    const identity = model ? ` The model answering is ${model.name}. If earlier replies in this chat name a different model, they came from another model; do not repeat that claim.` : '';
+    const system = `You are the ${agent.name} agent. ${agent.about}.${identity}${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : prefs.permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
     const turns = [...history.slice(-40), { role: 'user' as const, content: text }];
 
     if (compareMode && model && compareModel) {
@@ -451,6 +453,7 @@ function MainApp() {
           system,
           messages: turns,
           effort: effortByModel[model.id],
+          strict: !prefs.freeFailover,
         }
       : null;
     setPending({ threadId, replyId, text, request });

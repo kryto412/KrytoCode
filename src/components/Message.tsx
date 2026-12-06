@@ -202,7 +202,7 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
   const estTokens = !mine && cleanText ? Math.max(1, Math.ceil(cleanText.length / 4)) : 0;
   const costLabel =
     !mine && estTokens > 0
-      ? `~${estTokens} tok · ${message.tier === 'paid' ? `$${((estTokens / 1000) * 0.002).toFixed(4)}` : 'Free'}`
+      ? `${message.modelName ? `${message.modelName} · ` : ''}~${estTokens} tok · ${message.tier === 'paid' ? `$${((estTokens / 1000) * 0.002).toFixed(4)}` : 'Free'}`
       : '';
 
   return (

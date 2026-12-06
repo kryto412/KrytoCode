@@ -299,3 +299,15 @@ li.brand-local .brand-tile { border-style: dashed; }
 .brand-chip.brand-groq { border-left-width: 3px; }
 .brand-chip.brand-nvidia { border-left: 3px solid var(--b); }
 .brand-chip.brand-anthropic { font-family: var(--bhead); font-style: italic; }
+
+/* Usage list: one card per provider in its own colours, with a bar for how much it has been used. */
+.quota-card { padding: .55rem .65rem; border-radius: var(--cr, .75rem); border: 1px solid color-mix(in srgb, var(--b) 24%, var(--border));
+  background: linear-gradient(100deg, color-mix(in srgb, var(--b) 10%, transparent), transparent 70%); }
+.quota-card[data-current='true'] { border-color: color-mix(in srgb, var(--b) 60%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--b) 25%, transparent); }
+.quota-card .brand-group-head { font-size: .8rem; }
+.quota-card p { padding-left: 2.2rem; }
+.quota-figure { font-variant-numeric: tabular-nums; font-weight: 600; font-size: .78rem; color: color-mix(in srgb, var(--b) 60%, var(--ink)); }
+.quota-bar { height: 4px; margin: .3rem 0 .1rem 2.2rem; overflow: hidden; border-radius: 99px; background: color-mix(in srgb, var(--b) 14%, transparent); }
+.quota-bar i { display: block; height: 100%; border-radius: inherit; background: var(--b); }
+.quota-card.brand-google .quota-bar i { background: linear-gradient(90deg, #4285f4, #ea4335, #fbbc05, #34a853); }
+.quota-card.brand-google { border-color: transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(100deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; border: 1px solid transparent; opacity: .98; }

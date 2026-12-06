@@ -10,6 +10,14 @@ import type { Completion, CompletionRequest } from './providers.js';
 export const OPENCODE_PORT = 4096;
 const START_TIMEOUT_MS = 10_000;
 /** Order of preference when the user has not picked a model. */
+/** Models that hung, ran out of quota, were retired or were unavailable when every model was tested on 2026-12-07 (test/each-model-strict.mjs). Re-run it to check whether one is back. */
+export const BROKEN_MODELS = new Set([
+  'gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.6-flash', // hung, no reply in 60s
+  'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.1-pro-preview', 'gemini-3.1-pro-preview-customtools', 'gemini-pro-latest', // quota exceeded
+  'gemini-2.5-flash-lite', // retired
+  'tidepool-alpha-free', 'gemma-4-31b-it', // unavailable or overloaded
+]);
+
 export const PREFERRED_FREE = ['big-pickle', 'flint-40b-free', 'mimo-v2.6-flash-free', 'deepseek-v4.1-flash-free', 'seaglass-alpha-free'];
 
 const LOG_FILE = path.join(homedir(), '.krytocode', 'backend.log');
@@ -108,7 +116,7 @@ export function connectedModels(all: OcModel[], credentials: { integrationID?: s
   };
   return all
     .filter((m) => m.providerID && signedIn.has(m.providerID) && !SKIP_PROVIDERS.has(m.providerID))
-    .filter((m) => m.enabled !== false && (!m.type || m.type === 'chat') && !NOT_FOR_CHAT.test(m.id))
+    .filter((m) => m.enabled !== false && (!m.type || m.type === 'chat') && !NOT_FOR_CHAT.test(m.id) && !BROKEN_MODELS.has(m.id))
     .sort((a, b) => rank(a.id) - rank(b.id) || version(b.id) - version(a.id))
     .map((m) => ({
       provider: 'opencode',
@@ -241,7 +249,7 @@ export class OpenCodeBackend {
     await this.start();
     // Right after boot the server answers from a small bundled snapshot whose zero-cost entries are not routable;
     // the live catalog (with the real `-free` models) lands a few seconds later, so wait for it.
-    const isFree = (m: OcModel) => m.enabled !== false && (/-free$/.test(m.id) || m.id === 'big-pickle');
+    const isFree = (m: OcModel) => m.enabled !== false && !BROKEN_MODELS.has(m.id) && (/-free$/.test(m.id) || m.id === 'big-pickle');
     let free: OcModel[] = [];
     for (let attempt = 0; attempt < 60 && !free.length; attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 250));
@@ -283,13 +291,14 @@ export class OpenCodeBackend {
     const upstream = modelRef(request.modelId).providerID;
     // A connected account falls back only within itself, to two of its flash models.
     const pool = upstream === 'opencode' ? this.freeIds : this.connectedIds.filter((id) => id.startsWith(`${upstream}/`) && /flash/.test(id));
-    const others = pool.filter((id) => id !== request.modelId && (this.cooling.get(id) ?? 0) < now).slice(0, upstream === 'opencode' ? pool.length : 2);
+    const others = request.strict ? [] : pool.filter((id) => id !== request.modelId && (this.cooling.get(id) ?? 0) < now).slice(0, upstream === 'opencode' ? pool.length : 2);
     const order = [request.modelId, ...others];
     let lastError: unknown;
     for (const modelId of order) {
       let streamed = false;
       try {
-        return await this.once({ ...request, modelId, onDelta: (d) => ((streamed = true), request.onDelta?.(d)) });
+        const note = modelId !== request.modelId ? `_${request.modelId} was unavailable, so ${modelId} answered._\n\n` : '';
+        return await this.once({ ...request, modelId, onDelta: (d) => (!streamed && note && request.onDelta?.(note), (streamed = true), request.onDelta?.(d)) });
       } catch (error) {
         lastError = error;
         // Any model-side failure before the first token means another free model may still answer.
@@ -297,6 +306,9 @@ export class OpenCodeBackend {
         this.cooling.set(modelId, Date.now() + COOLDOWN_MS);
         log(`${modelId} unavailable (${error.kind}), trying next free model`);
       }
+    }
+    if (request.strict && lastError instanceof ModelError) {
+      throw new Error(`${request.modelId} failed (${lastError.kind}): ${lastError.message}. Failover is off, so no other model was tried.`);
     }
     const what = upstream === 'opencode' ? 'All OpenCode free models are' : `Your ${upstream} account in OpenCode is`;
     throw lastError instanceof Error ? new Error(`${what} unavailable right now. Last error: ${lastError.message}`) : lastError;

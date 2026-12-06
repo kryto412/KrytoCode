@@ -3,6 +3,8 @@ import { PROVIDER_NAMES } from '../../lib/platform';
 import type { Model, Prefs } from '../../types';
 import type { ProviderQuota } from '../../types/ipc';
 import Menu from './Menu';
+import { BrandMark } from '../Brand';
+import { brandOf } from '../../lib/brand';
 
 const CIRCUMFERENCE = 2 * Math.PI * 8;
 const BLUE = '#5b9dff';
@@ -73,6 +75,7 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
     };
   };
 
+  const maxUsed = Math.max(1, ...providers.map((p) => row(p).used));
   const current = model ? row(model.provider) : null;
   const hasRealQuota = mode === 'auto' && current?.left !== null && current?.left !== undefined;
   const ringPct = hasRealQuota ? current!.left! : ctxPct;
@@ -187,22 +190,30 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
             </div>
           )}
 
-          <ul className="grid gap-2.5">
+          <ul className="grid gap-2">
             {providers.map((provider) => {
               const { left, used, sessionUsed, source, resetsAt, localOnly } = row(provider);
               const showPct = mode === 'auto' && left !== null;
               return (
-                <li key={provider} className="grid gap-0.5">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className={provider === model?.provider ? 'font-medium' : 'text-muted'}>{PROVIDER_NAMES[provider]}</span>
-                    <span>
+                <li key={provider} className={`brand-${brandOf(provider).id} quota-card grid gap-0.5`} data-current={provider === model?.provider}>
+                  <div className="flex items-center gap-2.5">
+                    <span className="brand-tile">
+                      <BrandMark brand={brandOf(provider).mark} size={16} />
+                    </span>
+                    <span className={`brand-group-head min-w-0 flex-1 truncate ${provider === model?.provider ? 'font-semibold' : ''}`}>{PROVIDER_NAMES[provider]}</span>
+                    <span className="quota-figure">
                       {localOnly ? 'Local · ∞' : showPct ? `${left}% left` : `${fmtTok(used)} tok`}
                     </span>
                   </div>
+                  {!showPct && !localOnly && (
+                    <div aria-hidden="true" className="quota-bar">
+                      <i style={{ width: `${Math.max(used > 0 ? 4 : 0, Math.round((used / maxUsed) * 100))}%` }} />
+                    </div>
+                  )}
                   {showPct ? (
                     <>
                       <div aria-hidden="true" className="mt-0.5 h-1 overflow-hidden rounded-full bg-raised">
-                        <div className="h-full" style={{ width: `${left}%`, background: BLUE }} />
+                        <div className="h-full" style={{ width: `${left}%`, background: 'var(--b)' }} />
                       </div>
                       <p className="text-[11px] text-muted">
                         Source: {source}

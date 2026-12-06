@@ -15,6 +15,8 @@ export interface CompletionRequest {
   /** Earlier turns, oldest first. */
   history?: { role: 'user' | 'assistant'; content: string }[];
   effort?: EffortLevel;
+  /** Try only `modelId`; never hop to another model. */
+  strict?: boolean;
   key: string | null;
   baseUrl?: string;
   signal?: AbortSignal;

@@ -41,6 +41,7 @@ export interface Request {
   system: string;
   messages: ChatTurn[];
   effort?: EffortLevel;
+  strict?: boolean;
   /** Desktop only: lets the model use tools in this workspace. */
   agent?: AgentRun;
 }
