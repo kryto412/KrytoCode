@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { SegmentedControl } from 'glisse';
+import { useEffect, useRef, useState } from 'react';
 import CommandPaletteModal from './components/CommandPaletteModal';
 import CompareView from './components/CompareView';
 import ApprovalCard from './components/ApprovalCard';
+import AppHeader from './components/app/AppHeader';
+import ClipboardErrorBanner from './components/app/ClipboardErrorBanner';
+import ConversationStream from './components/app/ConversationStream';
+import HomeSuggestions from './components/app/HomeSuggestions';
 import QuestionCard from './components/QuestionCard';
 import DiffModal from './components/DiffModal';
 import NewPlaybookModal from './components/NewPlaybookModal';
@@ -10,7 +13,6 @@ import QuickAsk from './components/QuickAsk';
 import SideChatDrawer from './components/SideChatDrawer';
 import Composer from './components/composer/Composer';
 import QueuedMessagesCard from './components/composer/QueuedMessagesCard';
-import Icon from './components/Icon';
 import MessageItem from './components/Message';
 import ProjectBar from './components/ProjectBar';
 import { skillPrompt } from './components/settings/catalog';
@@ -38,8 +40,6 @@ import { useWorktrees } from './hooks/useWorktrees';
 import { contextXray } from './lib/contextXray';
 import type { SymbolInfo } from './types/ipc';
 import type { EffortLevel, Message, Mode, Playbook, Thread } from './types';
-
-const LOGO = new URL('../build/icon.ico', import.meta.url).href;
 
 export default function App() {
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('quickAsk') === '1') {
@@ -398,146 +398,73 @@ function MainApp() {
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <header
-          className={`app-drag flex shrink-0 items-center gap-2 overflow-hidden pl-3 transition-[height,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            zen ? 'pointer-events-none h-0 opacity-0' : 'h-12 opacity-100'
-          }`}
-          style={{ paddingRight: window.krytocode?.window ? 144 : 12 }}
-        >
-          {!sidebar && (
-            <button
-              type="button"
-              aria-label="Open sidebar"
-              title="Open sidebar (Ctrl+B)"
-              onClick={() => {
-                setSidebar(true);
-                // This button goes away, so hand focus to its counterpart in the sidebar.
-                requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="Close sidebar"]')?.focus({ preventScroll: true }));
-              }}
-              className="group relative grid size-8 place-items-center rounded-full transition-colors duration-150 hover:bg-raised active:scale-[0.97]"
-            >
-              <img src={LOGO} alt="" className="size-6 transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0" />
-              <span className="absolute inset-0 grid place-items-center text-ink opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
-                <Icon name="panelOpen" size={16} />
-              </span>
-            </button>
-          )}
-          <h1 className="truncate font-medium text-muted">{thread?.title ?? 'New conversation'}</h1>
-          {thread?.worktree && workspaceDir && window.krytocode?.worktrees && (
-            <button type="button" onClick={() => void mergeWorktree()} title={`Merge ${thread.worktree.branch} into main`} className="chip shrink-0 text-xs">
-              <Icon name="branch" size={14} />
-              <span className="hidden sm:inline">Merge to main</span>
-            </button>
-          )}
-          {toast && (
-            <div role="status" aria-live="polite" className="animate-pop ml-auto flex items-center gap-2 rounded-full border border-line-strong bg-surface px-3 py-1 text-xs text-ink shadow-lg">
-              <span>{toast.text}</span>
-              {toast.action && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    toast.action?.run();
-                    setToast(null);
-                  }}
-                  className="font-medium text-accent underline underline-offset-2 hover:opacity-80"
-                >
-                  {toast.action.label}
-                </button>
-              )}
-              {toast.undo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    toast.undo?.();
-                    setToast(null);
-                  }}
-                  className="font-medium text-accent underline underline-offset-2 hover:opacity-80"
-                >
-                  Undo
-                </button>
-              )}
-            </div>
-          )}
-          <button
-            type="button"
-            aria-label="Toggle Side Chat"
-            aria-pressed={sideChat}
-            title="Side Chat (Ctrl+Shift+S)"
-            onClick={() => setSideChat((open) => !open)}
-            className={`chip ml-auto text-xs ${toast ? 'ml-0' : ''} ${sideChat ? 'bg-raised text-ink' : ''}`}
-          >
-            <Icon name="panelRight" size={14} />
-            <span className="hidden sm:inline">Side Chat</span>
-          </button>
-        </header>
+        <AppHeader
+          zen={zen}
+          sidebar={sidebar}
+          onOpenSidebar={() => setSidebar(true)}
+          title={thread?.title ?? 'New conversation'}
+          mergeBranch={thread?.worktree && workspaceDir && window.krytocode?.worktrees ? thread.worktree.branch : undefined}
+          onMerge={() => void mergeWorktree()}
+          toast={toast}
+          onToastDone={() => setToast(null)}
+          sideChat={sideChat}
+          onToggleSideChat={() => setSideChat((open) => !open)}
+        />
 
         {/* The composer stays one element; the spacer below it collapses to dock it. */}
         <div className="flex min-h-0 flex-1 flex-col px-4">
-          <div ref={stream} role="log" aria-label="Conversation" className="flex min-h-0 flex-[1_1_0] flex-col overflow-y-auto">
-            <div className={`mx-auto flex w-full max-w-2xl flex-col gap-4 py-4 ${docked ? '' : 'mt-auto items-center'}`}>
-              {thread?.forkedFrom && (
-                <div className="flex items-center justify-center">
-                  <button
-                    type="button"
-                    onClick={() => setActiveId(thread.forkedFrom!.id)}
-                    title="Jump to parent thread"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-sidebar px-3 py-1 text-xs text-muted hover:bg-raised hover:text-ink"
-                  >
-                    <Icon name="branch" size={12} />
-                    <span>Forked from {thread.forkedFrom.title}</span>
-                  </button>
-                </div>
-              )}
-              {!messages.length && !thread && (
-                <SegmentedControl aria-label="Mode" className="self-center" style={{ '--lg-tab-width': '108px' } as CSSProperties} items={(Object.keys(MODES) as Mode[]).map((id) => ({ value: id, label: MODES[id].label }))} value={mode} onValueChange={(id) => setMode(id as Mode)} />
-              )}
-              {!messages.length && <h2 className="display silver-text mb-3 text-center text-[1.7rem] leading-snug text-balance">{thread?.title ?? home.heading}</h2>}
-              {hiddenCount > 0 && (
-                <button type="button" className="chip mx-auto text-xs" onClick={() => setVisibleCount((n) => n + 60)}>
-                  Show earlier messages ({hiddenCount})
-                </button>
-              )}
-              {shownMessages.map((m, ix) => {
-                const i = ix + hiddenCount;
-                return (
-                <MessageItem
-                  key={m.id}
-                  message={m}
-                  busy={pending?.replyId === m.id}
-                  showNextSteps={prefs.showNextSteps && i === messages.length - 1}
-                  onSelectStep={(prompt) => send(prompt)}
-                  onEdit={
-                    m.from === 'user' && !pending
-                      ? () => {
-                          setEditing({ threadId: thread!.id, messageId: m.id });
-                          setDraft(m.text);
-                          input.current?.focus();
-                        }
-                      : undefined
-                  }
-                  onFork={!pending ? () => forkThread(m.id) : undefined}
-                  onPin={pinToScratchpad}
-                  onRegenerate={m.from === 'agent' && !pending && i === messages.length - 1 ? regenerate : undefined}
-                  onViewDiff={m.checkpoint ? () => void openCheckpointDiff(m.checkpoint!, m.id) : undefined}
-                  onRevert={m.checkpoint ? () => void revertCheckpoint(m.checkpoint!.workspaceDir, m.id) : undefined}
-                  onOpenModels={() => {
-                    setSettingsTab('Providers');
-                    setModal('settings');
-                  }}
-                />
-                );
-              })}
-              {compareRun && compareRun.threadId === activeId && (
-                <CompareView
-                  left={compareRun.left}
-                  right={compareRun.right}
-                  onKeep={keepCompareReply}
-                  onDiscard={() => setCompareRun(null)}
-                />
-              )}
-              {pending && pending.threadId === activeId && <p className="text-muted">Working…</p>}
-            </div>
-          </div>
+          <ConversationStream
+            streamRef={stream}
+            docked={docked}
+            forkedFrom={thread?.forkedFrom}
+            onJumpToParent={setActiveId}
+            showModePicker={!messages.length && !thread}
+            mode={mode}
+            onMode={setMode}
+            heading={!messages.length ? (thread?.title ?? home.heading) : undefined}
+            hiddenCount={hiddenCount}
+            onShowEarlier={() => setVisibleCount((n) => n + 60)}
+          >
+            {shownMessages.map((m, ix) => {
+              const i = ix + hiddenCount;
+              return (
+              <MessageItem
+                key={m.id}
+                message={m}
+                busy={pending?.replyId === m.id}
+                showNextSteps={prefs.showNextSteps && i === messages.length - 1}
+                onSelectStep={(prompt) => send(prompt)}
+                onEdit={
+                  m.from === 'user' && !pending
+                    ? () => {
+                        setEditing({ threadId: thread!.id, messageId: m.id });
+                        setDraft(m.text);
+                        input.current?.focus();
+                      }
+                    : undefined
+                }
+                onFork={!pending ? () => forkThread(m.id) : undefined}
+                onPin={pinToScratchpad}
+                onRegenerate={m.from === 'agent' && !pending && i === messages.length - 1 ? regenerate : undefined}
+                onViewDiff={m.checkpoint ? () => void openCheckpointDiff(m.checkpoint!, m.id) : undefined}
+                onRevert={m.checkpoint ? () => void revertCheckpoint(m.checkpoint!.workspaceDir, m.id) : undefined}
+                onOpenModels={() => {
+                  setSettingsTab('Providers');
+                  setModal('settings');
+                }}
+              />
+              );
+            })}
+            {compareRun && compareRun.threadId === activeId && (
+              <CompareView
+                left={compareRun.left}
+                right={compareRun.right}
+                onKeep={keepCompareReply}
+                onDiscard={() => setCompareRun(null)}
+              />
+            )}
+            {pending && pending.threadId === activeId && <p className="text-muted">Working…</p>}
+          </ConversationStream>
 
           <div className="mx-auto w-full max-w-2xl shrink-0 pb-3">
             {editing && (
@@ -556,27 +483,14 @@ function MainApp() {
               onDelete={deleteQueued}
             />
             {clipboardError && (
-              <div className="animate-pop mb-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-surface/90 px-3 py-1.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraft((prev) => (prev ? `${prev}\n\n\`\`\`\n${clipboardError}\n\`\`\`` : `Debug this error:\n\n\`\`\`\n${clipboardError}\n\`\`\``));
-                    dismissClipboardError();
-                    input.current?.focus();
-                  }}
-                  className="text-left font-medium text-ink hover:underline"
-                >
-                  Debug copied error?
-                </button>
-                <button
-                  type="button"
-                  aria-label="Dismiss clipboard error"
-                  onClick={dismissClipboardError}
-                  className="icon-btn size-6"
-                >
-                  <Icon name="close" size={12} />
-                </button>
-              </div>
+              <ClipboardErrorBanner
+                onDebug={() => {
+                  setDraft((prev) => (prev ? `${prev}\n\n\`\`\`\n${clipboardError}\n\`\`\`` : `Debug this error:\n\n\`\`\`\n${clipboardError}\n\`\`\``));
+                  dismissClipboardError();
+                  input.current?.focus();
+                }}
+                onDismiss={dismissClipboardError}
+              />
             )}
             {questions[0] && (
               <QuestionCard key={questions[0].id} request={questions[0]} queued={questions.length - 1} onAnswer={(a) => answerQuestion(questions[0].id, a)} />
@@ -643,25 +557,14 @@ function MainApp() {
             </div>
           </div>
 
-          <div inert={docked} className={`min-h-0 basis-0 overflow-hidden transition-[flex-grow,opacity] duration-[180ms] ease-out ${docked ? 'grow-0 opacity-0' : 'grow opacity-100'}`}>
-            <ul className="mx-auto grid max-w-2xl gap-2 sm:grid-cols-3">
-              {home.suggestions.map((s) => (
-                <li key={s.title}>
-                  <button
-                    type="button"
-                    className="h-full w-full rounded-xl border border-line p-3 text-left hover:bg-surface active:scale-[0.97]"
-                    onClick={() => {
-                      setDraft(s.prompt);
-                      input.current?.focus();
-                    }}
-                  >
-                    <span className="block font-medium">{s.title}</span>
-                    <span className="block text-muted">{s.prompt.replace(/[: ]+$/, '')}…</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <HomeSuggestions
+            docked={docked}
+            suggestions={home.suggestions}
+            onPick={(prompt) => {
+              setDraft(prompt);
+              input.current?.focus();
+            }}
+          />
         </div>
       </main>
 
