@@ -24,7 +24,7 @@ export default function QuickAsk() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         abortRef.current?.abort();
-        void window.aether?.quickAsk.hide();
+        void window.krytocode?.quickAsk.hide();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -81,7 +81,7 @@ export default function QuickAsk() {
 
   const openInMain = () => {
     abortRef.current?.abort();
-    void window.aether?.quickAsk.openInMain({
+    void window.krytocode?.quickAsk.openInMain({
       prompt: submittedPrompt || prompt.trim(),
       reply: reply || error,
       modelName: model?.name,
@@ -146,7 +146,7 @@ export default function QuickAsk() {
         <footer className="flex items-center justify-between gap-2 border-t border-[var(--border)] bg-sidebar/80 px-3.5 py-2 text-xs text-muted">
           <span className="truncate">{model ? `${model.name}` : 'No model synced'}</span>
           <div className="flex items-center gap-2">
-            <button type="button" className="chip text-xs" onClick={() => void window.aether?.quickAsk.hide()}>
+            <button type="button" className="chip text-xs" onClick={() => void window.krytocode?.quickAsk.hide()}>
               Esc to close
             </button>
             {(reply || submittedPrompt) && (

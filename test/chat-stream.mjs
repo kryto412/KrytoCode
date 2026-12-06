@@ -43,9 +43,9 @@ app.whenReady().then(async () => {
       const ask = async (content) => {
         const id = crypto.randomUUID();
         let text = '';
-        const off = window.aether.chat.onDelta((from, delta) => { if (from === id) text += delta; });
+        const off = window.krytocode.chat.onDelta((from, delta) => { if (from === id) text += delta; });
         try {
-          await window.aether.chat.send(id, { provider: 'lmstudio', modelId: 'm', system: 's', messages: [{ role: 'user', content }] });
+          await window.krytocode.chat.send(id, { provider: 'lmstudio', modelId: 'm', system: 's', messages: [{ role: 'user', content }] });
           return text;
         } catch (error) {
           return text + ' | ' + error.message;

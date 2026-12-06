@@ -32,7 +32,7 @@ export default function DiffModal({ diff, hunks, workspaceDir, onRevert, onAppli
     });
 
   const apply = async () => {
-    if (!hunks || !window.aether?.checkpoints) return;
+    if (!hunks || !window.krytocode?.checkpoints) return;
     const payload = hunks
       .map((f) => ({ path: f.path, hunkIds: f.hunks.filter((h) => rejected.has(key(f.path, h.id))).map((h) => h.id) }))
       .filter((f) => f.hunkIds.length);
@@ -40,7 +40,7 @@ export default function DiffModal({ diff, hunks, workspaceDir, onRevert, onAppli
     setError('');
     try {
       const res = payload.length
-        ? await window.aether.checkpoints.applyHunks(workspaceDir, diff.messageId, payload)
+        ? await window.krytocode.checkpoints.applyHunks(workspaceDir, diff.messageId, payload)
         : { revertedCount: 0 };
       onApplied(res.revertedCount);
     } catch (e) {

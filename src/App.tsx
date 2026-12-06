@@ -67,7 +67,7 @@ function MainApp() {
   const [settingsTab, setSettingsTab] = useState<string | undefined>(undefined);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   useEffect(() => {
-    const api = window.aether?.agent;
+    const api = window.krytocode?.agent;
     if (!api) return;
     const offAsk = api.onApproval((request) => setApprovals((all) => [...all, request]));
     const offClosed = api.onApprovalClosed((id) => setApprovals((all) => all.filter((a) => a.id !== id)));
@@ -78,11 +78,11 @@ function MainApp() {
   }, []);
   const answerApproval = (id: string, approved: boolean) => {
     setApprovals((all) => all.filter((a) => a.id !== id));
-    void window.aether?.agent.respond(id, approved);
+    void window.krytocode?.agent.respond(id, approved);
   };
   const [questions, setQuestions] = useState<QuestionRequest[]>([]);
   useEffect(() => {
-    const api = window.aether?.agent;
+    const api = window.krytocode?.agent;
     if (!api) return;
     const offAsk = api.onQuestion((request) => setQuestions((all) => [...all, request]));
     const offClosed = api.onQuestionClosed((id) => setQuestions((all) => all.filter((x) => x.id !== id)));
@@ -93,7 +93,7 @@ function MainApp() {
   }, []);
   const answerQuestion = (id: string, answers: string[][] | null) => {
     setQuestions((all) => all.filter((x) => x.id !== id));
-    void window.aether?.agent.answer(id, answers);
+    void window.krytocode?.agent.answer(id, answers);
   };
   const [toast, setToast] = useState<{ text: string; undo?: () => void; action?: { label: string; run: () => void } } | null>(null);
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
@@ -173,11 +173,11 @@ function MainApp() {
   const docked = messages.length > 0;
 
   useEffect(() => {
-    void window.aether?.quickAsk?.setShortcut(prefs.quickAskShortcut);
+    void window.krytocode?.quickAsk?.setShortcut(prefs.quickAskShortcut);
   }, [prefs.quickAskShortcut]);
 
   useEffect(() => {
-    const offQuick = window.aether?.quickAsk?.onContinue(({ prompt, reply, modelName }) => {
+    const offQuick = window.krytocode?.quickAsk?.onContinue(({ prompt, reply, modelName }) => {
       if (!prompt && !reply) return;
       const id = `t-${Date.now()}`;
       const title = prompt ? prompt.slice(0, 48) : 'Quick-Ask';
@@ -204,7 +204,7 @@ function MainApp() {
       root.style.removeProperty('--accent-ink');
     }
     const canvas = { obsidian: '#050506', midnight: '#12141f', sand: '#f4efe6', nord: '#2e3440', rose: '#1c1b1d', light: '#ffffff' }[prefs.theme] ?? '#050506';
-    void window.aether?.window?.setTheme(canvas, light ? '#1b1b1f' : '#F3F4F6');
+    void window.krytocode?.window?.setTheme(canvas, light ? '#1b1b1f' : '#F3F4F6');
   }, [prefs.theme, prefs.density, prefs.fontSize, prefs.accent]);
 
   useEffect(() => setVisibleCount(60), [activeId]);
@@ -212,8 +212,8 @@ function MainApp() {
   useEffect(() => {
     let cancelled = false;
     setSymbols([]);
-    if (!wsDir || !window.aether?.symbols) return;
-    window.aether.symbols.index(wsDir).then(
+    if (!wsDir || !window.krytocode?.symbols) return;
+    window.krytocode.symbols.index(wsDir).then(
       (list) => !cancelled && setSymbols(list),
       () => {},
     );
@@ -267,8 +267,8 @@ function MainApp() {
       if (!request) {
         throw new Error('No model is available yet. Open Settings → Models to add a free key or connect Ollama.');
       }
-      if (ws && window.aether?.checkpoints) {
-        await window.aether.checkpoints.capture(ws, replyId).catch(() => {});
+      if (ws && window.krytocode?.checkpoints) {
+        await window.krytocode.checkpoints.capture(ws, replyId).catch(() => {});
       }
       const extra = await folderSkills(prefs, text);
       if (controller.signal.aborted) return;
@@ -279,7 +279,7 @@ function MainApp() {
 
       // With a workspace attached on desktop, the model can read, search, edit and run commands there.
       let currentReq: Request =
-        ws && window.aether?.agent ? { ...ready, agent: { workspaceDir: ws, messageId: replyId, permission: prefs.permission } } : ready;
+        ws && window.krytocode?.agent ? { ...ready, agent: { workspaceDir: ws, messageId: replyId, permission: prefs.permission } } : ready;
       for (let attempt = 0; ; attempt++) {
         // Once text or a tool line has arrived, another model must not start over on top of it.
         let streamed = false;
@@ -313,8 +313,8 @@ function MainApp() {
     runWithFallback()
       .then(async () => {
         let review = false;
-        if (ws && window.aether?.checkpoints && !controller.signal.aborted) {
-          const res = await window.aether.checkpoints.finalize(ws, replyId).catch(() => ({ filesCount: 0 }));
+        if (ws && window.krytocode?.checkpoints && !controller.signal.aborted) {
+          const res = await window.krytocode.checkpoints.finalize(ws, replyId).catch(() => ({ filesCount: 0 }));
           if (res.filesCount > 0) {
             review = true;
             patch(threadId, replyId, (m) => ({ ...m, checkpoint: { workspaceDir: ws, filesCount: res.filesCount } }));
@@ -322,8 +322,8 @@ function MainApp() {
         }
         if (controller.signal.aborted) return;
         setStatus(threadId, review ? 'review' : 'done');
-        if (verifyRef.current && ws && window.aether?.verify && (agent.id === 'build' || agent.id === 'debugger')) {
-          const result = await window.aether.verify.run(ws).catch(() => null);
+        if (verifyRef.current && ws && window.krytocode?.verify && (agent.id === 'build' || agent.id === 'debugger')) {
+          const result = await window.krytocode.verify.run(ws).catch(() => null);
           if (controller.signal.aborted || !result) return;
           const tries = ++verifyAttempts.current;
           if (result.ok) {
@@ -457,9 +457,9 @@ function MainApp() {
   };
 
   const openCheckpointDiff = async (cp: { workspaceDir: string; filesCount: number }, messageId: number) => {
-    if (!window.aether?.checkpoints) return;
+    if (!window.krytocode?.checkpoints) return;
     try {
-      const cps = window.aether.checkpoints;
+      const cps = window.krytocode.checkpoints;
       const hunks = await cps.hunks?.(cp.workspaceDir, messageId).catch(() => undefined);
       const diff: CheckpointDiff = hunks?.length
         ? { messageId, createdAt: '', files: [] }
@@ -471,9 +471,9 @@ function MainApp() {
   };
 
   const revertCheckpoint = async (cpWorkspace: string, messageId: number) => {
-    if (!window.aether?.checkpoints) return;
+    if (!window.krytocode?.checkpoints) return;
     try {
-      const res = await window.aether.checkpoints.revert(cpWorkspace, messageId);
+      const res = await window.krytocode.checkpoints.revert(cpWorkspace, messageId);
       setDiffModal(null);
       if (activeId) setStatus(activeId, 'done');
       setToast({ text: `Reverted ${res.restoredCount} file${res.restoredCount === 1 ? '' : 's'} to pre-edit checkpoint` });
@@ -693,10 +693,10 @@ function MainApp() {
   };
 
   const newWorktree = async () => {
-    if (!workspaceDir || !window.aether?.worktrees) return;
+    if (!workspaceDir || !window.krytocode?.worktrees) return;
     try {
       const name = `kryto-${Date.now().toString(36)}`;
-      const info = await window.aether.worktrees.create(workspaceDir, name);
+      const info = await window.krytocode.worktrees.create(workspaceDir, name);
       const id = `t-${Date.now()}`;
       const created: Thread = {
         id,
@@ -718,16 +718,16 @@ function MainApp() {
   const mergeWorktree = async () => {
     const wt = thread?.worktree;
     const tid = thread?.id;
-    if (!wt || !tid || !workspaceDir || !window.aether?.worktrees) return;
+    if (!wt || !tid || !workspaceDir || !window.krytocode?.worktrees) return;
     try {
-      const res = await window.aether.worktrees.merge(workspaceDir, wt.path);
+      const res = await window.krytocode.worktrees.merge(workspaceDir, wt.path);
       setToast({
         text: res.message || (res.merged ? 'Merged to main' : 'Merge failed'),
         action: res.merged
           ? {
               label: 'Remove worktree',
               run: () =>
-                void window.aether?.worktrees
+                void window.krytocode?.worktrees
                   ?.remove(workspaceDir, wt.path)
                   .then(() => {
                     setThreads((all) => all.map((t) => (t.id === tid ? { ...t, worktree: undefined } : t)));
@@ -800,9 +800,9 @@ function MainApp() {
 
   useEffect(() => {
     const checkClipboard = async () => {
-      if (!prefs.clipboardErrorHint || !window.aether?.clipboard) return;
+      if (!prefs.clipboardErrorHint || !window.krytocode?.clipboard) return;
       try {
-        const clip = (await window.aether.clipboard.readText()).trim();
+        const clip = (await window.krytocode.clipboard.readText()).trim();
         if (!clip || clip.length > 8000 || clip === dismissedClipboard.current) return;
         if (/\b(Error:|TypeError:|SyntaxError:|ReferenceError:|Traceback|TS\d{4}:|npm ERR!)/.test(clip)) {
           setClipboardError(clip);
@@ -851,7 +851,7 @@ function MainApp() {
           className={`app-drag flex shrink-0 items-center gap-2 overflow-hidden pl-3 transition-[height,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
             zen ? 'pointer-events-none h-0 opacity-0' : 'h-12 opacity-100'
           }`}
-          style={{ paddingRight: window.aether?.window ? 144 : 12 }}
+          style={{ paddingRight: window.krytocode?.window ? 144 : 12 }}
         >
           {!sidebar && (
             <button
@@ -872,7 +872,7 @@ function MainApp() {
             </button>
           )}
           <h1 className="truncate font-medium text-muted">{thread?.title ?? 'New conversation'}</h1>
-          {thread?.worktree && workspaceDir && window.aether?.worktrees && (
+          {thread?.worktree && workspaceDir && window.krytocode?.worktrees && (
             <button type="button" onClick={() => void mergeWorktree()} title={`Merge ${thread.worktree.branch} into main`} className="chip shrink-0 text-xs">
               <Icon name="branch" size={14} />
               <span className="hidden sm:inline">Merge to main</span>
@@ -1082,7 +1082,7 @@ function MainApp() {
               workspaceDir={wsDir}
               symbols={symbols}
               verify={verifyOn}
-              onVerify={wsDir && window.aether?.verify ? setVerifyOn : undefined}
+              onVerify={wsDir && window.krytocode?.verify ? setVerifyOn : undefined}
               onStop={() => {
                 verifyAttempts.current = 0;
                 if (pending) setStatus(pending.threadId, 'done');
@@ -1164,7 +1164,7 @@ function MainApp() {
           sidebarOpen={sidebar}
           zenMode={zen}
           onNewChat={newChat}
-          onNewWorktree={workspaceDir && window.aether?.worktrees ? () => void newWorktree() : undefined}
+          onNewWorktree={workspaceDir && window.krytocode?.worktrees ? () => void newWorktree() : undefined}
           onToggleSidebar={() => setSidebar((open) => !open)}
           onToggleZen={() => setZen((z) => !z)}
           onRunPlaybook={runPlaybook}

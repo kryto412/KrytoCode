@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { registerIpc } from '../dist-electron/electron/ipc.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dataDir = mkdtempSync(path.join(tmpdir(), 'aether-ipc-'));
+const dataDir = mkdtempSync(path.join(tmpdir(), 'krytocode-ipc-'));
 app.setPath('userData', dataDir);
 // Keep the test offline: hide any real OpenCode install from the backend.
 process.env.USERPROFILE = dataDir; // no real `lms` either
@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
     await refresh();
 
     const result = await win.webContents.executeJavaScript(`(async () => {
-      const a = window.aether;
+      const a = window.krytocode;
       const fail = (p) => p.then(() => null, (e) => e.message);
       const free = await a.models.syncFree();
       const ollama = await a.models.detectOllama();

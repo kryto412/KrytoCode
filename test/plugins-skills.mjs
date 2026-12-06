@@ -53,7 +53,7 @@ app.whenReady().then(async () => {
 
     // The backend only ever adds skills it scanned itself, and only the ones switched on.
     const got = await run(`(async () => {
-      const a = window.aether.skills;
+      const a = window.krytocode.skills;
       const list = await a.list();
       const zebra = list.find((s) => s.name === 'zebra-deploy').id;
       const ask = (message, modes) => a.context(message, modes);

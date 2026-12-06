@@ -66,6 +66,6 @@ export function skillPrompt(prefs: Prefs, message: string): { text: string; name
 export async function folderSkills(prefs: Prefs, message: string): Promise<{ text: string; names: string[] }> {
   const none = { text: '', names: [] };
   const on = Object.entries(prefs.skillModes).filter(([id, mode]) => !id.startsWith('skill.') && mode !== 'off');
-  if (!window.aether || !on.length) return none;
-  return window.aether.skills.context(message, Object.fromEntries(on)).catch(() => none);
+  if (!window.krytocode || !on.length) return none;
+  return window.krytocode.skills.context(message, Object.fromEntries(on)).catch(() => none);
 }

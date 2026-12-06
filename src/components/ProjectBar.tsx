@@ -20,7 +20,7 @@ export default function ProjectBar({ workspaceDir, onWorkspace, up, branchLocked
   const [recent, setRecent] = useStored<string[]>('kryto.recentProjects', []);
   const [git, setGit] = useState<{ current: string | null; branches: string[] }>({ current: null, branches: [] });
   const [error, setError] = useState('');
-  const api = window.aether;
+  const api = window.krytocode;
 
   const loadBranches = () => {
     if (!workspaceDir || !api?.git) return setGit({ current: null, branches: [] });

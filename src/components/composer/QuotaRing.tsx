@@ -46,7 +46,7 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
   const [capDraft, setCapDraft] = useState('');
 
   useEffect(() => {
-    const api = window.aether;
+    const api = window.krytocode;
     if (!api) return;
     void api.quota.get().then(setQuotas, () => {});
     return api.quota.onChange(setQuotas);
@@ -93,12 +93,12 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
 
   const saveCap = async (e: FormEvent) => {
     e.preventDefault();
-    if (!model || !window.aether) return;
+    if (!model || !window.krytocode) return;
     const val = Number(capDraft.trim());
     if (!Number.isFinite(val) || val <= 0) return;
-    await window.aether.config.setBudget(model.provider, { monthlyTokens: Math.round(val) });
+    await window.krytocode.config.setBudget(model.provider, { monthlyTokens: Math.round(val) });
     setCapDraft('');
-    setQuotas(await window.aether.quota.get());
+    setQuotas(await window.krytocode.quota.get());
   };
 
   return (
@@ -224,7 +224,7 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
             })}
           </ul>
 
-          {model && !model.tier.includes('local') && current?.left === null && window.aether && (
+          {model && !model.tier.includes('local') && current?.left === null && window.krytocode && (
             <form onSubmit={saveCap} className="flex gap-1.5 border-t border-[var(--border)] pt-2">
               <input
                 type="number"
@@ -243,7 +243,7 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
 
           {!providers.length && <p className="text-muted">No providers connected.</p>}
 
-          {(freeInput + freeOutput > 0 || window.aether) && (
+          {(freeInput + freeOutput > 0 || window.krytocode) && (
             <div className="border-t border-[var(--border)] pt-2">
               <p className="font-medium text-good">
                 Saved ~${estimatedSavedUsd.toFixed(2)} this month using Free &amp; Local routing
