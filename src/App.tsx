@@ -4,6 +4,7 @@ import { fallbackOrder, shouldFailover } from './lib/failover';
 import CommandPaletteModal from './components/CommandPaletteModal';
 import CompareView, { type CompareSlot } from './components/CompareView';
 import ApprovalCard from './components/ApprovalCard';
+import QuestionCard from './components/QuestionCard';
 import DiffModal from './components/DiffModal';
 import NewPlaybookModal from './components/NewPlaybookModal';
 import QuickAsk from './components/QuickAsk';
@@ -13,6 +14,7 @@ import type { ContextXRay } from './components/composer/QuotaRing';
 import QueuedMessagesCard, { type QueuedItem } from './components/composer/QueuedMessagesCard';
 import Icon from './components/Icon';
 import MessageItem from './components/Message';
+import ProjectBar from './components/ProjectBar';
 import { folderSkills, skillPrompt } from './components/settings/catalog';
 import NewAgentModal from './components/NewAgentModal';
 import SettingsModal from './components/settings/SettingsModal';
@@ -20,7 +22,7 @@ import Sidebar from './components/Sidebar';
 import { AGENTS, DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS, THREADS } from './data';
 import { platform, PROVIDER_NAMES, type Catalog, type Request } from './lib/platform';
 import { useStored } from './storage';
-import type { ApprovalRequest, CheckpointDiff, FileHunks, SymbolInfo } from './types/ipc';
+import type { ApprovalRequest, CheckpointDiff, FileHunks, QuestionRequest, SymbolInfo } from './types/ipc';
 import type { Agent, EffortLevel, Message, Mode, Model, Playbook, Thread } from './types';
 
 const LOGO = new URL('../build/icon.ico', import.meta.url).href;
@@ -77,6 +79,21 @@ function MainApp() {
   const answerApproval = (id: string, approved: boolean) => {
     setApprovals((all) => all.filter((a) => a.id !== id));
     void window.krytocode?.agent.respond(id, approved);
+  };
+  const [questions, setQuestions] = useState<QuestionRequest[]>([]);
+  useEffect(() => {
+    const api = window.krytocode?.agent;
+    if (!api) return;
+    const offAsk = api.onQuestion((request) => setQuestions((all) => [...all, request]));
+    const offClosed = api.onQuestionClosed((id) => setQuestions((all) => all.filter((x) => x.id !== id)));
+    return () => {
+      offAsk();
+      offClosed();
+    };
+  }, []);
+  const answerQuestion = (id: string, answers: string[][] | null) => {
+    setQuestions((all) => all.filter((x) => x.id !== id));
+    void window.krytocode?.agent.answer(id, answers);
   };
   const [toast, setToast] = useState<{ text: string; undo?: () => void; action?: { label: string; run: () => void } } | null>(null);
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
@@ -286,7 +303,7 @@ function MainApp() {
           failures.push(`${PROVIDER_NAMES[currentReq.provider]} (${currentReq.modelId}): ${msg}`);
           const next = !streamed && currentIsFree && shouldFailover(msg) ? freeFallbacks[attempt] : undefined;
           if (!next) throw failures.length > 1 ? new Error(`Every model failed.\n\n${failures.map((f) => `- ${f}`).join('\n')}`) : error;
-          patch(threadId, replyId, (m) => ({ ...m, text: '', agent: agent.name, tier: next.tier }));
+          patch(threadId, replyId, (m) => ({ ...m, text: '', agent: agent.name, tier: next.tier, provider: next.provider, modelId: next.modelId, modelName: next.name }));
           setToast({ text: `${PROVIDER_NAMES[currentReq.provider]} failed. Switched to ${PROVIDER_NAMES[next.provider]} (${next.modelId})` });
           currentReq = { ...currentReq, provider: next.provider, modelId: next.modelId };
         }
@@ -418,7 +435,7 @@ function MainApp() {
     const replyId = nextId.current++;
     const added: Message[] = [
       { id: userId, from: 'user', text },
-      { id: replyId, from: 'agent', agent: agent.name, tier: model?.tier, text: '', skills: builtIn.names },
+      { id: replyId, from: 'agent', agent: agent.name, tier: model?.tier, provider: model?.provider, modelId: model?.modelId, modelName: model?.name, text: '', skills: builtIn.names },
     ];
     setMessagesByThread((all) => ({
       ...all,
@@ -513,6 +530,9 @@ function MainApp() {
       agent: `${chosen.model.name}`,
       skills: compareRun.skills,
       tier: chosen.model.tier,
+      provider: chosen.model.provider,
+      modelId: chosen.model.modelId,
+      modelName: chosen.model.name,
       text: chosen.text || chosen.error || '',
       error: Boolean(chosen.error && !chosen.text),
     };
@@ -852,20 +872,6 @@ function MainApp() {
             </button>
           )}
           <h1 className="truncate font-medium text-muted">{thread?.title ?? 'New conversation'}</h1>
-          {window.krytocode?.checkpoints && (
-            <button
-              type="button"
-              onClick={async () => {
-                const picked = await window.krytocode!.checkpoints.pickWorkspace();
-                if (picked) setWorkspaceDir(picked);
-              }}
-              title={workspaceDir ?? 'Attach project workspace for automatic file checkpoints'}
-              className="chip max-w-44 text-xs"
-            >
-              <Icon name="folder" size={14} />
-              <span className="truncate">{workspaceDir ? workspaceDir.split(/[/\\]/).pop() : 'Workspace'}</span>
-            </button>
-          )}
           {thread?.worktree && workspaceDir && window.krytocode?.worktrees && (
             <button type="button" onClick={() => void mergeWorktree()} title={`Merge ${thread.worktree.branch} into main`} className="chip shrink-0 text-xs">
               <Icon name="branch" size={14} />
@@ -1025,7 +1031,10 @@ function MainApp() {
                 </button>
               </div>
             )}
-            {approvals[0] && (
+            {questions[0] && (
+              <QuestionCard key={questions[0].id} request={questions[0]} queued={questions.length - 1} onAnswer={(a) => answerQuestion(questions[0].id, a)} />
+            )}
+            {!questions[0] && approvals[0] && (
               <ApprovalCard
                 key={approvals[0].id}
                 request={approvals[0]}
@@ -1082,6 +1091,9 @@ function MainApp() {
                 setCompareRun(null);
               }}
             />
+            <div className="pt-2">
+              <ProjectBar workspaceDir={workspaceDir} onWorkspace={setWorkspaceDir} up={docked} branchLocked={Boolean(thread?.worktree)} />
+            </div>
           </div>
 
           <div inert={docked} className={`min-h-0 basis-0 overflow-hidden transition-[flex-grow,opacity] duration-[180ms] ease-out ${docked ? 'grow-0 opacity-0' : 'grow opacity-100'}`}>

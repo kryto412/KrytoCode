@@ -199,3 +199,103 @@
 /* On paper-white themes the same light would read as a grey smudge. */
 :root[data-theme='light'] .studio-stage { background: radial-gradient(48% 52% at 46% -6%, color-mix(in srgb, var(--ink) 4%, transparent), transparent 72%), var(--canvas); }
 :root[data-theme='light'] .bezel { box-shadow: inset 0 1px 0 0 var(--specular), 0 18px 44px -30px rgb(0 0 0 / .35); }
+
+/* ───────── Model vendors: each gets its own colour, type and shape ─────────
+   `.brand-<id>` only sets variables, so it can sit on a row, a chip or a card.
+   `--b` colour · `--bhead` header font · `--bbody` reply font · `--cr` card corners · `--br` chip corners */
+.brand-google { --b: #4285f4; --bhead: 'Google Sans', 'Product Sans', 'Plus Jakarta Sans Variable', system-ui, sans-serif; --cr: 1.5rem; --br: 999px; }
+.brand-anthropic { --b: #d97757; --bhead: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif; --bbody: var(--bhead); --cr: 1.1rem; --br: 999px; }
+.brand-openai { --b: #10a37f; --bhead: 'Schibsted Grotesk Variable', system-ui, sans-serif; --bbody: var(--bhead); --cr: .5rem; --br: .5rem; }
+.brand-openrouter { --b: #6467f2; --bhead: 'Plus Jakarta Sans Variable', system-ui, sans-serif; --cr: .75rem; --br: .75rem; }
+.brand-groq { --b: #f55036; --bhead: 'JetBrains Mono', ui-monospace, Consolas, monospace; --cr: .25rem .75rem .75rem .25rem; --br: .35rem; }
+.brand-mistral { --b: #fa520f; --bhead: 'JetBrains Mono', ui-monospace, Consolas, monospace; --cr: 2px; --br: 2px; }
+.brand-nvidia { --b: #76b900; --bhead: 'Schibsted Grotesk Variable', system-ui, sans-serif; --cr: .25rem; --br: .3rem; }
+.brand-deepseek { --b: #4d6bfe; --bhead: 'Plus Jakarta Sans Variable', system-ui, sans-serif; --cr: 1.25rem; --br: 999px; }
+.brand-xai { --b: var(--ink); --bhead: 'JetBrains Mono', ui-monospace, Consolas, monospace; --cr: 0; --br: 0; }
+.brand-local { --b: #8b7cf6; --bhead: 'JetBrains Mono', ui-monospace, Consolas, monospace; --cr: .5rem; --br: .5rem; }
+.brand-opencode { --b: #2fb8a6; --bhead: 'JetBrains Mono', ui-monospace, Consolas, monospace; --cr: .75rem; --br: .75rem; }
+.brand-custom { --b: var(--muted); --cr: 1rem; --br: 999px; }
+
+.brand-mark { flex-shrink: 0; }
+
+/* A reply card: the vendor's colour, corners and type around the answer. */
+.brand-card { position: relative; min-width: 0; margin-top: .25rem; padding: .7rem 1rem .85rem; border-radius: var(--cr, 1rem); font-family: var(--bbody, inherit);
+  border: 1px solid color-mix(in srgb, var(--b) 34%, var(--border)); background: color-mix(in srgb, var(--b) 6%, var(--surface)); }
+.brand-head { display: flex; align-items: center; gap: .5rem; min-width: 0; margin-bottom: .45rem; font-family: var(--bhead, inherit); font-size: .75rem; line-height: 1;
+  color: color-mix(in srgb, var(--b) 70%, var(--ink)); }
+.brand-head .brand-mark { color: var(--b); }
+.brand-head .brand-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.brand-head .brand-agent { color: var(--muted); font-family: var(--font-sans); }
+
+.brand-card.brand-google::before { content: ''; position: absolute; top: -1px; left: 1.4rem; right: 1.4rem; height: 3px; border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, #4285f4 0 25%, #ea4335 25% 50%, #fbbc05 50% 75%, #34a853 75%); }
+.brand-card.brand-anthropic { background: color-mix(in srgb, var(--b) 8%, var(--surface)); line-height: 1.7; }
+.brand-card.brand-anthropic .brand-head { letter-spacing: .01em; font-size: .8rem; font-style: italic; }
+.brand-card.brand-openai { border-width: 1px; }
+.brand-card.brand-openrouter::before { content: ''; position: absolute; top: -1px; left: .9rem; right: .9rem; border-top: 2px dashed var(--b); }
+.brand-card.brand-groq { border-left: 4px solid var(--b); }
+.brand-card.brand-mistral { padding-top: 1rem; }
+.brand-card.brand-mistral::before { content: ''; position: absolute; top: -1px; left: -1px; right: -1px; height: 5px;
+  background: linear-gradient(90deg, #ffd800 0 25%, #ffaf00 25% 50%, #ff8205 50% 75%, #fa520f 75%); }
+.brand-card.brand-mistral .brand-head, .brand-card.brand-xai .brand-head, .brand-card.brand-nvidia .brand-head { text-transform: uppercase; letter-spacing: .08em; font-size: .68rem; }
+.brand-card.brand-nvidia { border-left: 3px solid var(--b); overflow: hidden; }
+.brand-card.brand-nvidia::after { content: ''; position: absolute; top: 0; right: 0; width: 1.1rem; height: 1.1rem; background: linear-gradient(225deg, var(--canvas) 50%, var(--b) 50%); }
+.brand-card.brand-deepseek { background: radial-gradient(120% 90% at 0% 100%, color-mix(in srgb, var(--b) 16%, transparent), transparent 62%), color-mix(in srgb, var(--b) 4%, var(--surface)); }
+.brand-card.brand-xai { border-color: color-mix(in srgb, var(--ink) 38%, transparent); border-top: 3px solid var(--ink); background: var(--surface); }
+.brand-card.brand-local { border-style: dashed; border-color: color-mix(in srgb, var(--b) 55%, transparent); }
+.brand-card.brand-local .brand-head::before { content: '›'; color: var(--b); font-weight: 700; }
+.brand-card.brand-opencode { border-style: dotted; border-width: 2px; border-color: color-mix(in srgb, var(--b) 55%, transparent); }
+
+/* The model chip in the composer and the picker rows. */
+.brand-chip { border: 1px solid color-mix(in srgb, var(--b) 38%, transparent); border-radius: var(--br, 999px); background: color-mix(in srgb, var(--b) 9%, transparent); color: var(--ink); }
+.brand-chip:hover, .brand-chip[aria-expanded='true'] { background: color-mix(in srgb, var(--b) 18%, transparent); }
+.brand-chip.brand-local { border-style: dashed; }
+.brand-row[aria-pressed='true'] { background: color-mix(in srgb, var(--b) 15%, transparent); }
+.brand-row:hover { background: color-mix(in srgb, var(--b) 9%, transparent); }
+.brand-group-head { color: color-mix(in srgb, var(--b) 70%, var(--ink)); font-family: var(--bhead, inherit); }
+
+/* Tags beside a model. Free is a pointed ticket with a slow shine so it stands out in a long list. */
+.tier-tag { display: inline-flex; flex-shrink: 0; align-items: center; gap: .25rem; height: 1.1rem; padding: 0 .45rem; font-size: 10px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; line-height: 1; border-radius: .3rem; }
+.tier-free { padding-left: .8rem; color: var(--good); border-radius: 0;
+  clip-path: polygon(.4rem 0, 100% 0, 100% 100%, .4rem 100%, 0 50%);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--good) 20%, transparent) 40%, color-mix(in srgb, var(--good) 42%, transparent) 50%, color-mix(in srgb, var(--good) 20%, transparent) 60%) 0 0 / 250% 100%;
+  animation: tag-shine 3.2s ease-in-out infinite; }
+.tier-free svg { margin-left: -.1rem; }
+.tier-local { color: var(--ink); border: 1px dashed color-mix(in srgb, var(--ink) 40%, transparent); font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; font-weight: 500; letter-spacing: .02em; }
+.tier-paid { color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent); }
+@keyframes tag-shine { 0%, 55% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .tier-free { animation: none; background: color-mix(in srgb, var(--good) 22%, transparent); } }
+
+/* Picker: every vendor gets its own banner, mark tile and row shape. */
+.brand-banner { display: flex; align-items: center; gap: .5rem; margin: .35rem 0 .3rem; padding: .4rem .65rem; font-family: var(--bhead, inherit);
+  color: color-mix(in srgb, var(--b) 75%, var(--ink)); border-radius: var(--br, .6rem);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--b) 18%, transparent), color-mix(in srgb, var(--b) 3%, transparent)); }
+.brand-banner .brand-group-head { margin: 0; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.brand-banner .brand-mark { color: var(--b); }
+.brand-banner .brand-count { margin-left: auto; font-size: .65rem; opacity: .6; font-variant-numeric: tabular-nums; }
+.brand-tile { display: grid; flex-shrink: 0; place-items: center; width: 1.7rem; height: 1.7rem; color: var(--b); border-radius: var(--br, .5rem);
+  background: color-mix(in srgb, var(--b) 14%, transparent); border: 1px solid color-mix(in srgb, var(--b) 30%, transparent); }
+.brand-tile .brand-mark { width: 1rem; height: 1rem; }
+.brand-row { position: relative; gap: .6rem; padding-block: .3rem; }
+.brand-row .brand-name { font-family: var(--bhead, inherit); font-weight: 560; }
+.brand-row[aria-pressed='true'] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--b) 55%, transparent); }
+.brand-row[aria-pressed='true'] .brand-tile { background: var(--b); color: var(--canvas); }
+.brand-row[aria-pressed='true'] .brand-tile .brand-mark path[fill] { filter: none; }
+li.brand-google .brand-row[aria-pressed='true'] .brand-tile { background: color-mix(in srgb, var(--b) 14%, var(--surface)); color: var(--b); }
+li.brand-google .brand-row:hover .brand-tile, li.brand-google .brand-row[aria-pressed='true'] .brand-tile { border-color: transparent;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(135deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; border: 1.5px solid transparent; }
+section.brand-google .brand-banner { background: linear-gradient(90deg, rgba(66,133,244,.2), rgba(234,67,53,.14) 34%, rgba(251,188,5,.14) 66%, rgba(52,168,83,.2)); color: var(--ink); }
+li.brand-anthropic .brand-row .brand-name { font-style: italic; }
+li.brand-groq .brand-row, li.brand-mistral .brand-row, li.brand-xai .brand-row, li.brand-local .brand-row, li.brand-opencode .brand-row { font-size: .8rem; }
+li.brand-groq .brand-row:hover { box-shadow: inset 3px 0 0 var(--b); }
+li.brand-mistral .brand-tile, li.brand-xai .brand-tile { border-radius: 2px; }
+li.brand-nvidia .brand-tile { clip-path: polygon(0 0, 78% 0, 100% 22%, 100% 100%, 0 100%); }
+li.brand-local .brand-tile { border-style: dashed; }
+
+/* Composer chip: Google gets its four colours around the edge. */
+.brand-chip.brand-google { border: 1.5px solid transparent;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(100deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; }
+.brand-chip.brand-google:hover { background: linear-gradient(color-mix(in srgb, #4285f4 10%, var(--surface)), color-mix(in srgb, #4285f4 10%, var(--surface))) padding-box, linear-gradient(100deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; }
+.brand-chip.brand-groq { border-left-width: 3px; }
+.brand-chip.brand-nvidia { border-left: 3px solid var(--b); }
+.brand-chip.brand-anthropic { font-family: var(--bhead); font-style: italic; }

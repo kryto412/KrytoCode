@@ -6,6 +6,8 @@ import type { SymbolInfo } from '../../types/ipc';
 import Switch from '../Switch';
 import Icon, { type IconName } from '../Icon';
 import Menu from './Menu';
+import { BrandMark, TierTag } from '../Brand';
+import { brandOf, cleanName } from '../../lib/brand';
 import ModelList from './ModelList';
 import QuotaRing, { type ContextXRay } from './QuotaRing';
 
@@ -635,9 +637,16 @@ export default function Composer(props: Props) {
             label={`Model: ${modelName}`}
             up={docked}
             width="w-96"
+            triggerClass={model ? `chip brand-chip brand-${brandOf(model.provider, model.modelId).id}` : 'chip'}
             trigger={
               <>
-                <span className="max-w-[130px] truncate sm:max-w-[190px]">{modelName}</span>
+                {model && (
+                  <span className="grid shrink-0 place-items-center text-[var(--b)]">
+                    <BrandMark brand={brandOf(model.provider, model.modelId).mark} size={15} />
+                  </span>
+                )}
+                <span className="max-w-[130px] truncate sm:max-w-[190px]">{model ? cleanName(modelName) : modelName}</span>
+                {model && <TierTag tier={model.tier} className="hidden sm:inline-flex" />}
                 {activeEffort && (
                   <span className="hidden shrink-0 rounded bg-raised px-1.5 py-0.5 text-[11px] text-muted sm:inline">{activeEffort}</span>
                 )}
