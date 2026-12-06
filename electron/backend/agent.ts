@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import type { AgentPermission, ApprovalRequest } from '../../src/types/ipc.js';
+import type { AgentPermission, ApprovalRequest, AskQuestion } from '../../src/types/ipc.js';
 import { atomicWriteFileSync } from './store.js';
 
 export const MAX_STEPS = 15;
@@ -24,6 +24,30 @@ export interface ToolContext {
   approve(request: Omit<ApprovalRequest, 'id' | 'requestId'>): Promise<boolean>;
   /** Called once per file before its first change, so the checkpoint can restore it. */
   beforeWrite(relPath: string): void;
+  /** Shows the user a multiple-choice card; resolves to the picked answers per question, or null if skipped. */
+  ask?(questions: AskQuestion[]): Promise<string[][] | null>;
+}
+
+/** Reads the <questions> JSON the model wrote; throws a message the model can act on. */
+export function parseQuestions(raw: string | undefined): AskQuestion[] {
+  let data: unknown;
+  try {
+    data = JSON.parse((raw ?? '').trim());
+  } catch {
+    throw new Error('<questions> must be a JSON array');
+  }
+  if (!Array.isArray(data) || !data.length) throw new Error('<questions> must be a non-empty JSON array');
+  return data.slice(0, 4).map((q: Record<string, unknown>, i) => {
+    const question = typeof q?.question === 'string' ? q.question.trim() : '';
+    const options = (Array.isArray(q?.options) ? q.options : [])
+      .map((o: unknown) => (typeof o === 'string' ? { label: o } : (o as { label?: unknown; description?: unknown })))
+      .filter((o) => typeof o?.label === 'string' && o.label.trim())
+      .slice(0, 4)
+      .map((o) => ({ label: String(o.label).trim(), description: typeof o.description === 'string' ? o.description.trim() : undefined }));
+    if (!question || options.length < 2) throw new Error(`Question ${i + 1} needs "question" and at least 2 "options"`);
+    const header = typeof q.header === 'string' && q.header.trim() ? q.header.trim().slice(0, 14) : `Q${i + 1}`;
+    return { question, header, multiSelect: q.multiSelect === true, options };
+  });
 }
 
 export const TOOLS_PROMPT = `
@@ -40,6 +64,7 @@ Tools (paths are relative to the project root):
 - edit_file: <path>, <old> (exact text that appears once in the file), <new>. Replaces old with new.
 - write_file: <path>, <content>. Creates or overwrites the whole file.
 - run_command: <command>. Runs a shell command in the project root (2 minute limit) and returns its output.
+- ask_user: <questions>, a JSON array of up to 4 questions: [{"question":"Which library?","header":"Library","multiSelect":false,"options":[{"label":"A (Recommended)","description":"why"},{"label":"B","description":"why"}]}]. Each has 2-4 options; the user can also type their own answer. Use it when a decision is genuinely the user's to make; put your recommendation first. Returns the answers.
 
 Rules:
 - Read a file before editing it. Prefer edit_file over write_file for existing files.
@@ -290,6 +315,18 @@ export async function runTool(call: ToolCall, ctx: ToolContext): Promise<ToolOut
       }
       const output = await runShell(command, root, ctx.signal);
       return { result: output, summary: `run_command ${command.slice(0, 80)} · ${output.split('\n')[0]}` };
+    }
+    case 'ask_user': {
+      const questions = parseQuestions(a.questions);
+      const answers = ctx.ask ? await ctx.ask(questions) : null;
+      if (!answers) return { result: 'The user skipped the questions. Continue with your best judgement.', summary: 'You skipped the questions' };
+      const lines = questions.map((q, i) => `${q.question}\n  → ${answers[i]?.length ? answers[i].join(', ') : '(no answer)'}`);
+      // First line is the collapsed label; the rest shows when the block is expanded.
+      const shown = questions.map((q, i) => `${q.header}: ${answers[i]?.length ? answers[i].join(', ') : '(no answer)'}`);
+      return {
+        result: `The user answered:\n${lines.join('\n')}`,
+        summary: `You answered · ${shown.join(' · ').slice(0, 90)}\n${questions.map((q, i) => `${q.question}\n→ ${answers[i]?.length ? answers[i].join(', ') : '(no answer)'}`).join('\n\n')}`,
+      };
     }
     default:
       throw new Error(`Unknown tool "${call.name}"`);

@@ -2,7 +2,7 @@
 import { BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainInvokeEvent } from 'electron';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, ProviderId, QuickAskPayload, RunOptions } from '../src/types/ipc.js';
+import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, ProviderId, QuestionRequest, QuickAskPayload, RunOptions } from '../src/types/ipc.js';
 
 const EFFORTS = new Set<EffortLevel>(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'standard', 'deep']);
 import { ProviderCatalog } from './backend/catalog.js';
@@ -19,7 +19,7 @@ import { openRouterQuota, QuotaTracker } from './backend/quota.js';
 import { waitForOAuthCode } from './backend/oauth.js';
 import { SymbolIndexer } from './backend/symbols.js';
 import { runCheck } from './backend/verify.js';
-import { createWorktree, listWorktrees, mergeWorktree, removeWorktree } from './backend/worktrees.js';
+import { checkoutBranch, createWorktree, listBranches, listWorktrees, mergeWorktree, removeWorktree } from './backend/worktrees.js';
 import { chosenSkills, injectedSize, scanSkills, skillContext } from './backend/skills.js';
 import { Vault } from './backend/vault.js';
 
@@ -283,6 +283,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   const running = new Map<string, AbortController>();
   /** Approvals waiting on the user, by approval id. */
   const approvals = new Map<string, { requestId: string; resolve: (ok: boolean) => void }>();
+  const questionsPending = new Map<string, (answers: string[][] | null) => void>();
   const PERMISSIONS = new Set<AgentPermission>(['edit', 'ask', 'read']);
   // Returns the error text instead of throwing, so the user sees it without Electron's IPC prefix.
   handle('chat:send', async (id, request, event: IpcMainInvokeEvent) => {
@@ -334,6 +335,22 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
                 const payload: ApprovalRequest = { id, requestId, ...ask };
                 event.sender.send('agent:approval', payload);
               }),
+            ask: (questions) =>
+              new Promise<string[][] | null>((resolve) => {
+                if (controller.signal.aborted || event.sender.isDestroyed()) return resolve(null);
+                const id = crypto.randomUUID();
+                const settle = (answers: string[][] | null) => {
+                  if (!questionsPending.delete(id)) return;
+                  controller.signal.removeEventListener('abort', onAbort);
+                  if (!event.sender.isDestroyed()) event.sender.send('agent:question-closed', id);
+                  resolve(answers);
+                };
+                const onAbort = () => settle(null);
+                questionsPending.set(id, settle);
+                controller.signal.addEventListener('abort', onAbort, { once: true });
+                const payload: QuestionRequest = { id, requestId, questions };
+                event.sender.send('agent:question', payload);
+              }),
           },
           onDelta,
         );
@@ -351,6 +368,12 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     }
   });
   handle('agent:respond', (id, approved) => void approvals.get(String(id))?.resolve(approved === true));
+  handle('agent:answer', (id, answers) => {
+    const clean = Array.isArray(answers)
+      ? answers.slice(0, 4).map((a) => (Array.isArray(a) ? a.slice(0, 8).map((s) => String(s).slice(0, 500)) : []))
+      : null;
+    questionsPending.get(String(id))?.(clean);
+  });
   handle('chat:abort', (id) => void running.get(String(id))?.abort());
   handle('auth:await-code', () => waitForOAuthCode());
 
@@ -435,7 +458,9 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     runCheck(assertText(workspaceDir, 'workspace path', 500), typeof command === 'string' ? command : undefined),
   );
 
-  handle('worktree:list', (workspaceDir) => listWorktrees(assertText(workspaceDir, 'workspace path', 500)));
+  handle('git:branches', (workspaceDir) => listBranches(assertText(workspaceDir, 'workspace path', 500)));
+  handle('git:checkout', (workspaceDir, branch) => checkoutBranch(assertText(workspaceDir, 'workspace path', 500), assertText(branch, 'branch name', 200)));
+  handle('worktree:list',(workspaceDir) => listWorktrees(assertText(workspaceDir, 'workspace path', 500)));
   handle('worktree:create', (workspaceDir, name) => createWorktree(assertText(workspaceDir, 'workspace path', 500), assertText(name, 'worktree name', 60)));
   handle('worktree:merge', (workspaceDir, wt) => mergeWorktree(assertText(workspaceDir, 'workspace path', 500), assertText(wt, 'worktree path', 500)));
   handle('worktree:remove', (workspaceDir, wt) => removeWorktree(assertText(workspaceDir, 'workspace path', 500), assertText(wt, 'worktree path', 500)));

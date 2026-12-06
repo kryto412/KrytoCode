@@ -32,6 +32,10 @@ export interface Message {
   text: string;
   agent?: string;
   tier?: Tier;
+  /** The model that wrote this reply, so it can be shown in that vendor's style. */
+  provider?: LlmProvider;
+  modelId?: string;
+  modelName?: string;
   error?: boolean;
   setup?: boolean;
   checkpoint?: { workspaceDir: string; filesCount: number };

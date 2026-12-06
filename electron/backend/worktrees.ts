@@ -70,6 +70,23 @@ export async function mergeWorktree(workspaceDir: string, worktreePath: string):
   }
 }
 
+/** Local branches of the project and the one checked out; empty when the folder is not a git repo. */
+export async function listBranches(workspaceDir: string): Promise<{ current: string | null; branches: string[] }> {
+  const cwd = path.resolve(workspaceDir);
+  try {
+    const current = (await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+    const branches = (await git(cwd, ['branch', '--format=%(refname:short)'])).split(/\r?\n/).map((b) => b.trim()).filter(Boolean);
+    return { current: current === 'HEAD' ? null : current, branches };
+  } catch {
+    return { current: null, branches: [] };
+  }
+}
+
+export async function checkoutBranch(workspaceDir: string, branch: string): Promise<void> {
+  if (!/^[\w][\w./-]*$/.test(branch)) throw new Error('Invalid branch name');
+  await git(path.resolve(workspaceDir), ['checkout', branch]);
+}
+
 export async function removeWorktree(workspaceDir: string, worktreePath: string): Promise<void> {
   const { main, target } = await mustOwn(workspaceDir, worktreePath);
   await git(main.path, ['worktree', 'remove', '--force', target.path]);

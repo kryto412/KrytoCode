@@ -18,6 +18,15 @@ interface Props {
 
 export default function Sidebar({ open, threads, activeId, searching, onSearching, onClose, onNew, onSelect, onSettings }: Props) {
   const [query, setQuery] = useState('');
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggle = (key: string) =>
+    setCollapsed((s) => {
+      const next = new Set(s);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  // Conversations that belong to no project are filed under "Chats"; show that as "No folder".
+  const label = (folder: string) => (folder === 'Chats' ? 'No folder' : folder);
   const input = useRef<HTMLInputElement>(null);
   const needle = searching ? query.trim().toLowerCase() : '';
   const shown = threads.filter((t) => `${t.folder} ${t.title}`.toLowerCase().includes(needle));
@@ -76,38 +85,83 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
           )}
         </nav>
 
-        <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-2">
-          {folders.map((folder) => (
-            <details key={folder} open className="mb-2">
-              <summary className="menu-item list-none font-medium text-muted">
-                <Icon name="folder" /> {folder}
-              </summary>
-              <ul>
-                {shown
-                  .filter((t) => t.folder === folder)
-                  .map((t) => (
-                    <li key={t.id}>
-                      <button type="button" className="menu-item pl-8 text-muted aria-[current=page]:bg-raised aria-[current=page]:text-ink" aria-current={t.id === activeId ? 'page' : undefined} onClick={() => onSelect(t.id)}>
+        <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2">
+          {folders.map((folder) => {
+            const inFolder = shown.filter((t) => t.folder === folder);
+            const ids = new Set(inFolder.map((t) => t.id));
+            // A fork sits under its parent when both are in this group; otherwise it is a top-level row.
+            const childrenOf = (id: string) => inFolder.filter((t) => t.forkedFrom?.id === id);
+            const roots = inFolder.filter((t) => !t.forkedFrom || !ids.has(t.forkedFrom.id));
+            const closed = collapsed.has(folder) && !needle;
+            const row = (t: Thread, depth: number): React.ReactNode => {
+              const kids = childrenOf(t.id);
+              const kidsClosed = collapsed.has(t.id) && !needle;
+              return (
+                <li key={t.id}>
+                  <div className="group/row flex items-center">
+                    <button
+                      type="button"
+                      className={`menu-item min-w-0 flex-1 text-muted aria-[current=page]:bg-raised aria-[current=page]:text-ink ${depth ? 'pl-6' : ''}`}
+                      aria-current={t.id === activeId ? 'page' : undefined}
+                      onClick={() => onSelect(t.id)}
+                    >
+                      <span className="min-w-0 truncate">{t.title}</span>
+                      {kids.length > 0 && (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          aria-label={kidsClosed ? 'Show forks' : 'Hide forks'}
+                          aria-expanded={!kidsClosed}
+                          className="grid shrink-0 place-items-center text-muted hover:text-ink"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggle(t.id);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'Enter' && e.key !== ' ') return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            toggle(t.id);
+                          }}
+                        >
+                          <span className={`transition-transform duration-150 ${kidsClosed ? '-rotate-90' : ''}`}>
+                            <Icon name="chevron" size={12} />
+                          </span>
+                        </span>
+                      )}
+                      <span className="ml-auto flex shrink-0 items-center gap-2">
+                        {t.worktree && (
+                          <span title={`Worktree: ${t.worktree.branch}`} className="flex max-w-20 items-center gap-1 text-[11px] text-good">
+                            <Icon name="branch" size={11} />
+                            <span className="truncate">{t.worktree.branch.split('/').pop()}</span>
+                          </span>
+                        )}
                         {t.status && (
                           <span
                             aria-label={`Status: ${t.status}`}
                             title={t.status}
-                            className={`size-2 shrink-0 rounded-full ${t.status === 'working' ? 'bg-accent' : t.status === 'done' ? 'bg-good' : 'bg-warn'}`}
+                            className={`size-2 rounded-full ${t.status === 'working' ? 'bg-accent' : t.status === 'done' ? 'bg-good' : 'bg-warn'}`}
                           />
                         )}
-                        <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                        {t.worktree && (
-                          <span title={`Worktree: ${t.worktree.branch}`} className="flex max-w-16 shrink-0 items-center gap-0.5 rounded bg-raised px-1 text-[11px] text-muted">
-                            <Icon name="branch" size={10} />
-                            <span className="truncate">{t.worktree.branch.split('/').pop()}</span>
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  ))}
-              </ul>
-            </details>
-          ))}
+                      </span>
+                    </button>
+                  </div>
+                  {kids.length > 0 && !kidsClosed && <ul>{kids.map((k) => row(k, depth + 1))}</ul>}
+                </li>
+              );
+            };
+            return (
+              <section key={folder} aria-label={label(folder)} className="mb-3">
+                <button type="button" aria-expanded={!closed} className="group/head flex w-full items-center gap-1 rounded-lg px-2.5 py-1 text-left text-xs font-medium text-muted hover:text-ink" onClick={() => toggle(folder)}>
+                  <span className="truncate">{label(folder)}</span>
+                  <span className={`transition-transform duration-150 ${closed ? '-rotate-90' : ''}`}>
+                    <Icon name="chevron" size={12} />
+                  </span>
+                </button>
+                {!closed && <ul className="mt-0.5">{roots.map((t) => row(t, 0))}</ul>}
+              </section>
+            );
+          })}
           {!shown.length && <p className="px-2 text-muted">{threads.length ? 'No conversations match.' : 'No conversations yet.'}</p>}
         </div>
 
