@@ -76,6 +76,21 @@ export interface ApprovalRequest {
   detail: string;
 }
 
+export interface AskQuestion {
+  question: string;
+  /** Short chip label for the tab. */
+  header: string;
+  multiSelect: boolean;
+  options: { label: string; description?: string }[];
+}
+
+/** The agent asks the user to choose; answers[i] holds the picked labels (or typed text) for questions[i]. */
+export interface QuestionRequest {
+  id: string;
+  requestId: string;
+  questions: AskQuestion[];
+}
+
 export interface AgentConfig {
   name: string;
   /** Used as the agent's instructions. */
@@ -406,6 +421,10 @@ export interface AetherApi {
     /** Runs the check command (default `npx tsc --noEmit`) in the workspace. */
     run(workspaceDir: string, command?: string): Promise<VerifyResult>;
   };
+  git: {
+    branches(workspaceDir: string): Promise<{ current: string | null; branches: string[] }>;
+    checkout(workspaceDir: string, branch: string): Promise<void>;
+  };
   worktrees: {
     list(workspaceDir: string): Promise<WorktreeInfo[]>;
     create(workspaceDir: string, name: string): Promise<WorktreeInfo>;
@@ -417,6 +436,10 @@ export interface AetherApi {
     /** Fires when a pending approval is no longer needed (answered elsewhere or the run stopped). */
     onApprovalClosed(listener: (id: string) => void): () => void;
     respond(id: string, approved: boolean): Promise<void>;
+    onQuestion(listener: (request: QuestionRequest) => void): () => void;
+    onQuestionClosed(listener: (id: string) => void): () => void;
+    /** Null means the user skipped. */
+    answer(id: string, answers: string[][] | null): Promise<void>;
   };
   window: {
     setTheme(color: string, symbolColor: string): Promise<void>;

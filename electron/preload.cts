@@ -1,5 +1,5 @@
 // Sandboxed preload: exposes a fixed API, never ipcRenderer itself.
-import type { AetherApi, ApprovalRequest, DownloadProgress, ModelsView, ProviderQuota, QuickAskPayload } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
+import type { AetherApi, ApprovalRequest, DownloadProgress, ModelsView, ProviderQuota, QuestionRequest, QuickAskPayload } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
 import electron = require('electron');
 
 const { contextBridge, ipcRenderer } = electron;
@@ -119,6 +119,10 @@ const api: AetherApi = {
   verify: {
     run: (workspaceDir, command) => call('verify:run', workspaceDir, command),
   },
+  git: {
+    branches: (workspaceDir) => call('git:branches', workspaceDir),
+    checkout: (workspaceDir, branch) => call('git:checkout', workspaceDir, branch),
+  },
   worktrees: {
     list: (workspaceDir) => call('worktree:list', workspaceDir),
     create: (workspaceDir, name) => call('worktree:create', workspaceDir, name),
@@ -137,6 +141,17 @@ const api: AetherApi = {
       return () => void ipcRenderer.removeListener('agent:approval-closed', forward);
     },
     respond: (id, approved) => call('agent:respond', id, approved),
+    onQuestion: (listener) => {
+      const forward = (_event: unknown, request: QuestionRequest) => listener(request);
+      ipcRenderer.on('agent:question', forward);
+      return () => void ipcRenderer.removeListener('agent:question', forward);
+    },
+    onQuestionClosed: (listener) => {
+      const forward = (_event: unknown, id: string) => listener(id);
+      ipcRenderer.on('agent:question-closed', forward);
+      return () => void ipcRenderer.removeListener('agent:question-closed', forward);
+    },
+    answer: (id, answers) => call('agent:answer', id, answers),
   },
   window: {
     setTheme: (color, symbolColor) => call('window:set-theme', color, symbolColor),
