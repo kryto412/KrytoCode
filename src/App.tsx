@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { SegmentedControl } from 'glisse';
-import { fallbackOrder, shouldFailover } from './lib/failover';
 import CommandPaletteModal from './components/CommandPaletteModal';
-import CompareView, { type CompareSlot } from './components/CompareView';
+import CompareView from './components/CompareView';
 import ApprovalCard from './components/ApprovalCard';
 import QuestionCard from './components/QuestionCard';
 import DiffModal from './components/DiffModal';
@@ -10,32 +9,35 @@ import NewPlaybookModal from './components/NewPlaybookModal';
 import QuickAsk from './components/QuickAsk';
 import SideChatDrawer from './components/SideChatDrawer';
 import Composer from './components/composer/Composer';
-import QueuedMessagesCard, { type QueuedItem } from './components/composer/QueuedMessagesCard';
+import QueuedMessagesCard from './components/composer/QueuedMessagesCard';
 import Icon from './components/Icon';
 import MessageItem from './components/Message';
 import ProjectBar from './components/ProjectBar';
-import { folderSkills, skillPrompt } from './components/settings/catalog';
+import { skillPrompt } from './components/settings/catalog';
 import NewAgentModal from './components/NewAgentModal';
 import SettingsModal from './components/settings/SettingsModal';
 import Sidebar from './components/Sidebar';
 import { DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS } from './data';
-import { platform, PROVIDER_NAMES, type Request } from './lib/platform';
+import { platform } from './lib/platform';
 import { useStored } from './storage';
 import { useAppearance } from './hooks/useAppearance';
 import { useApprovals } from './hooks/useApprovals';
 import { useCatalog } from './hooks/useCatalog';
 import { useCheckpoints } from './hooks/useCheckpoints';
 import { useClipboardErrorHint } from './hooks/useClipboardErrorHint';
+import { useCompare } from './hooks/useCompare';
 import { useConversations } from './hooks/useConversations';
 import { useGlobalShortcuts, type AppModal } from './hooks/useGlobalShortcuts';
 import { useModels } from './hooks/useModels';
 import { useQuestions } from './hooks/useQuestions';
+import { useQueue, useQueueDrain } from './hooks/useQueue';
+import { useReplyRunner, type PendingReply } from './hooks/useReplyRunner';
 import { useScratchpad } from './hooks/useScratchpad';
 import { useToast } from './hooks/useToast';
 import { useWorktrees } from './hooks/useWorktrees';
 import { contextXray } from './lib/contextXray';
 import type { SymbolInfo } from './types/ipc';
-import type { EffortLevel, Message, Mode, Model, Playbook, Thread } from './types';
+import type { EffortLevel, Message, Mode, Playbook, Thread } from './types';
 
 const LOGO = new URL('../build/icon.ico', import.meta.url).href;
 
@@ -56,9 +58,7 @@ function MainApp() {
   const [mode, setMode] = useState<Mode>('chat');
   const [editing, setEditing] = useState<{ threadId: string; messageId: number } | null>(null);
   const [draft, setDraft] = useState('');
-  const [queue, setQueue] = useState<QueuedItem[]>([]);
-  const [queuePaused, setQueuePaused] = useState(false);
-  const [pending, setPending] = useState<{ threadId: string; replyId: number; text: string; request: Request | null } | null>(null);
+  const [pending, setPending] = useState<PendingReply | null>(null);
   const [searching, setSearching] = useState(false);
   const [modal, setModal] = useState<AppModal>(null);
   const [zen, setZen] = useState(false);
@@ -81,21 +81,11 @@ function MainApp() {
   const [voiceSignal, setVoiceSignal] = useState(0);
   const [sideChat, setSideChat] = useState(false);
   const [sideChatTab, setSideChatTab] = useState<'chat' | 'scratchpad'>('chat');
-  const [compareMode, setCompareMode] = useState(false);
-  const [compareRun, setCompareRun] = useState<{
-    id: number;
-    threadId: string;
-    skills: string[];
-    system: string;
-    messages: { role: 'user' | 'assistant'; content: string }[];
-    left: CompareSlot;
-    right: CompareSlot;
-  } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const stream = useRef<HTMLDivElement>(null);
   const nextId = useRef(100);
 
-  const threadQueue = activeId ? queue.filter((q) => q.threadId === activeId) : [];
+  const { queue, setQueue, queuePaused, setQueuePaused, threadQueue, editQueued, deleteQueued } = useQueue({ activeId, setDraft, input });
   const contextTokens = messages.reduce((sum, m) => sum + Math.ceil(m.text.length / 4), 0) + Math.ceil(draft.length / 4);
   const wsDir = thread?.worktree?.path ?? workspaceDir;
   const projectKey = wsDir || 'default';
@@ -147,147 +137,9 @@ function MainApp() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, activeId]);
 
-  useEffect(() => {
-    if (!pending) return;
-    const { threadId, replyId, text, request } = pending;
-    const controller = new AbortController();
-    const ws = threads.find((t) => t.id === threadId)?.worktree?.path ?? workspaceDir;
-    setStatus(threadId, 'working');
+  useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
 
-    const runWithFallback = async () => {
-      if (!request) {
-        throw new Error('No model is available yet. Open Settings → Models to add a free key or connect Ollama.');
-      }
-      if (ws && window.krytocode?.checkpoints) {
-        await window.krytocode.checkpoints.capture(ws, replyId).catch(() => {});
-      }
-      const extra = await folderSkills(prefs, text);
-      if (controller.signal.aborted) return;
-      if (extra.names.length) patch(threadId, replyId, (m) => ({ ...m, skills: [...(m.skills ?? []), ...extra.names] }));
-      const ready: Request = extra.text ? { ...request, system: `${request.system}${extra.text}` } : request;
-      const freeFallbacks = fallbackOrder(models, request);
-      const failures: string[] = [];
-
-      // With a workspace attached on desktop, the model can read, search, edit and run commands there.
-      let currentReq: Request =
-        ws && window.krytocode?.agent ? { ...ready, agent: { workspaceDir: ws, messageId: replyId, permission: prefs.permission } } : ready;
-      for (let attempt = 0; ; attempt++) {
-        // Once text or a tool line has arrived, another model must not start over on top of it.
-        let streamed = false;
-        try {
-          await platform.chat(
-            currentReq,
-            (delta) => {
-              streamed = true;
-              patch(threadId, replyId, (m) => ({ ...m, text: m.text + delta }));
-            },
-            controller.signal,
-          );
-          return;
-        } catch (error) {
-          if (controller.signal.aborted) throw error;
-          const msg = error instanceof Error ? error.message : String(error);
-          const currentIsFree =
-            currentReq.modelId === 'openrouter/free' ||
-            currentReq.modelId.endsWith(':free') ||
-            models.some((m) => m.provider === currentReq.provider && m.modelId === currentReq.modelId && (m.tier === 'free' || m.tier === 'local'));
-          failures.push(`${PROVIDER_NAMES[currentReq.provider]} (${currentReq.modelId}): ${msg}`);
-          const next = !streamed && currentIsFree && shouldFailover(msg) ? freeFallbacks[attempt] : undefined;
-          if (!next) throw failures.length > 1 ? new Error(`Every model failed.\n\n${failures.map((f) => `- ${f}`).join('\n')}`) : error;
-          patch(threadId, replyId, (m) => ({ ...m, text: '', agent: agent.name, tier: next.tier, provider: next.provider, modelId: next.modelId, modelName: next.name }));
-          setToast({ text: `${PROVIDER_NAMES[currentReq.provider]} failed. Switched to ${PROVIDER_NAMES[next.provider]} (${next.modelId})` });
-          currentReq = { ...currentReq, provider: next.provider, modelId: next.modelId };
-        }
-      }
-    };
-
-    runWithFallback()
-      .then(async () => {
-        let review = false;
-        if (ws && window.krytocode?.checkpoints && !controller.signal.aborted) {
-          const res = await window.krytocode.checkpoints.finalize(ws, replyId).catch(() => ({ filesCount: 0 }));
-          if (res.filesCount > 0) {
-            review = true;
-            patch(threadId, replyId, (m) => ({ ...m, checkpoint: { workspaceDir: ws, filesCount: res.filesCount } }));
-          }
-        }
-        if (controller.signal.aborted) return;
-        setStatus(threadId, review ? 'review' : 'done');
-        if (verifyRef.current && ws && window.krytocode?.verify && (agent.id === 'build' || agent.id === 'debugger')) {
-          const result = await window.krytocode.verify.run(ws).catch(() => null);
-          if (controller.signal.aborted || !result) return;
-          const tries = ++verifyAttempts.current;
-          if (result.ok) {
-            verifyAttempts.current = 0;
-            setToast({ text: `Green after ${tries} ${tries === 1 ? 'try' : 'tries'}` });
-          } else if (tries < 3) {
-            setQueue((q) => [...q, { id: nextId.current++, threadId, text: `Fix these errors:\n${result.errors.join('\n')}` }]);
-          } else {
-            verifyAttempts.current = 0;
-            setToast({ text: 'Still failing after 3 tries' });
-          }
-        }
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-        setStatus(threadId, 'done');
-        const reason = error instanceof Error ? error.message : String(error);
-        const needsSetup = /No model|No API key|Cannot reach|HTTP 401|HTTP 403/i.test(reason);
-        patch(threadId, replyId, (m) => ({
-          ...m,
-          error: true,
-          setup: needsSetup,
-          text: m.text ? `${m.text}\n\n${reason}` : reason,
-        }));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setPending(null);
-      });
-    return () => {
-      controller.abort();
-      patch(threadId, replyId, (m) => (m.text ? m : { ...m, error: true, text: 'Stopped.' }));
-    };
-  }, [pending]);
-
-  useEffect(() => {
-    if (!compareRun) return;
-    const { id, system, messages, left, right } = compareRun;
-    const controller = new AbortController();
-
-    const streamSide = (side: 'left' | 'right', m: Model, system: string) =>
-      platform
-        .chat(
-          { provider: m.provider, modelId: m.modelId, system, messages, effort: effortByModel[m.id] },
-          (delta) =>
-            setCompareRun((cur) =>
-              cur && cur.id === id ? { ...cur, [side]: { ...cur[side], text: cur[side].text + delta } } : cur,
-            ),
-          controller.signal,
-        )
-        .then(
-          () =>
-            setCompareRun((cur) => (cur && cur.id === id ? { ...cur, [side]: { ...cur[side], done: true } } : cur)),
-          (err) => {
-            if (controller.signal.aborted) return;
-            const msg = err instanceof Error ? err.message : String(err);
-            setCompareRun((cur) =>
-              cur && cur.id === id ? { ...cur, [side]: { ...cur[side], done: true, error: msg } } : cur,
-            );
-          },
-        );
-
-    void folderSkills(prefs, messages[messages.length - 1].content).then((extra) => {
-      if (controller.signal.aborted) return;
-      if (extra.names.length) setCompareRun((cur) => (cur && cur.id === id ? { ...cur, skills: [...cur.skills, ...extra.names] } : cur));
-      const full = `${system}${extra.text}`;
-      return Promise.allSettled([streamSide('left', left.model, full), streamSide('right', right.model, full)]);
-    });
-
-    return () => {
-      controller.abort();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compareRun?.id]);
+  const { compareMode, setCompareMode, compareRun, setCompareRun, keepCompareReply } = useCompare({ prefs, effortByModel, setMessagesByThread, nextId });
 
   /** `keep` replaces the thread's messages first: used by edit and regenerate. */
   const dispatch = (threadId: string, text: string, keep?: Message[]) => {
@@ -347,42 +199,12 @@ function MainApp() {
     setPending({ threadId, replyId, text, request });
   };
 
-
-
-
   const sendSideToMain = (text: string) => {
     setDraft((prev) => (prev ? `${prev}\n\n${text}` : text));
     input.current?.focus();
   };
 
-  const keepCompareReply = (side: 'left' | 'right') => {
-    if (!compareRun) return;
-    const chosen = compareRun[side];
-    const msg: Message = {
-      id: nextId.current++,
-      from: 'agent',
-      agent: `${chosen.model.name}`,
-      skills: compareRun.skills,
-      tier: chosen.model.tier,
-      provider: chosen.model.provider,
-      modelId: chosen.model.modelId,
-      modelName: chosen.model.name,
-      text: chosen.text || chosen.error || '',
-      error: Boolean(chosen.error && !chosen.text),
-    };
-    setMessagesByThread((all) => ({
-      ...all,
-      [compareRun.threadId]: [...(all[compareRun.threadId] ?? []), msg],
-    }));
-    setCompareRun(null);
-  };
-
-  useEffect(() => {
-    if (pending || queuePaused || !queue.length) return;
-    const next = queue[0];
-    setQueue((q) => q.slice(1));
-    dispatch(next.threadId, next.text);
-  }, [pending, queuePaused, queue]);
+  useQueueDrain({ pending, queuePaused, queue, setQueue, dispatch });
 
   const send = (text: string) => {
     verifyAttempts.current = 0;
@@ -418,17 +240,6 @@ function MainApp() {
     dispatch(item.threadId, item.text);
   };
 
-  const editQueued = (id: number) => {
-    const item = queue.find((q) => q.id === id);
-    if (!item) return;
-    setQueue((q) => q.filter((x) => x.id !== id));
-    setDraft(item.text);
-    input.current?.focus();
-  };
-
-  const deleteQueued = (id: number) => {
-    setQueue((q) => q.filter((x) => x.id !== id));
-  };
 
   const runPlaybook = (pb: Playbook) => {
     if (!pb.steps.length) return;
