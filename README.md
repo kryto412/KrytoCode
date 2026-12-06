@@ -44,3 +44,15 @@ Copy `.env.example` to `.env` and fill in your Supabase URL and public anon key.
 ```bash
 npm run doctor
 ```
+
+## Run the tests
+
+```bash
+npm test            # builds, then runs every offline test (Node + Electron windows)
+npm run test:node   # only the fast Node tests, no Electron window
+npm run test:live   # tests that talk to OpenCode's free models (needs OpenCode installed and internet)
+node scripts/test.mjs exe          # packaged-app tests (run `npm run build:win` first, Windows)
+node scripts/test.mjs ui-local     # one test by name; add --no-build to skip the build
+```
+
+Each file in `test/` belongs to a group listed at the top of `scripts/test.mjs`. A new test file has to be added there, or `npm test` stops and says so.
