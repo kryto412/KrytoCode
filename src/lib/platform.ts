@@ -1,5 +1,5 @@
 // One interface for both builds: desktop goes through the Electron preload, web calls providers directly.
-import type { AetherApi, AgentRun, CustomProviderConfig, EffortLevel, ModelsView } from '../types/ipc';
+import type { KrytoCodeApi, AgentRun, CustomProviderConfig, EffortLevel, ModelsView } from '../types/ipc';
 import { displayName, isChatModel, listModels, streamChat, type ChatTurn, type LlmModel, type LlmProvider } from './llm';
 
 export const PROVIDER_NAMES: Record<LlmProvider, string> = {
@@ -70,7 +70,7 @@ function catalog(byProvider: ModelsView['models'], errors: Catalog['errors'], ke
   return { models: models.map((m) => ({ ...m, name: displayName(m.name) })), errors, keys };
 }
 
-function desktop(api: AetherApi): Platform {
+function desktop(api: KrytoCodeApi): Platform {
   const read = async (view?: ModelsView) => {
     const [models, config] = await Promise.all([view ?? api.models.list(), api.config.get()]);
     // Catalog providers are named at runtime.
@@ -189,4 +189,4 @@ function web(): Platform {
   };
 }
 
-export const platform: Platform = window.aether ? desktop(window.aether) : web();
+export const platform: Platform = window.krytocode ? desktop(window.krytocode) : web();

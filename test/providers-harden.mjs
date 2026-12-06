@@ -52,7 +52,7 @@ app.whenReady().then(async () => {
     const run = (code) => win.webContents.executeJavaScript(code);
 
     const out = await run(`(async () => {
-      const a = window.aether;
+      const a = window.krytocode;
       const fail = (p) => p.then(() => null, (e) => e.message);
       await a.keys.set('anthropic', 'good-test-key-0000');
       const badKey = await fail(a.keys.set('anthropic', 'wrong-test-key'));
@@ -121,11 +121,11 @@ app.whenReady().then(async () => {
     assert.ok((await dialogs()).includes('Disconnect Anthropic?'));
     await click(`b.textContent.trim() === 'Cancel'`);
     await pause();
-    assert.ok(await run(`window.aether.config.get().then((c) => !!c.keys.anthropic)`));
+    assert.ok(await run(`window.krytocode.config.get().then((c) => !!c.keys.anthropic)`));
     await disconnect('Anthropic');
     await click(`b.textContent.trim() === 'Delete key and disconnect'`);
     await wait(`() => !document.querySelector('button[aria-label="Actions for Anthropic"]')`);
-    assert.ok(!(await run(`window.aether.config.get().then((c) => !!c.keys.anthropic)`)));
+    assert.ok(!(await run(`window.krytocode.config.get().then((c) => !!c.keys.anthropic)`)));
 
     // A real mouse click: Chromium only lets Escape close one dialog at a time when each was opened by the user.
     const press = async (selector) => {

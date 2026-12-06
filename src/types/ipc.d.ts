@@ -313,7 +313,7 @@ export interface QuickAskPayload {
   modelName?: string;
 }
 
-export interface AetherApi {
+export interface KrytoCodeApi {
   config: {
     get(): Promise<ConfigView>;
     setAgent(agentId: string, patch: Partial<AgentConfig>): Promise<ConfigView>;
@@ -434,6 +434,6 @@ export interface AetherApi {
 
 declare global {
   interface Window {
-    aether?: AetherApi;
+    krytocode?: KrytoCodeApi;
   }
 }

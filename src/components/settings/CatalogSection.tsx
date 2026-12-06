@@ -48,7 +48,7 @@ export default function CatalogSection({ prefs, onPrefs, catalog, onCatalog, tar
     setLoading(true);
     setLoadError('');
     try {
-      setProviders(await window.aether!.providers.catalog());
+      setProviders(await window.krytocode!.providers.catalog());
     } catch (err) {
       setLoadError(message(err));
     }
@@ -74,7 +74,7 @@ export default function CatalogSection({ prefs, onPrefs, catalog, onCatalog, tar
     setBusy(true);
     setError('');
     try {
-      const { verified } = await window.aether!.providers.connect(entry.id, key.trim());
+      const { verified } = await window.krytocode!.providers.connect(entry.id, key.trim());
       setNotice(verified ? `${entry.name} connected.` : `${entry.name} saved, but the key could not be verified. Send a message to test it.`);
       if (prefs.disabledProviders.includes(entry.id)) onPrefs({ ...prefs, disabledProviders: prefs.disabledProviders.filter((p) => p !== entry.id) });
       onCatalog(await platform.load());
@@ -86,7 +86,7 @@ export default function CatalogSection({ prefs, onPrefs, catalog, onCatalog, tar
   };
 
   const signIn = async (id: (typeof ACCOUNTS)[number]['id']) => {
-    const result = await window.aether!.providers.opencodeLogin(id);
+    const result = await window.krytocode!.providers.opencodeLogin(id);
     setAccount(result.ok ? 'Finish signing in in the terminal window, then press Refresh accounts.' : (result.error ?? 'Could not start the sign-in.'));
   };
 
@@ -94,7 +94,7 @@ export default function CatalogSection({ prefs, onPrefs, catalog, onCatalog, tar
     setBusy(true);
     setAccount('Restarting OpenCode…');
     try {
-      const view = await window.aether!.providers.opencodeRefresh();
+      const view = await window.krytocode!.providers.opencodeRefresh();
       onCatalog(await platform.load());
       const own = (view.models.opencode ?? []).filter((m) => m.id.includes('/')).length;
       setAccount(view.errors.opencode ?? `${own} models from your signed-in accounts.`);

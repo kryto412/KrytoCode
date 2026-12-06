@@ -79,7 +79,7 @@ export default function ProvidersPane({ prefs, onPrefs, catalog, onCatalog }: Pr
   const [runtimePromptUrl, setRuntimePromptUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    const api = window.aether;
+    const api = window.krytocode;
     if (!api?.local) return;
     void api.local.status().then(setLocalStatus, () => {});
     return api.local.onProgress((p) => {
@@ -147,7 +147,7 @@ export default function ProvidersPane({ prefs, onPrefs, catalog, onCatalog }: Pr
   const disconnect = async (meta: ProviderMeta) => {
     if (catalog.keys.includes(meta.id)) return setConfirming(meta);
     if (meta.id === 'llamacpp') {
-      await window.aether?.local.unload();
+      await window.krytocode?.local.unload();
       return onCatalog(await platform.load());
     }
     onPrefs({ ...prefs, disabledProviders: [...new Set([...prefs.disabledProviders, meta.id])] });
@@ -180,8 +180,8 @@ export default function ProvidersPane({ prefs, onPrefs, catalog, onCatalog }: Pr
       setCustomUrl('');
       setCustomModelId('');
     } else if (target === 'custom') {
-      if (window.aether?.config) {
-        void window.aether.config.get().then((cfg) => {
+      if (window.krytocode?.config) {
+        void window.krytocode.config.get().then((cfg) => {
           setCustomName(cfg.customProvider?.name ?? '');
           setCustomUrl(cfg.customProvider?.baseUrl ?? cfg.baseUrls.custom ?? '');
           setCustomModelId(cfg.customProvider?.modelId ?? '');
@@ -238,8 +238,8 @@ export default function ProvidersPane({ prefs, onPrefs, catalog, onCatalog }: Pr
     setHfBusy(true);
     setModalError('');
     try {
-      if (window.aether?.local) {
-        setHfResults(await window.aether.local.searchHf(query.trim()));
+      if (window.krytocode?.local) {
+        setHfResults(await window.krytocode.local.searchHf(query.trim()));
       } else {
         const res = await fetch(`https://huggingface.co/api/models?search=${encodeURIComponent(query.trim())}&filter=gguf&sort=downloads&direction=-1&limit=15`);
         if (!res.ok) throw new Error(`Hugging Face returned HTTP ${res.status}`);
@@ -253,12 +253,12 @@ export default function ProvidersPane({ prefs, onPrefs, catalog, onCatalog }: Pr
   };
 
   const loadLocal = async (filename: string) => {
-    if (!window.aether?.local) return;
+    if (!window.krytocode?.local) return;
     setRuntimePromptUrl(null);
     setModalError('');
-    const res = await window.aether.local.load(filename);
+    const res = await window.krytocode.local.load(filename);
     if (res.ok) {
-      setLocalStatus(await window.aether.local.status());
+      setLocalStatus(await window.krytocode.local.status());
       onCatalog(await platform.load());
     } else if (res.needsRuntime && res.downloadUrl) {
       setRuntimePromptUrl(res.downloadUrl);
@@ -374,7 +374,7 @@ export default function ProvidersPane({ prefs, onPrefs, catalog, onCatalog }: Pr
         </div>
       </section>
 
-      {window.aether?.providers && (
+      {window.krytocode?.providers && (
         <CatalogSection prefs={prefs} onPrefs={onPrefs} catalog={catalog} onCatalog={onCatalog} target={catalogTarget} onTarget={setCatalogTarget} />
       )}
 
@@ -484,7 +484,7 @@ export default function ProvidersPane({ prefs, onPrefs, catalog, onCatalog }: Pr
                   type="button"
                   className="btn min-h-7 px-2 text-xs"
                   onClick={async () => {
-                    if (window.aether?.local) setLocalStatus(await window.aether.local.unload());
+                    if (window.krytocode?.local) setLocalStatus(await window.krytocode.local.unload());
                   }}
                 >
                   Unload {localStatus.loadedFilename}
@@ -571,16 +571,16 @@ export default function ProvidersPane({ prefs, onPrefs, catalog, onCatalog }: Pr
                               <span className="text-muted">{fmtBytes(f.sizeBytes)}</span>
                               <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${FIT_BADGE[f.fit]}`}>{f.fit}</span>
                               {isDl ? (
-                                <button type="button" className="btn min-h-6 px-2 text-[11px]" onClick={() => void window.aether?.local.cancelDownload(f.filename)}>
+                                <button type="button" className="btn min-h-6 px-2 text-[11px]" onClick={() => void window.krytocode?.local.cancelDownload(f.filename)}>
                                   Cancel
                                 </button>
                               ) : (
                                 <button
                                   type="button"
                                   className="btn min-h-6 px-2 text-[11px]"
-                                  disabled={!window.aether?.local}
+                                  disabled={!window.krytocode?.local}
                                   onClick={() =>
-                                    void window.aether?.local.download(repo.id, f.filename, f.url).catch((error) =>
+                                    void window.krytocode?.local.download(repo.id, f.filename, f.url).catch((error) =>
                                       setDownloads((prev) => ({ ...prev, [f.filename]: { modelId: repo.id, filename: f.filename, downloadedBytes: 0, totalBytes: 0, speedBps: 0, status: 'error', error: errorMessage(error) } })),
                                     )
                                   }

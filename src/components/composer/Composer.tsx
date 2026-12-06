@@ -285,12 +285,12 @@ export default function Composer(props: Props) {
     if (!text.trim()) return;
     let body = text.trim();
     const used = mentions.filter((m) => body.includes(`@${m.name}`));
-    if (used.length && props.workspaceDir && window.aether?.symbols) {
+    if (used.length && props.workspaceDir && window.krytocode?.symbols) {
       const fence = '`'.repeat(3);
       const blocks: string[] = [];
       for (const m of used) {
         try {
-          const b = await window.aether.symbols.read(props.workspaceDir, m.file, m.startLine, m.endLine);
+          const b = await window.krytocode.symbols.read(props.workspaceDir, m.file, m.startLine, m.endLine);
           blocks.push(`${fence}\n// ${m.file}:${b.startLine}-${b.endLine}\n${b.text}\n${fence}`);
         } catch {
           // skip unreadable symbol

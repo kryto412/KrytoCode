@@ -61,7 +61,7 @@ export default function PluginsPane({ prefs, onPrefs }: PaneProps) {
 }
 
 function Skills({ prefs, onPrefs }: PaneProps) {
-  const desktop = window.aether;
+  const desktop = window.krytocode;
   const [query, setQuery] = useState('');
   const [library, setLibrary] = useState<{ skills: SkillInfo[]; dirs: string[] } | null>(null);
   const [problem, setProblem] = useState('');
