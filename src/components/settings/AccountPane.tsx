@@ -85,7 +85,11 @@ import { errorMessage } from '../../lib/platform';
 
 type AuthMode = 'signin' | 'signup' | 'otp';
 
-const SIGN_IN_MODES: ReadonlyArray<readonly [AuthMode, string]> = [['signin', 'Sign In']];
+const SIGN_IN_MODES: ReadonlyArray<readonly [AuthMode, string]> = [
+  ['signin', 'Sign In'],
+  ['signup', 'Sign Up'],
+  ['otp', 'Email Code'],
+];
 
 export default function AccountPane() {
   const auth = useAuthState();
@@ -429,8 +433,8 @@ export default function AccountPane() {
               </form>
             ) : (
               <>
-                {/* Sign Up and Email Code stay hidden: the project's emails carry a link, not the 6-digit code they need.
-                    Turn them back on once custom SMTP lets the templates show {{ .Token }}. */}
+                {/* Sign Up and Email Code need the Supabase "Confirm signup" and "Magic Link" templates to show
+                    {{ .Token }} (the 6-digit code), which needs custom SMTP. See docs/email-setup.md. */}
                 {SIGN_IN_MODES.length > 1 && (
                 <div className="inline-flex rounded-lg border border-line bg-canvas p-0.5">
                   {SIGN_IN_MODES.map(([id, label]) => (
