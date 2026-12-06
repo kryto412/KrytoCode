@@ -10,7 +10,6 @@ import NewPlaybookModal from './components/NewPlaybookModal';
 import QuickAsk from './components/QuickAsk';
 import SideChatDrawer, { type ScratchItem } from './components/SideChatDrawer';
 import Composer from './components/composer/Composer';
-import type { ContextXRay } from './components/composer/QuotaRing';
 import QueuedMessagesCard, { type QueuedItem } from './components/composer/QueuedMessagesCard';
 import Icon from './components/Icon';
 import MessageItem from './components/Message';
@@ -20,9 +19,17 @@ import NewAgentModal from './components/NewAgentModal';
 import SettingsModal from './components/settings/SettingsModal';
 import Sidebar from './components/Sidebar';
 import { AGENTS, DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS, THREADS } from './data';
-import { platform, PROVIDER_NAMES, type Catalog, type Request } from './lib/platform';
+import { platform, PROVIDER_NAMES, type Request } from './lib/platform';
 import { useStored } from './storage';
-import type { ApprovalRequest, CheckpointDiff, FileHunks, QuestionRequest, SymbolInfo } from './types/ipc';
+import { useAppearance } from './hooks/useAppearance';
+import { useApprovals } from './hooks/useApprovals';
+import { useCatalog } from './hooks/useCatalog';
+import { useClipboardErrorHint } from './hooks/useClipboardErrorHint';
+import { useGlobalShortcuts, type AppModal } from './hooks/useGlobalShortcuts';
+import { useQuestions } from './hooks/useQuestions';
+import { useToast } from './hooks/useToast';
+import { contextXray } from './lib/contextXray';
+import type { CheckpointDiff, FileHunks, SymbolInfo } from './types/ipc';
 import type { Agent, EffortLevel, Message, Mode, Model, Playbook, Thread } from './types';
 
 const LOGO = new URL('../build/icon.ico', import.meta.url).href;
@@ -38,8 +45,8 @@ function MainApp() {
   const [prefs, setPrefs] = useStored('kryto.prefs', DEFAULT_PREFS);
   const [sidebar, setSidebar] = useStored('kryto.sidebar', true);
   const [effortByModel, setEffortByModel] = useStored<Record<string, EffortLevel>>('kryto.modelEffort', {});
-  const [catalog, setCatalog] = useState<Catalog>({ models: [], errors: {}, keys: [] });
-  const [loading, setLoading] = useState(true);
+  const { catalog, setCatalog, loading } = useCatalog();
+  useAppearance(prefs);
   const [threads, setThreads] = useStored<Thread[]>('kryto.threads', THREADS);
   const [messagesByThread, setMessagesByThread] = useStored<Record<string, Message[]>>('kryto.messagesByThread', {});
   const [activeId, setActiveId] = useStored<string | null>('kryto.activeThread', null);
@@ -58,44 +65,15 @@ function MainApp() {
   ];
   const [agentId, setAgentId] = useState(AGENTS[0].id);
   const [searching, setSearching] = useState(false);
-  const [modal, setModal] = useState<'settings' | 'agent' | 'palette' | 'playbook' | null>(null);
+  const [modal, setModal] = useState<AppModal>(null);
   const [zen, setZen] = useState(false);
   const [compacting, setCompacting] = useState(false);
-  const [clipboardError, setClipboardError] = useState<string | null>(null);
-  const dismissedClipboard = useRef('');
+  const { clipboardError, dismissClipboardError } = useClipboardErrorHint(prefs.clipboardErrorHint);
   const [playbooksByProject, setPlaybooksByProject] = useStored<Record<string, Playbook[]>>('kryto.playbooks', {});
   const [settingsTab, setSettingsTab] = useState<string | undefined>(undefined);
-  const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
-  useEffect(() => {
-    const api = window.krytocode?.agent;
-    if (!api) return;
-    const offAsk = api.onApproval((request) => setApprovals((all) => [...all, request]));
-    const offClosed = api.onApprovalClosed((id) => setApprovals((all) => all.filter((a) => a.id !== id)));
-    return () => {
-      offAsk();
-      offClosed();
-    };
-  }, []);
-  const answerApproval = (id: string, approved: boolean) => {
-    setApprovals((all) => all.filter((a) => a.id !== id));
-    void window.krytocode?.agent.respond(id, approved);
-  };
-  const [questions, setQuestions] = useState<QuestionRequest[]>([]);
-  useEffect(() => {
-    const api = window.krytocode?.agent;
-    if (!api) return;
-    const offAsk = api.onQuestion((request) => setQuestions((all) => [...all, request]));
-    const offClosed = api.onQuestionClosed((id) => setQuestions((all) => all.filter((x) => x.id !== id)));
-    return () => {
-      offAsk();
-      offClosed();
-    };
-  }, []);
-  const answerQuestion = (id: string, answers: string[][] | null) => {
-    setQuestions((all) => all.filter((x) => x.id !== id));
-    void window.krytocode?.agent.answer(id, answers);
-  };
-  const [toast, setToast] = useState<{ text: string; undo?: () => void; action?: { label: string; run: () => void } } | null>(null);
+  const { approvals, answerApproval } = useApprovals();
+  const { questions, answerQuestion } = useQuestions();
+  const [toast, setToast] = useToast();
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
   const [diffModal, setDiffModal] = useState<{ workspaceDir: string; diff: CheckpointDiff; hunks?: FileHunks[]; threadId: string | null } | null>(null);
   const [verifyOn, setVerifyOn] = useStored('kryto.verify', false);
@@ -144,37 +122,12 @@ function MainApp() {
   const customPlaybooks = Array.isArray(playbooksByProject[projectKey]) ? playbooksByProject[projectKey] : [];
   const playbooks = [...STARTER_PLAYBOOKS, ...customPlaybooks];
 
-  const xray: ContextXRay = (() => {
-    const systemTokens = Math.ceil((agent.about.length + 120) / 4);
-    let attachedTokens = 0;
-    let historyTokens = 0;
-    const attachedItems: { messageId: number; label: string; tokens: number }[] = [];
-    for (const m of messages) {
-      const idx = m.text.indexOf('\n\nAttached: ');
-      if (m.from === 'user' && idx >= 0) {
-        const body = m.text.slice(0, idx);
-        const att = m.text.slice(idx + 12);
-        const attTok = Math.ceil(att.length / 4);
-        historyTokens += Math.ceil(body.length / 4);
-        attachedTokens += attTok;
-        for (const label of att.split(',').map((s) => s.trim()).filter(Boolean)) {
-          attachedItems.push({ messageId: m.id, label, tokens: Math.max(1, Math.ceil(attTok / att.split(',').length)) });
-        }
-      } else {
-        historyTokens += Math.ceil(m.text.length / 4);
-      }
-    }
-    return { systemTokens, attachedTokens, historyTokens, attachedItems, canCompact: messages.length >= 4 };
-  })();
+  const xray = contextXray(messages, agent.about);
   const hiddenCount = Math.max(0, messages.length - visibleCount);
   const shownMessages = hiddenCount ? messages.slice(hiddenCount) : messages;
   const home = MODES[mode];
   // The composer stays centred until something has actually been sent.
   const docked = messages.length > 0;
-
-  useEffect(() => {
-    void window.krytocode?.quickAsk?.setShortcut(prefs.quickAskShortcut);
-  }, [prefs.quickAskShortcut]);
 
   useEffect(() => {
     const offQuick = window.krytocode?.quickAsk?.onContinue(({ prompt, reply, modelName }) => {
@@ -191,21 +144,6 @@ function MainApp() {
     });
     return () => offQuick?.();
   }, []);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const light = prefs.theme === 'light' || prefs.theme === 'sand';
-    Object.assign(root.dataset, { palette: prefs.theme, theme: light ? 'light' : 'dark', density: prefs.density, font: prefs.fontSize });
-    if (prefs.accent) {
-      root.style.setProperty('--accent', prefs.accent);
-      root.style.setProperty('--accent-ink', '#ffffff');
-    } else {
-      root.style.removeProperty('--accent');
-      root.style.removeProperty('--accent-ink');
-    }
-    const canvas = { obsidian: '#050506', midnight: '#12141f', sand: '#f4efe6', nord: '#2e3440', rose: '#1c1b1d', light: '#ffffff' }[prefs.theme] ?? '#050506';
-    void window.krytocode?.window?.setTheme(canvas, light ? '#1b1b1f' : '#F3F4F6');
-  }, [prefs.theme, prefs.density, prefs.fontSize, prefs.accent]);
 
   useEffect(() => setVisibleCount(60), [activeId]);
 
@@ -226,26 +164,6 @@ function MainApp() {
     const el = stream.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, activeId]);
-
-  useEffect(() => {
-    const off = platform.subscribe(setCatalog);
-    const load = () => platform.load().then(setCatalog, (error) => console.error(error));
-    void load().finally(() => setLoading(false));
-    // Desktop syncs in the background; catch anything that landed before we subscribed.
-    const timer = setTimeout(load, 4000);
-    const sixHours = setInterval(() => void platform.refresh().then(setCatalog, () => {}), 6 * 60 * 60 * 1000);
-    return () => {
-      off();
-      clearTimeout(timer);
-      clearInterval(sixHours);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const setStatus = (threadId: string, status: Thread['status']) =>
     setThreads((all) => all.map((t) => (t.id === threadId && t.status !== status ? { ...t, status } : t)));
@@ -763,57 +681,12 @@ function MainApp() {
     input.current?.focus();
   };
 
+  useGlobalShortcuts({ setVoiceSignal, setSideChat, setZen, setSidebar, setModal });
+
   const openSearch = (on: boolean) => {
     setSearching(on);
     if (on) setSidebar(true);
   };
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('dialog[open]')) return;
-      const key = e.key.toLowerCase();
-      if (e.shiftKey && key === 'm') {
-        setVoiceSignal((n) => n + 1);
-        e.preventDefault();
-        return;
-      }
-      if (e.shiftKey && key === 's') {
-        setSideChat((open) => !open);
-        e.preventDefault();
-        return;
-      }
-      if (e.shiftKey && key === 'z') {
-        setZen((z) => !z);
-        e.preventDefault();
-        return;
-      }
-      if (e.shiftKey) return;
-      if (key === 'b') setSidebar((open) => !open);
-      else if (key === 'k') setModal('palette');
-      else if (key === ',') setModal('settings');
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  useEffect(() => {
-    const checkClipboard = async () => {
-      if (!prefs.clipboardErrorHint || !window.krytocode?.clipboard) return;
-      try {
-        const clip = (await window.krytocode.clipboard.readText()).trim();
-        if (!clip || clip.length > 8000 || clip === dismissedClipboard.current) return;
-        if (/\b(Error:|TypeError:|SyntaxError:|ReferenceError:|Traceback|TS\d{4}:|npm ERR!)/.test(clip)) {
-          setClipboardError(clip);
-        }
-      } catch {
-        // ignore clipboard read failure
-      }
-    };
-    window.addEventListener('focus', checkClipboard);
-    return () => window.removeEventListener('focus', checkClipboard);
-  }, [prefs.clipboardErrorHint]);
 
   return (
     <div className="studio-stage flex h-full overflow-hidden" data-glisse-backdrop="">
@@ -1010,8 +883,7 @@ function MainApp() {
                   type="button"
                   onClick={() => {
                     setDraft((prev) => (prev ? `${prev}\n\n\`\`\`\n${clipboardError}\n\`\`\`` : `Debug this error:\n\n\`\`\`\n${clipboardError}\n\`\`\``));
-                    dismissedClipboard.current = clipboardError;
-                    setClipboardError(null);
+                    dismissClipboardError();
                     input.current?.focus();
                   }}
                   className="text-left font-medium text-ink hover:underline"
@@ -1021,10 +893,7 @@ function MainApp() {
                 <button
                   type="button"
                   aria-label="Dismiss clipboard error"
-                  onClick={() => {
-                    dismissedClipboard.current = clipboardError;
-                    setClipboardError(null);
-                  }}
+                  onClick={dismissClipboardError}
                   className="icon-btn size-6"
                 >
                   <Icon name="close" size={12} />
