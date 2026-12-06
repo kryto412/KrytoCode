@@ -1,4 +1,5 @@
 import type { Prefs } from '../../types';
+import Select from '../Select';
 import Switch from '../Switch';
 import type { PaneProps } from './SettingsModal';
 
@@ -44,11 +45,16 @@ export function General({ prefs, onPrefs }: PaneProps) {
 
       <label className="grid gap-1 font-medium">
         Global permissions
-        <select className="field font-normal" value={prefs.permission} onChange={(e) => set('permission', e.target.value as Prefs['permission'])}>
-          <option value="ask">Ask before editing files</option>
-          <option value="edit">Edit files without asking</option>
-          <option value="read">Read only</option>
-        </select>
+        <Select
+          className="font-normal"
+          value={prefs.permission}
+          onChange={(v) => set('permission', v)}
+          options={[
+            { value: 'ask', label: 'Ask before editing files' },
+            { value: 'edit', label: 'Edit files without asking' },
+            { value: 'read', label: 'Read only' },
+          ]}
+        />
       </label>
 
       <div className="divide-y divide-[var(--border)]">
@@ -61,17 +67,25 @@ export function General({ prefs, onPrefs }: PaneProps) {
         <legend className="mb-2 font-medium">Input box</legend>
         <label className="grid gap-1">
           Send a message with
-          <select className="field" value={prefs.sendKey} onChange={(e) => set('sendKey', e.target.value as Prefs['sendKey'])}>
-            <option value="enter">Enter (Shift+Enter for a new line)</option>
-            <option value="mod-enter">Ctrl+Enter (Enter for a new line)</option>
-          </select>
+          <Select
+            value={prefs.sendKey}
+            onChange={(v) => set('sendKey', v)}
+            options={[
+              { value: 'enter', label: 'Enter (Shift+Enter for a new line)' },
+              { value: 'mod-enter', label: 'Ctrl+Enter (Enter for a new line)' },
+            ]}
+          />
         </label>
         <label className="grid gap-1">
           Queued messages
-          <select className="field" value={prefs.whileBusy} onChange={(e) => set('whileBusy', e.target.value as Prefs['whileBusy'])}>
-            <option value="queue">Queue</option>
-            <option value="interrupt">Send Immediately</option>
-          </select>
+          <Select
+            value={prefs.whileBusy}
+            onChange={(v) => set('whileBusy', v)}
+            options={[
+              { value: 'queue', label: 'Queue' },
+              { value: 'interrupt', label: 'Send Immediately' },
+            ]}
+          />
         </label>
         <div className="divide-y divide-[var(--border)]">
           <Switch
@@ -83,16 +97,16 @@ export function General({ prefs, onPrefs }: PaneProps) {
         </div>
         <label className="grid gap-1">
           Indicator mode
-          <select
-            className="field"
+          <Select
             value={prefs.quotaIndicatorMode}
-            onChange={(e) => set('quotaIndicatorMode', e.target.value as Prefs['quotaIndicatorMode'])}
+            onChange={(v) => set('quotaIndicatorMode', v)}
             disabled={!prefs.showQuotaIndicator}
-          >
-            <option value="auto">Auto (Quota or Context)</option>
-            <option value="tokens">Tokens Used Only</option>
-            <option value="off">Off</option>
-          </select>
+            options={[
+              { value: 'auto', label: 'Auto (Quota or Context)' },
+              { value: 'tokens', label: 'Tokens Used Only' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
         </label>
       </fieldset>
     </div>
@@ -129,16 +143,17 @@ export function Shortcuts({ prefs, onPrefs }: PaneProps) {
     <div className="grid gap-4">
       <label className="grid gap-1 font-medium">
         Global Quick-Ask shortcut
-        <select
-          className="field font-normal"
+        <Select
+          className="font-normal"
           value={prefs.quickAskShortcut}
-          onChange={(e) => onPrefs({ ...prefs, quickAskShortcut: e.target.value })}
-        >
-          <option value="Alt+Space">Alt+Space (Default)</option>
-          <option value="Ctrl+Shift+Space">Ctrl+Shift+Space</option>
-          <option value="Ctrl+Alt+K">Ctrl+Alt+K</option>
-          <option value="Off">Disabled</option>
-        </select>
+          onChange={(v) => onPrefs({ ...prefs, quickAskShortcut: v })}
+          options={[
+            { value: 'Alt+Space', label: 'Alt+Space (Default)' },
+            { value: 'Ctrl+Shift+Space', label: 'Ctrl+Shift+Space' },
+            { value: 'Ctrl+Alt+K', label: 'Ctrl+Alt+K' },
+            { value: 'Off', label: 'Disabled' },
+          ]}
+        />
       </label>
       <dl className="divide-y divide-[var(--border)]">
         {rows.map(([action, keys]) => (

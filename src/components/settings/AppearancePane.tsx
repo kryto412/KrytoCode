@@ -1,4 +1,5 @@
 import type { Prefs, ThemeId } from '../../types';
+import Select from '../Select';
 import Switch from '../Switch';
 import type { PaneProps } from './SettingsModal';
 
@@ -66,19 +67,29 @@ export default function AppearancePane({ prefs, onPrefs }: PaneProps) {
 
       <label className="grid gap-1 font-medium">
         Density
-        <select className="field font-normal" value={prefs.density} onChange={(e) => set('density', e.target.value as Prefs['density'])}>
-          <option value="comfortable">Comfortable</option>
-          <option value="compact">Compact</option>
-        </select>
+        <Select
+          className="font-normal"
+          value={prefs.density}
+          onChange={(v) => set('density', v)}
+          options={[
+            { value: 'comfortable', label: 'Comfortable' },
+            { value: 'compact', label: 'Compact' },
+          ]}
+        />
       </label>
 
       <label className="grid gap-1 font-medium">
         Font size
-        <select className="field font-normal" value={prefs.fontSize} onChange={(e) => set('fontSize', e.target.value as Prefs['fontSize'])}>
-          <option value="small">Small</option>
-          <option value="medium">Medium</option>
-          <option value="large">Large</option>
-        </select>
+        <Select
+          className="font-normal"
+          value={prefs.fontSize}
+          onChange={(v) => set('fontSize', v)}
+          options={[
+            { value: 'small', label: 'Small' },
+            { value: 'medium', label: 'Medium' },
+            { value: 'large', label: 'Large' },
+          ]}
+        />
       </label>
 
       <div className="divide-y divide-[var(--border)]">
@@ -92,16 +103,17 @@ export default function AppearancePane({ prefs, onPrefs }: PaneProps) {
 
       <label className="grid gap-1 font-medium">
         Indicator mode
-        <select
-          className="field font-normal"
+        <Select
+          className="font-normal"
           value={prefs.quotaIndicatorMode}
-          onChange={(e) => set('quotaIndicatorMode', e.target.value as Prefs['quotaIndicatorMode'])}
+          onChange={(v) => set('quotaIndicatorMode', v)}
           disabled={!prefs.showQuotaIndicator}
-        >
-          <option value="auto">Auto (Quota or Context)</option>
-          <option value="tokens">Tokens Used Only</option>
-          <option value="off">Off</option>
-        </select>
+          options={[
+            { value: 'auto', label: 'Auto (Quota or Context)' },
+            { value: 'tokens', label: 'Tokens Used Only' },
+            { value: 'off', label: 'Off' },
+          ]}
+        />
       </label>
     </div>
   );

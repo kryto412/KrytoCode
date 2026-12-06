@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { Agent, Playbook } from '../types';
 import Modal from './Modal';
+import Select from './Select';
 
 interface Props {
   agents: Agent[];
@@ -44,14 +45,12 @@ export default function NewPlaybookModal({ agents, onCreate, onClose }: Props) {
         </label>
         <label className="grid gap-1 text-xs font-medium">
           Optional Agent
-          <select className="field font-normal" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-            <option value="">Use current agent</option>
-            {agents.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            className="font-normal"
+            value={agentId}
+            onChange={setAgentId}
+            options={[{ value: '', label: 'Use current agent' }, ...agents.map((a) => ({ value: a.id, label: a.name }))]}
+          />
         </label>
         <div className="grid gap-2">
           <div className="flex items-center justify-between text-xs font-medium">

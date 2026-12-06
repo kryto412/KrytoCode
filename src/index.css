@@ -86,6 +86,9 @@
   button:not(:disabled):not([class*='lg-']):active { transform: scale(0.97); }
   :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   select, option { background-color: var(--surface); color: var(--ink); }
+  input[type='checkbox'] { accent-color: var(--accent); width: 1rem; height: 1rem; border-radius: .3rem; cursor: pointer; }
+  input[type='number'] { appearance: textfield; }
+  input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { appearance: none; margin: 0; }
   ::placeholder { color: var(--muted); }
 }
 
