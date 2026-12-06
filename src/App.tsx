@@ -8,7 +8,7 @@ import QuestionCard from './components/QuestionCard';
 import DiffModal from './components/DiffModal';
 import NewPlaybookModal from './components/NewPlaybookModal';
 import QuickAsk from './components/QuickAsk';
-import SideChatDrawer, { type ScratchItem } from './components/SideChatDrawer';
+import SideChatDrawer from './components/SideChatDrawer';
 import Composer from './components/composer/Composer';
 import QueuedMessagesCard, { type QueuedItem } from './components/composer/QueuedMessagesCard';
 import Icon from './components/Icon';
@@ -18,19 +18,24 @@ import { folderSkills, skillPrompt } from './components/settings/catalog';
 import NewAgentModal from './components/NewAgentModal';
 import SettingsModal from './components/settings/SettingsModal';
 import Sidebar from './components/Sidebar';
-import { AGENTS, DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS, THREADS } from './data';
+import { DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS } from './data';
 import { platform, PROVIDER_NAMES, type Request } from './lib/platform';
 import { useStored } from './storage';
 import { useAppearance } from './hooks/useAppearance';
 import { useApprovals } from './hooks/useApprovals';
 import { useCatalog } from './hooks/useCatalog';
+import { useCheckpoints } from './hooks/useCheckpoints';
 import { useClipboardErrorHint } from './hooks/useClipboardErrorHint';
+import { useConversations } from './hooks/useConversations';
 import { useGlobalShortcuts, type AppModal } from './hooks/useGlobalShortcuts';
+import { useModels } from './hooks/useModels';
 import { useQuestions } from './hooks/useQuestions';
+import { useScratchpad } from './hooks/useScratchpad';
 import { useToast } from './hooks/useToast';
+import { useWorktrees } from './hooks/useWorktrees';
 import { contextXray } from './lib/contextXray';
-import type { CheckpointDiff, FileHunks, SymbolInfo } from './types/ipc';
-import type { Agent, EffortLevel, Message, Mode, Model, Playbook, Thread } from './types';
+import type { SymbolInfo } from './types/ipc';
+import type { EffortLevel, Message, Mode, Model, Playbook, Thread } from './types';
 
 const LOGO = new URL('../build/icon.ico', import.meta.url).href;
 
@@ -47,23 +52,13 @@ function MainApp() {
   const [effortByModel, setEffortByModel] = useStored<Record<string, EffortLevel>>('kryto.modelEffort', {});
   const { catalog, setCatalog, loading } = useCatalog();
   useAppearance(prefs);
-  const [threads, setThreads] = useStored<Thread[]>('kryto.threads', THREADS);
-  const [messagesByThread, setMessagesByThread] = useStored<Record<string, Message[]>>('kryto.messagesByThread', {});
-  const [activeId, setActiveId] = useStored<string | null>('kryto.activeThread', null);
+  const { threads, setThreads, messagesByThread, setMessagesByThread, activeId, setActiveId, thread, messages, setStatus, patch } = useConversations();
   const [mode, setMode] = useState<Mode>('chat');
   const [editing, setEditing] = useState<{ threadId: string; messageId: number } | null>(null);
   const [draft, setDraft] = useState('');
   const [queue, setQueue] = useState<QueuedItem[]>([]);
   const [queuePaused, setQueuePaused] = useState(false);
   const [pending, setPending] = useState<{ threadId: string; replyId: number; text: string; request: Request | null } | null>(null);
-  // Built-ins always exist (with any model the user pinned to them); custom agents survive restarts.
-  const [storedAgents, setAgents] = useStored<Agent[]>('kryto.agents', AGENTS);
-  const validStored = storedAgents.filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string');
-  const agents: Agent[] = [
-    ...AGENTS.map((b) => ({ ...b, modelId: validStored.find((s) => s.id === b.id)?.modelId ?? b.modelId })),
-    ...validStored.filter((s) => !AGENTS.some((b) => b.id === s.id)),
-  ];
-  const [agentId, setAgentId] = useState(AGENTS[0].id);
   const [searching, setSearching] = useState(false);
   const [modal, setModal] = useState<AppModal>(null);
   const [zen, setZen] = useState(false);
@@ -74,8 +69,9 @@ function MainApp() {
   const { approvals, answerApproval } = useApprovals();
   const { questions, answerQuestion } = useQuestions();
   const [toast, setToast] = useToast();
+  const { agents, setAgents, agentId, setAgentId, agent, models, model, compareModel, setCompareModelId, hideModel } = useModels({ catalog, prefs, setPrefs, setToast });
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
-  const [diffModal, setDiffModal] = useState<{ workspaceDir: string; diff: CheckpointDiff; hunks?: FileHunks[]; threadId: string | null } | null>(null);
+  const { diffModal, setDiffModal, openCheckpointDiff, revertCheckpoint } = useCheckpoints({ activeId, setStatus, setToast });
   const [verifyOn, setVerifyOn] = useStored('kryto.verify', false);
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [visibleCount, setVisibleCount] = useState(60);
@@ -85,9 +81,7 @@ function MainApp() {
   const [voiceSignal, setVoiceSignal] = useState(0);
   const [sideChat, setSideChat] = useState(false);
   const [sideChatTab, setSideChatTab] = useState<'chat' | 'scratchpad'>('chat');
-  const [scratchByProject, setScratchByProject] = useStored<Record<string, ScratchItem[]>>('kryto.scratchpad', {});
   const [compareMode, setCompareMode] = useState(false);
-  const [compareModelId, setCompareModelId] = useState('');
   const [compareRun, setCompareRun] = useState<{
     id: number;
     threadId: string;
@@ -101,26 +95,14 @@ function MainApp() {
   const stream = useRef<HTMLDivElement>(null);
   const nextId = useRef(100);
 
-  const allModels: Model[] = catalog.models.map((m) => ({
-    id: `${m.provider}:${m.id}`,
-    modelId: m.id,
-    name: m.name,
-    provider: m.provider,
-    tier: m.local ? 'local' : m.free ? 'free' : 'paid',
-  }));
-  const models = allModels.filter((m) => !prefs.disabledProviders.includes(m.provider) && !(prefs.hiddenModelIds ?? []).includes(m.id));
-  const agent = agents.find((a) => a.id === agentId) ?? agents[0];
-  const model: Model | undefined = models.find((m) => m.id === agent.modelId) ?? models.find((m) => m.id === 'kilo:kilo-auto/free') ?? models.find((m) => m.tier === 'local') ?? models.find((m) => m.tier === 'free') ?? models[0];
-  const compareModel: Model | undefined = models.find((m) => m.id === compareModelId) ?? models.find((m) => m.id !== model?.id) ?? model;
-  const thread = threads.find((t) => t.id === activeId);
-  const rawMessages = activeId && messagesByThread ? messagesByThread[activeId] : undefined;
-  const messages = Array.isArray(rawMessages) ? rawMessages : [];
   const threadQueue = activeId ? queue.filter((q) => q.threadId === activeId) : [];
   const contextTokens = messages.reduce((sum, m) => sum + Math.ceil(m.text.length / 4), 0) + Math.ceil(draft.length / 4);
   const wsDir = thread?.worktree?.path ?? workspaceDir;
   const projectKey = wsDir || 'default';
   const customPlaybooks = Array.isArray(playbooksByProject[projectKey]) ? playbooksByProject[projectKey] : [];
   const playbooks = [...STARTER_PLAYBOOKS, ...customPlaybooks];
+  const { scratchItems, pinToScratchpad, removeScratchItem } = useScratchpad({ projectKey, nextId, setSideChatTab, setSideChat, setToast });
+  const { newWorktree, mergeWorktree } = useWorktrees({ workspaceDir, thread, setThreads, setMessagesByThread, setActiveId, setEditing, setDraft, input, setToast });
 
   const xray = contextXray(messages, agent.about);
   const hiddenCount = Math.max(0, messages.length - visibleCount);
@@ -164,15 +146,6 @@ function MainApp() {
     const el = stream.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length, activeId]);
-
-  const setStatus = (threadId: string, status: Thread['status']) =>
-    setThreads((all) => all.map((t) => (t.id === threadId && t.status !== status ? { ...t, status } : t)));
-
-  const patch = (threadId: string, messageId: number, change: (m: Message) => Message) =>
-    setMessagesByThread((all) => ({
-      ...all,
-      [threadId]: (all[threadId] ?? []).map((m) => (m.id === messageId ? change(m) : m)),
-    }));
 
   useEffect(() => {
     if (!pending) return;
@@ -374,65 +347,8 @@ function MainApp() {
     setPending({ threadId, replyId, text, request });
   };
 
-  const openCheckpointDiff = async (cp: { workspaceDir: string; filesCount: number }, messageId: number) => {
-    if (!window.krytocode?.checkpoints) return;
-    try {
-      const cps = window.krytocode.checkpoints;
-      const hunks = await cps.hunks?.(cp.workspaceDir, messageId).catch(() => undefined);
-      const diff: CheckpointDiff = hunks?.length
-        ? { messageId, createdAt: '', files: [] }
-        : await cps.diff(cp.workspaceDir, messageId);
-      setDiffModal({ workspaceDir: cp.workspaceDir, diff, hunks: hunks?.length ? hunks : undefined, threadId: activeId });
-    } catch (error) {
-      setToast({ text: error instanceof Error ? error.message : String(error) });
-    }
-  };
 
-  const revertCheckpoint = async (cpWorkspace: string, messageId: number) => {
-    if (!window.krytocode?.checkpoints) return;
-    try {
-      const res = await window.krytocode.checkpoints.revert(cpWorkspace, messageId);
-      setDiffModal(null);
-      if (activeId) setStatus(activeId, 'done');
-      setToast({ text: `Reverted ${res.restoredCount} file${res.restoredCount === 1 ? '' : 's'} to pre-edit checkpoint` });
-    } catch (error) {
-      setToast({ text: error instanceof Error ? error.message : String(error) });
-    }
-  };
 
-  const hideModel = (id: string) => {
-    const target = allModels.find((m) => m.id === id);
-    const prevHidden = prefs.hiddenModelIds ?? [];
-    if (prevHidden.includes(id)) return;
-    setPrefs({ ...prefs, hiddenModelIds: [...prevHidden, id] });
-    if (agent.modelId === id) {
-      setAgents(agents.map((a) => (a.id === agent.id ? { ...a, modelId: '' } : a)));
-    }
-    if (compareModelId === id) setCompareModelId('');
-    setToast({
-      text: `Hid ${target?.name ?? id}`,
-      undo: () => setPrefs({ ...prefs, hiddenModelIds: prevHidden }),
-    });
-  };
-
-  const scratchItems = Array.isArray(scratchByProject[projectKey]) ? scratchByProject[projectKey] : [];
-
-  const pinToScratchpad = (text: string) => {
-    const clean = text.trim();
-    if (!clean) return;
-    const item: ScratchItem = { id: nextId.current++, text: clean, createdAt: new Date().toISOString() };
-    setScratchByProject((all) => ({ ...all, [projectKey]: [item, ...(Array.isArray(all[projectKey]) ? all[projectKey] : [])] }));
-    setSideChatTab('scratchpad');
-    setSideChat(true);
-    setToast({ text: 'Pinned to Scratchpad' });
-  };
-
-  const removeScratchItem = (id: number) => {
-    setScratchByProject((all) => ({
-      ...all,
-      [projectKey]: (Array.isArray(all[projectKey]) ? all[projectKey] : []).filter((x) => x.id !== id),
-    }));
-  };
 
   const sendSideToMain = (text: string) => {
     setDraft((prev) => (prev ? `${prev}\n\n${text}` : text));
@@ -610,55 +526,6 @@ function MainApp() {
     input.current?.focus();
   };
 
-  const newWorktree = async () => {
-    if (!workspaceDir || !window.krytocode?.worktrees) return;
-    try {
-      const name = `kryto-${Date.now().toString(36)}`;
-      const info = await window.krytocode.worktrees.create(workspaceDir, name);
-      const id = `t-${Date.now()}`;
-      const created: Thread = {
-        id,
-        folder: 'Worktrees',
-        title: 'New worktree thread',
-        worktree: { path: info.path, branch: info.branch ?? name },
-      };
-      setThreads((all) => [created, ...all]);
-      setMessagesByThread((all) => ({ ...all, [id]: [] }));
-      setActiveId(id);
-      setEditing(null);
-      setDraft('');
-      input.current?.focus();
-    } catch (error) {
-      setToast({ text: error instanceof Error ? error.message : String(error) });
-    }
-  };
-
-  const mergeWorktree = async () => {
-    const wt = thread?.worktree;
-    const tid = thread?.id;
-    if (!wt || !tid || !workspaceDir || !window.krytocode?.worktrees) return;
-    try {
-      const res = await window.krytocode.worktrees.merge(workspaceDir, wt.path);
-      setToast({
-        text: res.message || (res.merged ? 'Merged to main' : 'Merge failed'),
-        action: res.merged
-          ? {
-              label: 'Remove worktree',
-              run: () =>
-                void window.krytocode?.worktrees
-                  ?.remove(workspaceDir, wt.path)
-                  .then(() => {
-                    setThreads((all) => all.map((t) => (t.id === tid ? { ...t, worktree: undefined } : t)));
-                    setToast({ text: 'Worktree removed' });
-                  })
-                  .catch((error) => setToast({ text: error instanceof Error ? error.message : String(error) })),
-            }
-          : undefined,
-      });
-    } catch (error) {
-      setToast({ text: error instanceof Error ? error.message : String(error) });
-    }
-  };
 
   const forkThread = (messageId: number) => {
     if (!thread) return;
