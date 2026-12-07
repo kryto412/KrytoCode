@@ -18,6 +18,7 @@
   },
   "include": [
     "electron",
-    "src/lib/llm.ts"
+    "src/lib/llm.ts",
+    "src/lib/pricing.ts"
   ]
 }

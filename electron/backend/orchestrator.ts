@@ -1,5 +1,5 @@
 // Runs a routed plan step by step.
-import type { ChatRequest, ProviderId, RunOptions, Trace, TraceStep } from '../../src/types/ipc.js';
+import type { ChatRequest, ProviderId, RunOptions, Trace, TraceStep, Usage } from '../../src/types/ipc.js';
 import type { Config } from './config.js';
 import { isFreeModel, type ModelRegistry } from './models.js';
 import { MAX_STEPS, parseToolCalls, runTool, ToolTagFilter, TOOLS_PROMPT, type ToolContext } from './agent.js';
@@ -8,6 +8,13 @@ import type { QuotaTracker } from './quota.js';
 import { orchestratePrompt, type ConnectedProvider } from './router.js';
 import { matchSkills, scanSkills, skillContext, type Skill } from './skills.js';
 import type { Vault } from './vault.js';
+
+/** Adds one reply's tokens (and reported cost) to a running total. */
+export function addUsage(total: Usage, more: Usage): void {
+  total.input += more.input;
+  total.output += more.output;
+  if (typeof more.cost === 'number') total.cost = (total.cost ?? 0) + more.cost;
+}
 
 export class Orchestrator {
   constructor(
@@ -38,8 +45,13 @@ export class Orchestrator {
     return isFreeModel(provider, modelId) || this.registry.of(provider).some((m) => m.id === modelId && m.free);
   }
 
-  /** One streamed reply for the chat view. */
-  async chat({ provider, modelId, system, messages, effort, strict }: ChatRequest, signal: AbortSignal, onDelta: (text: string) => void): Promise<void> {
+  /** One streamed reply for the chat view. `usage` collects the tokens the provider reported. */
+  async chat(
+    { provider, modelId, system, messages, effort, strict }: ChatRequest,
+    signal: AbortSignal,
+    onDelta: (text: string) => void,
+    usage?: Usage,
+  ): Promise<void> {
     const free = this.isFree(provider, modelId);
     if (!free && this.quota.exhausted(provider)) throw new Error(`Monthly budget for ${provider} is used up`);
     const reply = await this.complete({
@@ -56,6 +68,7 @@ export class Orchestrator {
       onDelta,
     });
     this.quota.record(provider, reply.usage, free, reply.rateLimit);
+    if (usage) addUsage(usage, reply.usage);
   }
 
   /**
@@ -63,7 +76,7 @@ export class Orchestrator {
    * Each round streams its prose (tool_call blocks are hidden), runs the requested tools,
    * shows one `<tool>` line per call, and feeds the results back until the model stops asking.
    */
-  async agentChat(request: ChatRequest, ctx: ToolContext, onDelta: (text: string) => void): Promise<void> {
+  async agentChat(request: ChatRequest, ctx: ToolContext, onDelta: (text: string) => void, usage?: Usage): Promise<void> {
     const { provider, modelId, system, messages, effort, strict } = request;
     const free = this.isFree(provider, modelId);
     if (!free && this.quota.exhausted(provider)) throw new Error(`Monthly budget for ${provider} is used up`);
@@ -91,6 +104,7 @@ export class Orchestrator {
       });
       filter.flush();
       this.quota.record(provider, reply.usage, free, reply.rateLimit);
+      if (usage) addUsage(usage, reply.usage);
       // Reasoning may draft tool calls it never meant to run, and would fill a small context if sent back.
       const answer = reply.text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
       const calls = parseToolCalls(answer);

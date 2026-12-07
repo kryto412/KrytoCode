@@ -1,5 +1,5 @@
 // Sandboxed preload: exposes a fixed API, never ipcRenderer itself.
-import type { KrytoCodeApi, ApprovalRequest, DownloadProgress, ModelsView, ProviderQuota, QuestionRequest, QuickAskPayload } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
+import type { KrytoCodeApi, ApprovalRequest, DownloadProgress, ModelsView, ProviderQuota, QuestionRequest, QuickAskPayload, Usage } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
 import electron = require('electron');
 
 const { contextBridge, ipcRenderer } = electron;
@@ -12,6 +12,7 @@ const api: KrytoCodeApi = {
     setBaseUrl: (provider, url) => call('config:set-base-url', provider, url),
     setBudget: (provider, budget) => call('config:set-budget', provider, budget),
     setLocalFirst: (enabled) => call('config:set-local-first', enabled),
+    removeAllowedCommand: (workspaceDir, pattern) => call('config:remove-allowed-command', workspaceDir, pattern),
     setCustomProvider: (custom) => call('config:set-custom-provider', custom),
   },
   local: {
@@ -59,9 +60,12 @@ const api: KrytoCodeApi = {
   chat: {
     send: async (id, request) => {
       let arrived = () => {};
+      let usage: Usage | null = null;
       const ended = new Promise<void>((resolve) => (arrived = resolve));
-      const watch = (_event: unknown, from: string, _text: string, end?: boolean) => {
-        if (end && from === id) arrived();
+      const watch = (_event: unknown, from: string, _text: string, end?: boolean, reported?: Usage | null) => {
+        if (!end || from !== id) return;
+        usage = reported ?? null;
+        arrived();
       };
       ipcRenderer.on('chat:delta', watch);
       try {
@@ -70,6 +74,7 @@ const api: KrytoCodeApi = {
         // The time limit only keeps a lost marker from leaving the chat busy forever.
         await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, 1000))]);
         if (error) throw new Error(error);
+        return usage;
       } finally {
         ipcRenderer.removeListener('chat:delta', watch);
       }
@@ -140,7 +145,7 @@ const api: KrytoCodeApi = {
       ipcRenderer.on('agent:approval-closed', forward);
       return () => void ipcRenderer.removeListener('agent:approval-closed', forward);
     },
-    respond: (id, approved) => call('agent:respond', id, approved),
+    respond: (id, approved, always) => call('agent:respond', id, approved, always === true),
     onQuestion: (listener) => {
       const forward = (_event: unknown, request: QuestionRequest) => listener(request);
       ipcRenderer.on('agent:question', forward);

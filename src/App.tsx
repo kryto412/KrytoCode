@@ -504,7 +504,7 @@ function MainApp() {
                 key={approvals[0].id}
                 request={approvals[0]}
                 queued={approvals.length - 1}
-                onAnswer={(ok) => answerApproval(approvals[0].id, ok)}
+                onAnswer={(ok, always) => answerApproval(approvals[0].id, ok, always)}
               />
             )}
             <Composer
