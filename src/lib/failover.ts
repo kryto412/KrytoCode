@@ -53,3 +53,15 @@ export function fallbackOrder<T extends Candidate>(models: T[], current: { provi
     })
     .slice(0, 4);
 }
+
+const IDENTITY = /The model answering is (?:now )?.+?\.(?=\s|$)/g;
+
+/**
+ * The system prompt names the model chosen when the message was sent. When another model answers
+ * instead, that line must name the new one, or the fallback repeats the old name as its own.
+ */
+export function retellIdentity(system: string, name: string): string {
+  const line = `The model answering is ${name}.`;
+  const retold = system.replace(IDENTITY, line);
+  return retold !== system || system.includes(line) ? retold : `${system}${system ? '\n' : ''}${line}`;
+}

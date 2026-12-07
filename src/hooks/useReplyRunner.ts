@@ -2,7 +2,7 @@ import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } 
 import type { QueuedItem } from '../components/composer/QueuedMessagesCard';
 import { folderSkills } from '../components/settings/catalog';
 import { projectRules } from '../lib/rules';
-import { fallbackOrder, shouldFailover } from '../lib/failover';
+import { fallbackOrder, retellIdentity, shouldFailover } from '../lib/failover';
 import { platform, PROVIDER_NAMES, type Request } from '../lib/platform';
 import type { Agent, Message, Model, Prefs, Thread } from '../types';
 import type { ToastState } from './useToast';
@@ -85,6 +85,12 @@ export function useReplyRunner({
             },
             controller.signal,
           );
+          // The backend may have handed the reply to another model (OpenCode does on its own); the footer and price follow the one that answered.
+          const answered = usage?.modelId && usage.modelId !== currentReq.modelId ? models.find((m) => m.provider === currentReq.provider && m.modelId === usage.modelId) : undefined;
+          if (usage?.modelId && usage.modelId !== currentReq.modelId) {
+            const modelId = usage.modelId;
+            patch(threadId, replyId, (m) => ({ ...m, modelId, modelName: answered?.name ?? modelId, tier: answered?.tier ?? m.tier }));
+          }
           if (usage && usage.input + usage.output > 0) patch(threadId, replyId, (m) => ({ ...m, usage }));
           return;
         } catch (error) {
@@ -99,8 +105,7 @@ export function useReplyRunner({
           if (!next) throw failures.length > 1 ? new Error(`Every model failed.\n\n${failures.map((f) => `- ${f}`).join('\n')}`) : error;
           patch(threadId, replyId, (m) => ({ ...m, text: '', agent: agent.name, tier: next.tier, provider: next.provider, modelId: next.modelId, modelName: next.name }));
           setToast({ text: `${PROVIDER_NAMES[currentReq.provider]} failed. Switched to ${PROVIDER_NAMES[next.provider]} (${next.modelId})` });
-          currentReq = { ...currentReq, provider: next.provider, modelId: next.modelId, system: `${currentReq.system}
-The model answering is now ${next.name}.` };
+          currentReq = { ...currentReq, provider: next.provider, modelId: next.modelId, system: retellIdentity(currentReq.system, next.name) };
         }
       }
     };
