@@ -1,6 +1,6 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
-export type AppModal = 'settings' | 'agent' | 'palette' | 'playbook' | null;
+export type AppModal = 'settings' | 'agent' | 'palette' | 'playbook' | 'tasks' | null;
 
 type Setters = {
   setVoiceSignal: Dispatch<SetStateAction<number>>;
@@ -23,6 +23,11 @@ export function useGlobalShortcuts({ setVoiceSignal, setSideChat, setZen, setSid
       }
       if (e.shiftKey && key === 's') {
         setSideChat((open) => !open);
+        e.preventDefault();
+        return;
+      }
+      if (e.shiftKey && key === 't') {
+        setModal('tasks');
         e.preventDefault();
         return;
       }

@@ -129,6 +129,23 @@ const api: KrytoCodeApi = {
     merge: (workspaceDir, worktreePath) => call('worktree:merge', workspaceDir, worktreePath),
     remove: (workspaceDir, worktreePath) => call('worktree:remove', workspaceDir, worktreePath),
   },
+  tasks: {
+    list: () => call('tasks:list'),
+    create: (task) => call('tasks:create', task),
+    stop: (id) => call('tasks:stop', id),
+    followUp: (id, text) => call('tasks:follow-up', id, text),
+    respond: (id, approvalId, approved) => call('tasks:respond', id, approvalId, approved),
+    diff: (id) => call('tasks:diff', id),
+    commit: (id) => call('tasks:commit', id),
+    merge: (id) => call('tasks:merge', id),
+    push: (id) => call('tasks:push', id),
+    remove: (id) => call('tasks:remove', id),
+    onUpdate: (listener) => {
+      const forward = (_event: unknown, task: Parameters<typeof listener>[0]) => listener(task);
+      ipcRenderer.on('tasks:update', forward);
+      return () => void ipcRenderer.removeListener('tasks:update', forward);
+    },
+  },
   agent: {
     onApproval: (listener) => {
       const forward = (_event: unknown, request: ApprovalRequest) => listener(request);

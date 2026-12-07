@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { WorktreeInfo } from '../../src/types/ipc.js';
 
-const git = (cwd: string, args: string[]): Promise<string> =>
+export const git = (cwd: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => {
     execFile('git', args, { cwd, windowsHide: true, timeout: 60_000, maxBuffer: 8_000_000 }, (error, stdout, stderr) => {
       if (error) reject(new Error((stderr || error.message).trim().split(/\r?\n/).slice(-3).join(' ')));
@@ -12,7 +12,7 @@ const git = (cwd: string, args: string[]): Promise<string> =>
     });
   });
 
-const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+export const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 /** Parses `git worktree list --porcelain`; the first entry is the main checkout. */
 export function parseWorktrees(out: string): WorktreeInfo[] {

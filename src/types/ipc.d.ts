@@ -433,6 +433,25 @@ export interface KrytoCodeApi {
     merge(workspaceDir: string, worktreePath: string): Promise<{ merged: boolean; message: string }>;
     remove(workspaceDir: string, worktreePath: string): Promise<void>;
   };
+  /** Background agents, each in its own worktree; several run at once. */
+  tasks: {
+    list(): Promise<TaskView[]>;
+    create(task: NewTask): Promise<TaskView>;
+    stop(id: string): Promise<void>;
+    /** Runs the agent again in the same worktree with more instructions. */
+    followUp(id: string, text: string): Promise<void>;
+    respond(id: string, approvalId: string, approved: boolean): Promise<void>;
+    diff(id: string): Promise<TaskDiff>;
+    commit(id: string): Promise<{ committed: boolean; message: string }>;
+    /** Commits, then merges the task's branch into the project's checked-out branch. */
+    merge(id: string): Promise<{ merged: boolean; message: string }>;
+    /** Commits and pushes the branch; returns the page that opens a pull request when the remote is GitHub. */
+    push(id: string): Promise<{ url: string | null; message: string }>;
+    /** Stops the task, removes its worktree and branch, and forgets it. */
+    remove(id: string): Promise<void>;
+    /** Fires with the latest state of one task; `removed` once it is gone. */
+    onUpdate(listener: (task: TaskView | { id: string; removed: true }) => void): () => void;
+  };
   agent: {
     onApproval(listener: (request: ApprovalRequest) => void): () => void;
     /** Fires when a pending approval is no longer needed (answered elsewhere or the run stopped). */
@@ -466,4 +485,53 @@ declare global {
   interface Window {
     krytocode?: KrytoCodeApi;
   }
+}
+
+/** queued → running ⇄ waiting (a command needs approval) → review | failed | stopped → merged | pushed. */
+export type TaskStatus = 'queued' | 'running' | 'waiting' | 'review' | 'failed' | 'stopped' | 'merged' | 'pushed';
+
+/** A background agent run in its own git worktree. */
+export interface TaskView {
+  id: string;
+  title: string;
+  prompt: string;
+  status: TaskStatus;
+  provider: ProviderId;
+  modelId: string;
+  /** The project the task was started from (the main checkout). */
+  workspaceDir: string;
+  worktreePath: string;
+  branch: string;
+  /** Branch of the main checkout when the task started; merges and PRs target it. */
+  baseBranch: string | null;
+  /** Commands run without asking. */
+  autoApprove: boolean;
+  /** The agent's streamed output, tail-capped. */
+  log: string;
+  error?: string;
+  /** Set while status is 'waiting'. */
+  approval?: { id: string; tool: 'edit' | 'command'; title: string; detail: string };
+  createdAt: number;
+  startedAt?: number;
+  finishedAt?: number;
+  /** Web page for opening a pull request, after a push to a GitHub remote. */
+  prUrl?: string;
+}
+
+export interface NewTask {
+  workspaceDir: string;
+  prompt: string;
+  title?: string;
+  provider: ProviderId;
+  modelId: string;
+  /** Extra instructions, such as the chosen agent's description. */
+  system?: string;
+  autoApprove?: boolean;
+}
+
+export interface TaskDiff {
+  /** `git diff --stat` against the commit the task started from. */
+  stat: string;
+  patch: string;
+  files: number;
 }
