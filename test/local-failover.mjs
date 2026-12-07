@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { findLmStudio, listModels, streamChat } from '../dist-electron/src/lib/llm.js';
 import { Orchestrator } from '../dist-electron/electron/backend/orchestrator.js';
-import { fallbackOrder, shouldFailover } from '../src/lib/failover.ts';
+import { fallbackOrder, modelFamily, shouldFailover } from '../src/lib/failover.ts';
 import { connectedModels, modelRef } from '../dist-electron/electron/backend/opencode.js';
 import { isFreeModel } from '../dist-electron/electron/backend/models.js';
 
@@ -35,6 +35,15 @@ const m = (provider, modelId, tier = 'free') => ({ id: `${provider}:${modelId}`,
 const all = [m('opencode', 'a'), m('opencode', 'b'), m('opencode', 'c'), m('openrouter', 'openrouter/free'), m('anthropic', 'x', 'paid'), m('lmstudio', 'qwen', 'local')];
 assert.deepEqual(fallbackOrder(all, { provider: 'opencode', modelId: 'a' }).map((x) => x.id), ['lmstudio:qwen', 'openrouter:openrouter/free']);
 assert.deepEqual(fallbackOrder(all, { provider: 'lmstudio', modelId: 'qwen' }).map((x) => x.id), ['openrouter:openrouter/free', 'opencode:a']);
+
+// The same model on another provider is tried before a different model.
+assert.equal(modelFamily('DeepSeek-V4.1-Flash-1017'), 'deepseek-v4.1-flash');
+assert.equal(modelFamily('deepseek/deepseek-v4.1-flash-1017:free'), 'deepseek-v4.1-flash');
+assert.equal(modelFamily('deepseek-v4.1-flash-free'), 'deepseek-v4.1-flash');
+const ds = [m('ovh', 'DeepSeek-V4.1-Flash-1017'), m('lmstudio', 'qwen', 'local'), m('groq', 'llama-3.3-70b'), m('openrouter', 'deepseek/deepseek-v4.1-flash-1017:free'), m('opencode', 'deepseek-v4.1-flash-free'), m('kilo', 'deepseek/deepseek-v4.1-flash-1017')];
+const order = fallbackOrder(ds, { provider: 'ovh', modelId: 'DeepSeek-V4.1-Flash-1017' }).map((x) => x.id);
+assert.deepEqual(order.slice(0, 3).sort(), ['kilo:deepseek/deepseek-v4.1-flash-1017', 'opencode:deepseek-v4.1-flash-free', 'openrouter:deepseek/deepseek-v4.1-flash-1017:free']);
+assert.ok(!order.slice(0, 3).includes('lmstudio:qwen') && !order.includes('ovh:DeepSeek-V4.1-Flash-1017'));
 
 // Local models do not think unless an effort level asks for it.
 const sent = [];
