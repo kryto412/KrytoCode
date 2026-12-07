@@ -130,6 +130,8 @@ const api: KrytoCodeApi = {
   },
   verify: {
     run: (workspaceDir, command) => call('verify:run', workspaceDir, command),
+    command: (workspaceDir) => call('verify:command', workspaceDir),
+    setCommand: (workspaceDir, command) => call('verify:set-command', workspaceDir, command),
   },
   rules: {
     read: (workspaceDir) => call('rules:read', workspaceDir),
