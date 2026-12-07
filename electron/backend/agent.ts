@@ -23,6 +23,8 @@ export interface ToolContext {
   signal?: AbortSignal;
   /** Resolves true when the user allows the action. */
   approve(request: Omit<ApprovalRequest, 'id' | 'requestId'>): Promise<boolean>;
+  /** True when the user chose "Always allow" for this command in this project. */
+  commandAllowed?(command: string): boolean;
   /** Called once per file before its first change, so the checkpoint can restore it. */
   beforeWrite(relPath: string): void;
   /** Shows the user a multiple-choice card; resolves to the picked answers per question, or null if skipped. */
@@ -317,11 +319,30 @@ function runShell(command: string, cwd: string, signal?: AbortSignal): Promise<s
   });
 }
 
+// Shell syntax that could chain a second command, substitute one, redirect output or expand a variable.
+// A command with any of it is never remembered and never runs without asking.
+const SHELL_SYNTAX = /[;&|`$<>()^%\r\n]/;
+
+/** The rule "Always allow" would save for this command, or null when it is not safe to remember. */
+export function commandPattern(command: string): string | null {
+  const clean = command.trim().replace(/\s+/g, ' ');
+  if (!clean || clean.length > 200 || SHELL_SYNTAX.test(clean)) return null;
+  return clean;
+}
+
+/** A command matches a saved pattern exactly, or the pattern followed by more arguments. */
+export function matchesAllowed(patterns: readonly string[], command: string): boolean {
+  const clean = commandPattern(command);
+  return clean !== null && patterns.some((p) => clean === p || clean.startsWith(`${p} `));
+}
+
 /** Asks the user unless the permission level already allows the action. */
 async function allowed(ctx: ToolContext, kind: 'edit' | 'command', title: string, detail: string): Promise<boolean> {
   if (ctx.permission === 'read') return false;
   if (ctx.permission === 'edit' && kind === 'edit') return true;
-  return ctx.approve({ tool: kind === 'edit' ? 'edit' : 'command', title, detail: cap(detail, 4000) });
+  if (kind === 'command' && ctx.commandAllowed?.(detail)) return true;
+  const pattern = kind === 'command' ? commandPattern(detail) : null;
+  return ctx.approve({ tool: kind === 'edit' ? 'edit' : 'command', title, detail: cap(detail, 4000), ...(pattern ? { pattern } : {}) });
 }
 
 export interface ToolOutcome {

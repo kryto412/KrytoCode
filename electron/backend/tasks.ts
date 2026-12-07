@@ -29,6 +29,8 @@ export interface TaskRunnerOptions {
   onRemoved(id: string): void;
   /** After each run, e.g. to refresh usage rings. */
   onRunEnd?(): void;
+  /** Commands the user chose to always allow in this project skip the approval. */
+  commandAllowed?(workspaceDir: string, command: string): boolean;
   maxParallel?: number;
   throttleMs?: number;
 }
@@ -140,7 +142,8 @@ export class TaskRunner {
       status: 'queued',
       provider: input.provider,
       modelId: input.modelId,
-      workspaceDir: main.path,
+      // Kept as the app names it, so per-project settings such as allowed commands match.
+      workspaceDir: input.workspaceDir,
       worktreePath: worktree.path,
       branch: worktree.branch ?? '',
       baseBranch: base === 'HEAD' ? null : base,
@@ -191,6 +194,7 @@ export class TaskRunner {
           permission: 'edit',
           signal: controller.signal,
           beforeWrite: () => {},
+          commandAllowed: (command) => this.options.commandAllowed?.(task.workspaceDir, command) ?? false,
           approve: (request) => {
             if (task.autoApprove) return Promise.resolve(true);
             if (controller.signal.aborted) return Promise.resolve(false);

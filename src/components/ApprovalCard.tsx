@@ -5,7 +5,8 @@ interface Props {
   request: ApprovalRequest;
   /** How many more are waiting after this one. */
   queued: number;
-  onAnswer: (approved: boolean) => void;
+  /** `always` saves the command's pattern so it runs without asking in this project. */
+  onAnswer: (approved: boolean, always?: boolean) => void;
 }
 
 /** Sits above the composer while the agent waits to edit a file or run a command. */
@@ -38,6 +39,16 @@ export default function ApprovalCard({ request, queued, onAnswer }: Props) {
         <button type="button" className="chip text-xs" onClick={() => onAnswer(false)}>
           Deny
         </button>
+        {request.pattern && (
+          <button
+            type="button"
+            className="chip text-xs"
+            onClick={() => onAnswer(true, true)}
+            title={`Run "${request.pattern}" (with or without more arguments) in this project without asking. Remove it in Settings, General.`}
+          >
+            Always allow in this project
+          </button>
+        )}
         <button
           type="button"
           autoFocus

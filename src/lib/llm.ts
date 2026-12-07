@@ -93,7 +93,8 @@ export interface RateLimitReading {
 
 export interface StreamResult {
   text: string;
-  usage: { input: number; output: number };
+  /** `cost` is USD, when the provider reports it (OpenRouter does). */
+  usage: { input: number; output: number; cost?: number };
   rateLimit?: RateLimitReading;
   /** Native tool calls, when `tools` was sent and the model used them. */
   toolUses?: ToolUse[];
@@ -623,7 +624,10 @@ export async function streamChat(req: StreamRequest): Promise<StreamResult> {
         }
         push(delta.content);
       }
-      if (e.usage) result.usage = { input: e.usage.prompt_tokens ?? 0, output: e.usage.completion_tokens ?? 0 };
+      if (e.usage) {
+        result.usage = { input: e.usage.prompt_tokens ?? 0, output: e.usage.completion_tokens ?? 0 };
+        if (typeof e.usage.cost === 'number') result.usage.cost = e.usage.cost;
+      }
     }
     if (inThink) push('</think>');
     if (tools) {

@@ -1,6 +1,7 @@
 import type { Prefs } from '../../types';
 import Select from '../Select';
 import Switch from '../Switch';
+import AllowedCommands from './AllowedCommands';
 import type { PaneProps } from './SettingsModal';
 
 const LAYOUTS: { id: Prefs['layout']; name: string; about: string }[] = [
@@ -56,6 +57,8 @@ export function General({ prefs, onPrefs }: PaneProps) {
           ]}
         />
       </label>
+
+      <AllowedCommands />
 
       <div className="divide-y divide-[var(--border)]">
         <Switch label="Local-first code routing" about="Try a local model before a paid one for code tasks." checked={prefs.localFirst} onChange={(v) => set('localFirst', v)} />
