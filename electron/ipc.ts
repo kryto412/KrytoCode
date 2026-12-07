@@ -22,7 +22,7 @@ import { openRouterQuota, QuotaTracker } from './backend/quota.js';
 import { waitForOAuthCode } from './backend/oauth.js';
 import { SymbolIndexer } from './backend/symbols.js';
 import { TaskRunner } from './backend/tasks.js';
-import { runCheck } from './backend/verify.js';
+import { assertCheckCommand, resolveCheck, runCheck } from './backend/verify.js';
 import { checkoutBranch, createWorktree, listBranches, listWorktrees, mergeWorktree, removeWorktree } from './backend/worktrees.js';
 import { chosenSkills, injectedSize, scanSkills, skillContext } from './backend/skills.js';
 import { readProjectRules } from './backend/rules.js';
@@ -516,9 +516,21 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   handle('symbols:read', (workspaceDir, file, start, end) =>
     symbols.read(assertText(workspaceDir, 'workspace path', 500), assertText(file, 'file path', 300), Number(start), Number(end)),
   );
-  handle('verify:run', (workspaceDir, command) =>
-    runCheck(assertText(workspaceDir, 'workspace path', 500), typeof command === 'string' ? command : undefined),
-  );
+  handle('verify:run', (workspaceDir, command) => {
+    const dir = assertText(workspaceDir, 'workspace path', 500);
+    const cmd = typeof command === 'string' && command.trim() ? command : resolveCheck(dir, config.checkCommand(dir))?.command;
+    return runCheck(dir, cmd);
+  });
+  handle('verify:command', (workspaceDir) => {
+    const dir = assertText(workspaceDir, 'workspace path', 500);
+    return resolveCheck(dir, config.checkCommand(dir));
+  });
+  handle('verify:set-command', (workspaceDir, command) => {
+    const dir = assertText(workspaceDir, 'workspace path', 500);
+    if (typeof command !== 'string') throw new Error('Invalid check command');
+    config.setCheckCommand(dir, command.trim() ? assertCheckCommand(command) : '');
+    return resolveCheck(dir, config.checkCommand(dir));
+  });
 
   handle('rules:read', (workspaceDir) => readProjectRules(assertText(workspaceDir, 'workspace path', 500)));
   handle('git:branches', (workspaceDir) => listBranches(assertText(workspaceDir, 'workspace path', 500)));

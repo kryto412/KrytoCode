@@ -120,15 +120,21 @@ The model answering is now ${next.name}.` };
         if (verifyRef.current && ws && window.krytocode?.verify && (agent.id === 'build' || agent.id === 'debugger')) {
           const result = await window.krytocode.verify.run(ws).catch(() => null);
           if (controller.signal.aborted || !result) return;
+          if (result.skipped) {
+            verifyAttempts.current = 0;
+            setToast({ text: 'No check command found for this project. Set one under Verify until green.' });
+            return;
+          }
           const tries = ++verifyAttempts.current;
+          const ran = result.command ? ` (${result.command})` : '';
           if (result.ok) {
             verifyAttempts.current = 0;
-            setToast({ text: `Green after ${tries} ${tries === 1 ? 'try' : 'tries'}` });
+            setToast({ text: `Green after ${tries} ${tries === 1 ? 'try' : 'tries'}${ran}` });
           } else if (tries < 3) {
-            setQueue((q) => [...q, { id: nextId.current++, threadId, text: `Fix these errors:\n${result.errors.join('\n')}` }]);
+            setQueue((q) => [...q, { id: nextId.current++, threadId, text: `\`${result.command ?? 'The check'}\` failed. Fix these errors:\n${result.errors.join('\n')}` }]);
           } else {
             verifyAttempts.current = 0;
-            setToast({ text: 'Still failing after 3 tries' });
+            setToast({ text: `Still failing after 3 tries${ran}` });
           }
         }
       })
