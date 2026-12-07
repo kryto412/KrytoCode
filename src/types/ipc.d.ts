@@ -153,6 +153,8 @@ export interface ConfigView {
   customProvider?: CustomProviderConfig | null;
   /** Commands that run without asking, by project folder. A command matches a pattern or the pattern plus more arguments. */
   allowedCommands: Record<string, string[]>;
+  /** Check commands the user set, by project folder. Projects not listed use the detected one. */
+  checkCommands: Record<string, string>;
   /** Key presence only; key material never leaves the main process. */
   keys: Partial<Record<ProviderId, { last4: string }>>;
 }
@@ -325,6 +327,18 @@ export interface VerifyResult {
   exitCode: number;
   /** Only the failing lines, at most 40. */
   errors: string[];
+  /** The command that ran. */
+  command?: string;
+  /** No check command was set or found, so nothing ran. */
+  skipped?: boolean;
+}
+
+export interface CheckCommand {
+  command: string;
+  /** custom: the user set it for this project; detected: read from the project's files. */
+  source: 'custom' | 'detected';
+  /** Where it came from, such as "package.json: typecheck, test". */
+  reason: string;
 }
 
 export interface WorktreeInfo {
@@ -459,8 +473,12 @@ export interface KrytoCodeApi {
     read(workspaceDir: string, file: string, startLine: number, endLine: number): Promise<SymbolBlock>;
   };
   verify: {
-    /** Runs the check command (default `npx tsc --noEmit`) in the workspace. */
+    /** Runs the given command, else the project's own one (custom, then detected). Skipped when there is none. */
     run(workspaceDir: string, command?: string): Promise<VerifyResult>;
+    /** The command a run would use, or null when nothing was set or found. */
+    command(workspaceDir: string): Promise<CheckCommand | null>;
+    /** Sets this project's check command; an empty string goes back to detection. */
+    setCommand(workspaceDir: string, command: string): Promise<CheckCommand | null>;
   };
   rules: {
     /** AGENTS.md, CLAUDE.md, .cursorrules and always-on .cursor/rules of the open project. */
