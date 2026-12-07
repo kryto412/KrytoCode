@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import CommandPaletteModal from './components/CommandPaletteModal';
-import CompareView from './components/CompareView';
 import ApprovalCard from './components/ApprovalCard';
+import CompareView from './components/CompareView';
 import AppHeader from './components/app/AppHeader';
+import AppModals from './components/app/AppModals';
 import ClipboardErrorBanner from './components/app/ClipboardErrorBanner';
 import ConversationStream from './components/app/ConversationStream';
 import HomeSuggestions from './components/app/HomeSuggestions';
 import QuestionCard from './components/QuestionCard';
-import DiffModal from './components/DiffModal';
-import NewPlaybookModal from './components/NewPlaybookModal';
 import QuickAsk from './components/QuickAsk';
 import SideChatDrawer from './components/SideChatDrawer';
 import Composer from './components/composer/Composer';
@@ -16,8 +14,6 @@ import QueuedMessagesCard from './components/composer/QueuedMessagesCard';
 import MessageItem from './components/Message';
 import ProjectBar from './components/ProjectBar';
 import { skillPrompt } from './components/settings/catalog';
-import NewAgentModal from './components/NewAgentModal';
-import SettingsModal from './components/settings/SettingsModal';
 import Sidebar from './components/Sidebar';
 import { DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS } from './data';
 import { platform } from './lib/platform';
@@ -584,78 +580,37 @@ function MainApp() {
         onClose={() => setSideChat(false)}
       />
 
-      {modal === 'settings' && (
-        <SettingsModal
-          prefs={prefs}
-          onPrefs={setPrefs}
-          catalog={catalog}
-          onCatalog={setCatalog}
-          initialTab={settingsTab}
-          onClose={() => {
-            setModal(null);
-            setSettingsTab(undefined);
-          }}
-        />
-      )}
-      {modal === 'agent' && (
-        <NewAgentModal
-          agents={agents}
-          models={models}
-          onClose={() => setModal(null)}
-          onCreate={(created) => {
-            setAgents([...agents, created]);
-            setAgentId(created.id);
-            setModal(null);
-          }}
-        />
-      )}
-      {modal === 'palette' && (
-        <CommandPaletteModal
-          agents={agents}
-          playbooks={playbooks}
-          activeAgentId={agentId}
-          activeTheme={prefs.theme}
-          sidebarOpen={sidebar}
-          zenMode={zen}
-          onNewChat={newChat}
-          onNewWorktree={workspaceDir && window.krytocode?.worktrees ? () => void newWorktree() : undefined}
-          onToggleSidebar={() => setSidebar((open) => !open)}
-          onToggleZen={() => setZen((z) => !z)}
-          onRunPlaybook={runPlaybook}
-          onOpenSettings={() => setModal('settings')}
-          onSelectTheme={(theme) => setPrefs({ ...prefs, theme })}
-          onSelectAgent={setAgentId}
-          onClose={() => setModal(null)}
-        />
-      )}
-      {modal === 'playbook' && (
-        <NewPlaybookModal
-          agents={agents}
-          onClose={() => setModal(null)}
-          onCreate={(created) => {
-            setPlaybooksByProject((all) => ({
-              ...all,
-              [projectKey]: [...(Array.isArray(all[projectKey]) ? all[projectKey] : []), created],
-            }));
-            setModal(null);
-            setToast({ text: `Saved playbook "${created.name}"` });
-          }}
-        />
-      )}
-      {diffModal && (
-        <DiffModal
-          diff={diffModal.diff}
-          hunks={diffModal.hunks}
-          workspaceDir={diffModal.workspaceDir}
-          onApplied={(n) => {
-            setDiffModal(null);
-            if (diffModal.threadId) setStatus(diffModal.threadId, 'done');
-            setToast({ text: n ? `Reverted ${n} rejected hunk${n === 1 ? '' : 's'}` : 'All changes accepted' });
-          }}
-          onRevert={() => void revertCheckpoint(diffModal.workspaceDir, diffModal.diff.messageId)}
-          onClose={() => setDiffModal(null)}
-        />
-      )}
+      <AppModals
+        modal={modal}
+        setModal={setModal}
+        prefs={prefs}
+        setPrefs={setPrefs}
+        catalog={catalog}
+        setCatalog={setCatalog}
+        settingsTab={settingsTab}
+        setSettingsTab={setSettingsTab}
+        agents={agents}
+        setAgents={setAgents}
+        agentId={agentId}
+        setAgentId={setAgentId}
+        models={models}
+        playbooks={playbooks}
+        projectKey={projectKey}
+        setPlaybooksByProject={setPlaybooksByProject}
+        sidebar={sidebar}
+        setSidebar={setSidebar}
+        zen={zen}
+        setZen={setZen}
+        workspaceDir={workspaceDir}
+        newChat={newChat}
+        newWorktree={newWorktree}
+        runPlaybook={runPlaybook}
+        diffModal={diffModal}
+        setDiffModal={setDiffModal}
+        revertCheckpoint={revertCheckpoint}
+        setStatus={setStatus}
+        setToast={setToast}
+      />
     </div>
   );
 }
