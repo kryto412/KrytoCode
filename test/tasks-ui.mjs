@@ -34,13 +34,20 @@ app.whenReady().then(async () => {
       'https://openrouter.ai/api/v1/auth/key': { data: {} },
     };
     // A scripted model: first turn writes a file named after the task, second turn summarises.
-    const complete = async ({ prompt, history = [], onDelta }) => {
+    // Speaks native tool calls when the request offers tools, text tags otherwise.
+    const turns = new Map();
+    const complete = async ({ prompt, history = [], tools, onDelta }) => {
       const task = (history[0]?.content ?? prompt).split(' ')[0];
-      const text = prompt.startsWith('<tool_result')
-        ? `Added ${task}.txt.`
-        : `Writing it now.\n<tool_call name="write_file">\n<path>\n${task}.txt\n</path>\n<content>\n${task} done\n</content>\n</tool_call>`;
+      const turn = turns.get(task) ?? 0;
+      turns.set(task, turn + 1);
       await new Promise((r) => setTimeout(r, 150));
-      onDelta?.(text);
+      if (turn > 0) {
+        onDelta?.(`Added ${task}.txt.`);
+        return { text: `Added ${task}.txt.`, usage: { input: 10, output: 5 } };
+      }
+      onDelta?.('Writing it now.');
+      if (tools) return { text: 'Writing it now.', toolUses: [{ id: `w-${task}`, name: 'write_file', input: { path: `${task}.txt`, content: `${task} done` } }], usage: { input: 10, output: 5 } };
+      const text = `Writing it now.\n<tool_call name="write_file">\n<path>\n${task}.txt\n</path>\n<content>\n${task} done\n</content>\n</tool_call>`;
       return { text, usage: { input: 10, output: 5 } };
     };
     const { refresh } = registerIpc({
