@@ -16,6 +16,8 @@ export function addUsage(total: Usage, more: Usage): void {
   total.input += more.input;
   total.output += more.output;
   if (typeof more.cost === 'number') total.cost = (total.cost ?? 0) + more.cost;
+  // The last model that answered is the one the reply shows.
+  if (more.modelId) total.modelId = more.modelId;
 }
 
 export class Orchestrator {

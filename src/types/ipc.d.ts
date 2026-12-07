@@ -205,6 +205,8 @@ export interface Usage {
   output: number;
   /** USD the provider itself reported (OpenRouter does); otherwise priced from src/lib/pricing.ts. */
   cost?: number;
+  /** The model that actually answered, when the backend handed the request to another one (OpenCode failover). */
+  modelId?: string;
 }
 
 export interface ProviderQuota {

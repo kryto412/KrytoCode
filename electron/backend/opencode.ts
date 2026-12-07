@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { ModelInfo } from '../../src/types/ipc.js';
 import type { Completion, CompletionRequest } from './providers.js';
 import { ModelHealth } from './health.js';
+import { retellIdentity } from '../../src/lib/failover.js';
 
 export const OPENCODE_PORT = 4096;
 const START_TIMEOUT_MS = 10_000;
@@ -75,7 +76,7 @@ export function openCodeLogin(account: string): { ok: boolean; error?: string } 
 }
 
 /** A model-side failure; `kind` is OpenCode's error type, e.g. provider.free-limit. */
-class ModelError extends Error {
+export class ModelError extends Error {
   constructor(readonly kind: string, message: string) {
     super(message);
   }
@@ -148,6 +149,8 @@ export class OpenCodeBackend {
   ready = false;
   private freeIds: string[] = [];
   private connectedIds: string[] = [];
+  /** Display names by model id, so a fallback can be told which model it is. */
+  private names = new Map<string, string>();
   lastError: string | null = null;
 
   /** Which models answered lately; a failed one rests before it is tried again as a fallback. */
@@ -281,6 +284,7 @@ export class OpenCodeBackend {
       return [];
     });
     this.connectedIds = connected.map((m) => m.id);
+    for (const m of [...connected, ...own]) this.names.set(m.id, m.name.replace(/ \(your \S+ account\)$/, ''));
     // The user's own accounts lead: the shared free models run out of quota.
     return [...connected, ...own];
   }
@@ -308,10 +312,13 @@ export class OpenCodeBackend {
     for (const modelId of order) {
       let streamed = false;
       try {
-        const note = modelId !== request.modelId ? `_${request.modelId} was unavailable, so ${modelId} answered._\n\n` : '';
-        const result = await this.once({ ...request, modelId, onDelta: (d) => (!streamed && note && request.onDelta?.(note), (streamed = true), request.onDelta?.(d)) });
+        const switched = modelId !== request.modelId;
+        const note = switched ? `_${request.modelId} was unavailable, so ${modelId} answered._\n\n` : '';
+        // The prompt names the model that was chosen; the one answering in its place must hear its own name.
+        const system = switched ? retellIdentity(request.system, this.names.get(modelId) ?? modelId) : request.system;
+        const result = await this.once({ ...request, modelId, system, onDelta: (d) => (!streamed && note && request.onDelta?.(note), (streamed = true), request.onDelta?.(d)) });
         this.health.succeeded('opencode', modelId);
-        return result;
+        return switched ? { ...result, usage: { ...result.usage, modelId } } : result;
       } catch (error) {
         lastError = error;
         // Any model-side failure before the first token means another free model may still answer.
