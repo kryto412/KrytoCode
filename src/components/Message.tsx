@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Message } from '../types';
 import Icon from './Icon';
 import Markdown from './Markdown';
+import { costOf, formatUsd, priceOf } from '../lib/pricing';
 
 /** Some embedded browsers refuse the Clipboard API, so fall back to a hidden selection. */
 async function write(text: string) {
@@ -196,14 +197,32 @@ interface Props {
   onSelectStep?: (prompt: string) => void;
 }
 
+const tokens = (n: number) => (n >= 10_000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : n.toLocaleString('en-US'));
+
+/** Footer text for a reply: the tokens the provider reported and what they cost at the model's list price. */
+function usageLabel(message: Message, text: string): { label: string; detail: string } {
+  const model = message.modelName ? `${message.modelName} · ` : '';
+  const free = message.tier === 'free' || message.tier === 'local';
+  const usage = message.usage;
+  if (!usage) {
+    // The provider sent no token counts, so this is only a guess from the reply's length.
+    const guess = Math.max(1, Math.ceil(text.length / 4));
+    return { label: `${model}~${tokens(guess)} tok${free ? ' · Free' : ''}`, detail: 'Estimated from the reply length: this provider did not report token counts.' };
+  }
+  const used = `${tokens(usage.input)} in · ${tokens(usage.output)} out`;
+  const counts = `${usage.input.toLocaleString('en-US')} input and ${usage.output.toLocaleString('en-US')} output tokens, as the provider reported them (tool rounds included).`;
+  if (free) return { label: `${model}${used} · Free`, detail: counts };
+  const cost = message.modelId ? costOf(message.modelId, usage) : null;
+  if (cost === null) return { label: `${model}${used}`, detail: `${counts} No list price is known for this model.` };
+  const price = typeof usage.cost === 'number' ? null : priceOf(message.modelId!);
+  const basis = price ? ` Priced at $${price.input} in and $${price.output} out per 1M tokens.` : ' Cost as the provider reported it.';
+  return { label: `${model}${used} · ${formatUsd(cost)}`, detail: `${counts}${basis}` };
+}
+
 export default function MessageItem({ message, busy, showNextSteps, onEdit, onFork, onPin, onRegenerate, onOpenModels, onViewDiff, onRevert, onSelectStep }: Props) {
   const mine = message.from === 'user';
   const { cleanText, steps } = mine ? { cleanText: message.text, steps: [] } : extractNextSteps(message.text);
-  const estTokens = !mine && cleanText ? Math.max(1, Math.ceil(cleanText.length / 4)) : 0;
-  const costLabel =
-    !mine && estTokens > 0
-      ? `${message.modelName ? `${message.modelName} · ` : ''}~${estTokens} tok · ${message.tier === 'paid' ? `$${((estTokens / 1000) * 0.002).toFixed(4)}` : 'Free'}`
-      : '';
+  const { label: costLabel, detail: costDetail } = mine || !cleanText ? { label: '', detail: '' } : usageLabel(message, cleanText);
 
   return (
     <article className={`group flex min-w-0 flex-col ${mine ? 'max-w-[85%] self-end items-end' : ''}`}>
@@ -280,7 +299,11 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
             )}
           </span>
         )}
-        {costLabel && <span className="ml-1 rounded-md border border-line bg-sidebar px-1.5 py-0.5 text-[11px] text-muted">{costLabel}</span>}
+        {costLabel && (
+          <span className="ml-1 rounded-md border border-line bg-sidebar px-1.5 py-0.5 text-[11px] text-muted" title={costDetail}>
+            {costLabel}
+          </span>
+        )}
       </div>
       {!mine && !busy && showNextSteps && onSelectStep && steps.length === 1 && (
         <div className="animate-pop mt-1">

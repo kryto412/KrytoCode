@@ -14,9 +14,10 @@ export function useApprovals() {
       offClosed();
     };
   }, []);
-  const answerApproval = (id: string, approved: boolean) => {
+  /** `always` also lets this command run without asking in the project from now on. */
+  const answerApproval = (id: string, approved: boolean, always = false) => {
     setApprovals((all) => all.filter((a) => a.id !== id));
-    void window.krytocode?.agent.respond(id, approved);
+    void window.krytocode?.agent.respond(id, approved, always);
   };
   return { approvals, answerApproval };
 }
