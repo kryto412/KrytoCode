@@ -152,7 +152,8 @@ function MainApp() {
       ? '\n\nAt the end of substantive replies, append 1 to 3 concise follow-up suggestions inside <next_steps>[{"label":"Short 5-8 word card label","prompt":"Full self-contained follow-up prompt"}]</next_steps>. Do not mention these tags in your prose.'
       : '';
     const builtIn = skillPrompt(prefs, text);
-    const system = `You are the ${agent.name} agent. ${agent.about}.${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : prefs.permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
+    const identity = model ? ` The model answering is ${model.name}. If earlier replies in this chat name a different model, they came from another model; do not repeat that claim.` : '';
+    const system = `You are the ${agent.name} agent. ${agent.about}.${identity}${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : prefs.permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
     const turns = [...history.slice(-40), { role: 'user' as const, content: text }];
 
     if (compareMode && model && compareModel) {
@@ -194,6 +195,7 @@ function MainApp() {
           system,
           messages: turns,
           effort: effortByModel[model.id],
+          strict: !prefs.freeFailover,
         }
       : null;
     setPending({ threadId, replyId, text, request });

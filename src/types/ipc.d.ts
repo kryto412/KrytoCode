@@ -53,6 +53,8 @@ export interface ChatRequest extends ModelRef {
   system: string;
   messages: { role: 'user' | 'assistant'; content: string }[];
   effort?: EffortLevel;
+  /** Use only the chosen model: no silent switch to another free model on failure. */
+  strict?: boolean;
   /** Set to let the model use tools in this workspace. */
   agent?: AgentRun;
 }

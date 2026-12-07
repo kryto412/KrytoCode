@@ -52,6 +52,7 @@ export const DEFAULT_PREFS: Prefs = {
   autoSkills: true,
   skillModes: {},
   localFirst: false,
+  freeFailover: true,
   sendKey: 'enter',
   whileBusy: 'queue',
   flags: { 'notify.done': true, 'notify.approval': true },

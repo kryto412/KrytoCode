@@ -34,7 +34,7 @@ export function useCompare({ prefs, effortByModel, setMessagesByThread, nextId }
     const streamSide = (side: 'left' | 'right', m: Model, system: string) =>
       platform
         .chat(
-          { provider: m.provider, modelId: m.modelId, system, messages, effort: effortByModel[m.id] },
+          { provider: m.provider, modelId: m.modelId, system, messages, effort: effortByModel[m.id], strict: true },
           (delta) =>
             setCompareRun((cur) =>
               cur && cur.id === id ? { ...cur, [side]: { ...cur[side], text: cur[side].text + delta } } : cur,

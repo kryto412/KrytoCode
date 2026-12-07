@@ -69,6 +69,7 @@ export interface Prefs {
   /** Keyed by built-in skill id, or by SKILL.md path for folder skills. */
   skillModes: Record<string, SkillMode>;
   localFirst: boolean;
+  freeFailover: boolean;
   sendKey: 'enter' | 'mod-enter';
   whileBusy: 'queue' | 'interrupt';
   /** Application, notification and plugin switches, keyed by id. */

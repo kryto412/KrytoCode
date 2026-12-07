@@ -91,11 +91,12 @@ export function useReplyRunner({
             currentReq.modelId.endsWith(':free') ||
             models.some((m) => m.provider === currentReq.provider && m.modelId === currentReq.modelId && (m.tier === 'free' || m.tier === 'local'));
           failures.push(`${PROVIDER_NAMES[currentReq.provider]} (${currentReq.modelId}): ${msg}`);
-          const next = !streamed && currentIsFree && shouldFailover(msg) ? freeFallbacks[attempt] : undefined;
+          const next = !streamed && prefs.freeFailover && currentIsFree && shouldFailover(msg) ? freeFallbacks[attempt] : undefined;
           if (!next) throw failures.length > 1 ? new Error(`Every model failed.\n\n${failures.map((f) => `- ${f}`).join('\n')}`) : error;
           patch(threadId, replyId, (m) => ({ ...m, text: '', agent: agent.name, tier: next.tier, provider: next.provider, modelId: next.modelId, modelName: next.name }));
           setToast({ text: `${PROVIDER_NAMES[currentReq.provider]} failed. Switched to ${PROVIDER_NAMES[next.provider]} (${next.modelId})` });
-          currentReq = { ...currentReq, provider: next.provider, modelId: next.modelId };
+          currentReq = { ...currentReq, provider: next.provider, modelId: next.modelId, system: `${currentReq.system}
+The model answering is now ${next.name}.` };
         }
       }
     };

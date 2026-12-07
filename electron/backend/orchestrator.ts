@@ -39,7 +39,7 @@ export class Orchestrator {
   }
 
   /** One streamed reply for the chat view. */
-  async chat({ provider, modelId, system, messages, effort }: ChatRequest, signal: AbortSignal, onDelta: (text: string) => void): Promise<void> {
+  async chat({ provider, modelId, system, messages, effort, strict }: ChatRequest, signal: AbortSignal, onDelta: (text: string) => void): Promise<void> {
     const free = this.isFree(provider, modelId);
     if (!free && this.quota.exhausted(provider)) throw new Error(`Monthly budget for ${provider} is used up`);
     const reply = await this.complete({
@@ -49,6 +49,7 @@ export class Orchestrator {
       prompt: messages.at(-1)!.content,
       history: messages.slice(0, -1),
       effort,
+      strict,
       key: this.vault.get(provider),
       baseUrl: this.baseUrl(provider),
       signal,
@@ -63,7 +64,7 @@ export class Orchestrator {
    * shows one `<tool>` line per call, and feeds the results back until the model stops asking.
    */
   async agentChat(request: ChatRequest, ctx: ToolContext, onDelta: (text: string) => void): Promise<void> {
-    const { provider, modelId, system, messages, effort } = request;
+    const { provider, modelId, system, messages, effort, strict } = request;
     const free = this.isFree(provider, modelId);
     if (!free && this.quota.exhausted(provider)) throw new Error(`Monthly budget for ${provider} is used up`);
     const mode =
@@ -82,6 +83,7 @@ export class Orchestrator {
         prompt: convo.at(-1)!.content,
         history: convo.slice(0, -1),
         effort,
+        strict,
         key: this.vault.get(provider),
         baseUrl: this.baseUrl(provider),
         signal: ctx.signal,

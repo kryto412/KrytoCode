@@ -291,7 +291,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     const controller = new AbortController();
     running.set(requestId, controller);
     try {
-      const { provider, modelId, system, messages, effort } = request as ChatRequest;
+      const { provider, modelId, system, messages, effort, strict } = request as ChatRequest;
       if (!Array.isArray(messages) || !messages.length || messages.length > 200) throw new Error('Invalid conversation');
       const clean: ChatRequest = {
         provider: assertProvider(provider),
@@ -299,6 +299,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
         system: assertText(system, 'instructions', 8000),
         messages: messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: assertText(m.content, 'message', 200_000) })),
         effort: effort && EFFORTS.has(effort) ? effort : undefined,
+        strict: strict === true,
       };
       const onDelta = (text: string) => {
         if (!event.sender.isDestroyed()) event.sender.send('chat:delta', requestId, text);

@@ -45,6 +45,7 @@ assert.deepEqual(sent.map((b) => b.reasoning_effort), ['none', 'none', 'high', '
 // Accounts connected inside OpenCode: only signed-in providers, and a separate fallback source.
 const listed = [
   { id: 'gemini-3.6-flash', providerID: 'google', type: 'chat' },
+  { id: 'gemini-3.5-flash-lite', providerID: 'google', type: 'chat' },
   { id: 'gemini-flash-latest', providerID: 'google', type: 'chat' },
   { id: 'gemini-flash-lite-latest', providerID: 'google', type: 'chat' },
   { id: 'deep-research-max', providerID: 'google', type: 'chat' },
@@ -52,7 +53,8 @@ const listed = [
   { id: 'qwen/qwen3.5-9b', providerID: 'lmstudio' },
 ];
 const connected = connectedModels(listed, [{ integrationID: 'google', active: true }, { integrationID: 'lmstudio', active: true }]);
-assert.deepEqual(connected.map((x) => [x.id, x.free]), [['google/gemini-flash-lite-latest', true], ['google/gemini-flash-latest', true], ['google/gemini-3.6-flash', true]]);
+assert.deepEqual(connected.map((x) => [x.id, x.free]), [['google/gemini-flash-lite-latest', true], ['google/gemini-3.5-flash-lite', true]]);
+assert.ok(!connected.some((x) => /gemini-3.6-flash|gemini-flash-latest/.test(x.id)), 'broken models stay hidden');
 assert.deepEqual(modelRef('google/gemini-flash-latest'), { providerID: 'google', id: 'gemini-flash-latest' });
 assert.deepEqual(modelRef('big-pickle'), { providerID: 'opencode', id: 'big-pickle' });
 assert.ok(isFreeModel('opencode', 'google/x') && isFreeModel('opencode', 'big-pickle') && !isFreeModel('opencode', 'anthropic/x'));
