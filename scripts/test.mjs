@@ -15,7 +15,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Each test belongs to one group; a new test file must be listed here (the run fails if one is not).
 const groups = {
   node: ['agent-loop', 'agent-native', 'cost-allow', 'free-keyless', 'local-failover', 'project-rules', 'mcp-tools'],
-  electron: ['catalog-ui', 'chat-stream', 'ipc-roundtrip', 'oauth-page', 'oauth-providers', 'plugins-skills', 'project-rules-ui', 'providers-harden', 'ui-local'],
+  electron: ['catalog-ui', 'chat-storage', 'chat-stream', 'ipc-roundtrip', 'oauth-page', 'oauth-providers', 'plugins-skills', 'project-rules-ui', 'providers-harden', 'ui-local'],
   live: ['agent-live', 'each-model-strict', 'opencode-backend-live'],
   exe: ['exe-close', 'exe-single'],
   // Need a server or app you start by hand; run these directly with node (see each file's header).
