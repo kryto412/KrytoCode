@@ -113,6 +113,34 @@ assert.equal(asked.length, 0);
 assert.match(prompts[1], /echo: x/);
 assert.match(prompts[1], /Refused: read-only mode/);
 
+// Native function calling: MCP tools are offered as specs and called with structured input.
+{
+  const script = [
+    { text: '', toolUses: [{ id: 'n1', name: 'mcp__remote__add', input: { a: 5, b: 6 } }] },
+    { text: 'Native done.' },
+  ];
+  const seen = [];
+  let t = 0;
+  const complete = async (req) => (seen.push(req), { usage: { input: 1, output: 1 }, ...script[t++] });
+  const nativeOrch = new Orchestrator(
+    { data: { baseUrls: {}, agents: {}, routing: {}, skills: { enabled: false, dirs: [], pinned: [] } } },
+    { get: () => 'key', has: () => true },
+    { exhausted: () => false, record() {} },
+    { of: () => [], ollamaRunning: false },
+    complete,
+  );
+  const nativeAsked = [];
+  await nativeOrch.agentChat(
+    { provider: 'anthropic', modelId: 'claude-test', system: 's', messages: [{ role: 'user', content: 'add' }] },
+    { workspaceDir: ws, permission: 'ask', mcpTools: again.tools, approve: async (r) => (nativeAsked.push(r.title), true), beforeWrite() {} },
+    () => {},
+  );
+  assert.equal(t, 2);
+  assert.ok(seen[0].tools.some((x) => x.name === 'mcp__remote__add' && x.parameters.required.includes('a')));
+  assert.equal(seen[1].toolResults[0].content, 'sum: 11');
+  assert.deepEqual(nativeAsked, ['Use remote · add']);
+}
+
 // Check (the Test button) lists tools; a server that dropped is reconnected next time.
 const checked = await mcp.check(servers[0], ws);
 assert.deepEqual(checked.tools.map((t) => t.name), ['echo', 'add', 'fail']);
