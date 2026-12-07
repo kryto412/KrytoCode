@@ -1,16 +1,9 @@
-import type { Prefs, ThemeId } from '../../types';
+import { THEMES } from '../../data';
+import type { Prefs } from '../../types';
 import Select from '../Select';
 import Switch from '../Switch';
 import type { PaneProps } from './SettingsModal';
 
-const THEMES: { id: ThemeId; name: string }[] = [
-  { id: 'obsidian', name: 'Studio Silver' },
-  { id: 'light', name: 'Crisp Light' },
-  { id: 'midnight', name: 'Midnight Slate' },
-  { id: 'sand', name: 'Warm Sand' },
-  { id: 'nord', name: 'Nord Frost' },
-  { id: 'rose', name: 'Graphite Rose' },
-];
 // All dark enough for white text on top.
 const ACCENTS = [
   { value: '#2563eb', name: 'Blue' },

@@ -68,17 +68,15 @@ export interface Playbook {
 
 export interface Prefs {
   theme: ThemeId;
-  layout: 'knowledge' | 'engineering';
   permission: 'ask' | 'edit' | 'read';
   /** Old global switch; now only the default for built-in skills with no choice yet. */
   autoSkills: boolean;
   /** Keyed by built-in skill id, or by SKILL.md path for folder skills. */
   skillModes: Record<string, SkillMode>;
-  localFirst: boolean;
   freeFailover: boolean;
   sendKey: 'enter' | 'mod-enter';
   whileBusy: 'queue' | 'interrupt';
-  /** Application, notification and plugin switches, keyed by id. */
+  /** Skills set to always on, keyed by id. */
   flags: Record<string, boolean>;
   disabledProviders: LlmProvider[];
   hiddenModelIds: string[];

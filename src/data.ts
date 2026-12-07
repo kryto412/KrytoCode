@@ -1,4 +1,4 @@
-import type { Agent, Mode, Playbook, Prefs, Thread } from './types';
+import type { Agent, Mode, Playbook, Prefs, ThemeId, Thread } from './types';
 
 /** An empty modelId means "use the first free model". */
 const agent = (id: string, name: string, about: string): Agent => ({ id, name, about, modelId: '' });
@@ -45,17 +45,24 @@ export const MODES: Record<Mode, { label: string; heading: string; suggestions: 
   },
 };
 
+export const THEMES: { id: ThemeId; name: string }[] = [
+  { id: 'obsidian', name: 'Obsidian Dark' },
+  { id: 'light', name: 'Crisp Light' },
+  { id: 'midnight', name: 'Midnight Slate' },
+  { id: 'sand', name: 'Warm Sand' },
+  { id: 'nord', name: 'Nord Frost' },
+  { id: 'rose', name: 'Graphite Rose' },
+];
+
 export const DEFAULT_PREFS: Prefs = {
   theme: 'obsidian',
-  layout: 'engineering',
   permission: 'ask',
   autoSkills: true,
   skillModes: {},
-  localFirst: false,
   freeFailover: true,
   sendKey: 'enter',
   whileBusy: 'queue',
-  flags: { 'notify.done': true, 'notify.approval': true },
+  flags: {},
   disabledProviders: [],
   hiddenModelIds: [],
   accent: '',

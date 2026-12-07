@@ -6,20 +6,17 @@ import Modal from '../Modal';
 import AccountPane from './AccountPane';
 import AppearancePane from './AppearancePane';
 import ModelsPane from './ModelsPane';
-import { Application, Artifacts, General, Notifications, Shortcuts } from './panes';
+import { General, Shortcuts } from './panes';
 import PluginsPane from './PluginsPane';
 import ProvidersPane from './ProvidersPane';
 
 const TABS = [
   'General',
-  'Application',
   'Appearance',
   'Shortcuts',
-  'Notifications',
   'Providers',
   'Models',
   'Plugins & Skills',
-  'Artifacts',
   'Account',
 ] as const;
 
@@ -105,19 +102,16 @@ export default function SettingsModal({ prefs, onPrefs, catalog, onCatalog, init
         </div>
         <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-5">
           {activeName === 'General' && <General {...pane} />}
-          {activeName === 'Application' && <Application {...pane} />}
           {activeName === 'Appearance' && <AppearancePane {...pane} />}
           {activeName === 'Shortcuts' && <Shortcuts {...pane} />}
-          {activeName === 'Notifications' && <Notifications {...pane} />}
           {activeName === 'Providers' && <ProvidersPane {...pane} catalog={catalog} onCatalog={onCatalog} />}
           {activeName === 'Models' && <ModelsPane {...pane} catalog={catalog} onCatalog={onCatalog} />}
           {activeName === 'Plugins & Skills' && <PluginsPane {...pane} />}
-          {activeName === 'Artifacts' && <Artifacts />}
           {activeName === 'Account' && <AccountPane />}
         </div>
       </div>
       <p className="shrink-0 border-t border-[var(--border)] px-5 py-2 text-xs text-muted">
-        Choices are saved on this device. App and notification switches are saved but not active yet.
+        Choices are saved on this device.
       </p>
     </Modal>
   );
