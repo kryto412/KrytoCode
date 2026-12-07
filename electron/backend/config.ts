@@ -62,9 +62,11 @@ export class Config {
       routing: { localFirst: false },
       catalog: {},
       allowedCommands: {},
+      checkCommands: {},
     });
     this.store.data.catalog ??= {};
     this.store.data.allowedCommands ??= {};
+    this.store.data.checkCommands ??= {};
     const saved = this.store.data.agents;
     this.store.data.agents = Object.fromEntries(
       [...new Set([...Object.keys(DEFAULT_AGENTS), ...Object.keys(saved)])].map((id) => {
@@ -227,6 +229,19 @@ export class Config {
     const list = (this.store.data.allowedCommands[key] ?? []).filter((p) => p !== pattern);
     if (list.length) this.store.data.allowedCommands[key] = list;
     else delete this.store.data.allowedCommands[key];
+    this.store.save();
+  }
+
+  /** The check command the user set for this project, if any. */
+  checkCommand(workspaceDir: string): string | null {
+    return this.store.data.checkCommands[path.resolve(workspaceDir)] ?? null;
+  }
+
+  /** An empty command goes back to detection. */
+  setCheckCommand(workspaceDir: string, command: string): void {
+    const key = path.resolve(workspaceDir);
+    if (command.trim()) this.store.data.checkCommands[key] = command.trim();
+    else delete this.store.data.checkCommands[key];
     this.store.save();
   }
 
