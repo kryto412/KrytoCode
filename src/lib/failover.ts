@@ -18,7 +18,17 @@ const LOCAL = ['llamacpp', 'lmstudio', 'ollama'];
 const source = (m: { provider: string; modelId: string }) =>
   m.provider === 'opencode' && m.modelId.includes('/') ? `opencode/${m.modelId.split('/')[0]}` : m.provider;
 
-/** Free and local models to try after `current`: local first (after the quick keyless ones if one of those failed), one per provider. */
+/** The same model on another provider has the same family key: "deepseek/deepseek-v4.1-flash-1017:free", "DeepSeek-V4.1-Flash-1017" and "deepseek-v4.1-flash-free" all give "deepseek-v4.1-flash". */
+export const modelFamily = (modelId: string): string =>
+  modelId
+    .toLowerCase()
+    .split('/')
+    .pop()!
+    .replace(/:.*$/, '')
+    .replace(/-free$/, '')
+    .replace(/-\d{4,8}$/, '');
+
+/** Free and local models to try after `current`: the same model on another provider first, then local (after the quick keyless ones if one of those failed), one per provider. */
 export function fallbackOrder<T extends Candidate>(models: T[], current: { provider: string; modelId: string }): T[] {
   const rank = (m: T) => {
     // Catalog providers go just before OpenCode's shared free models.
@@ -29,11 +39,13 @@ export function fallbackOrder<T extends Candidate>(models: T[], current: { provi
   };
   const auto = (m: T) => Number(m.modelId === 'openrouter/free' || m.modelId === 'kilo-auto/free');
   const used = new Set<string>();
+  const family = modelFamily(current.modelId);
+  const sameModel = (m: T) => family.length > 5 && modelFamily(m.modelId) === family;
   return models
     .filter((m) => (m.tier === 'free' || m.tier === 'local') && !(m.provider === current.provider && m.modelId === current.modelId))
     // OpenCode has already walked all of its own free models by the time it reports a failure.
     .filter((m) => !(source(current).startsWith('opencode') && source(m) === source(current)))
-    .sort((a, b) => rank(a) - rank(b) || auto(b) - auto(a))
+    .sort((a, b) => Number(sameModel(b)) - Number(sameModel(a)) || rank(a) - rank(b) || auto(b) - auto(a))
     .filter((m) => {
       if (used.has(source(m))) return false;
       used.add(source(m));
