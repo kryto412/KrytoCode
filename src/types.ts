@@ -41,6 +41,8 @@ export interface Message {
   checkpoint?: { workspaceDir: string; filesCount: number };
   /** Names of the skills added to the request behind this reply. */
   skills?: string[];
+  /** Project rule files (AGENTS.md, CLAUDE.md, ...) added to the request behind this reply. */
+  rules?: string[];
 }
 
 export interface Thread {

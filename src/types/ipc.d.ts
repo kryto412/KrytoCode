@@ -283,6 +283,19 @@ export interface CheckpointDiff {
   files: CheckpointFileDiff[];
 }
 
+export interface RuleFile {
+  /** Path relative to the project, with forward slashes. */
+  name: string;
+  chars: number;
+  truncated: boolean;
+}
+
+export interface ProjectRules {
+  files: RuleFile[];
+  /** Text appended to the system prompt; empty when the project has no rules. */
+  text: string;
+}
+
 export interface SymbolInfo {
   name: string;
   kind: 'function' | 'class' | 'component' | 'type';
@@ -430,6 +443,10 @@ export interface KrytoCodeApi {
   verify: {
     /** Runs the check command (default `npx tsc --noEmit`) in the workspace. */
     run(workspaceDir: string, command?: string): Promise<VerifyResult>;
+  };
+  rules: {
+    /** AGENTS.md, CLAUDE.md, .cursorrules and always-on .cursor/rules of the open project. */
+    read(workspaceDir: string): Promise<ProjectRules>;
   };
   git: {
     branches(workspaceDir: string): Promise<{ current: string | null; branches: string[] }>;

@@ -1,6 +1,7 @@
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { QueuedItem } from '../components/composer/QueuedMessagesCard';
 import { folderSkills } from '../components/settings/catalog';
+import { projectRules } from '../lib/rules';
 import { fallbackOrder, shouldFailover } from '../lib/failover';
 import { platform, PROVIDER_NAMES, type Request } from '../lib/platform';
 import type { Agent, Message, Model, Prefs, Thread } from '../types';
@@ -60,10 +61,11 @@ export function useReplyRunner({
       if (ws && window.krytocode?.checkpoints) {
         await window.krytocode.checkpoints.capture(ws, replyId).catch(() => {});
       }
-      const extra = await folderSkills(prefs, text);
+      const [extra, rules] = await Promise.all([folderSkills(prefs, text), projectRules(ws)]);
       if (controller.signal.aborted) return;
       if (extra.names.length) patch(threadId, replyId, (m) => ({ ...m, skills: [...(m.skills ?? []), ...extra.names] }));
-      const ready: Request = extra.text ? { ...request, system: `${request.system}${extra.text}` } : request;
+      if (rules.files.length) patch(threadId, replyId, (m) => ({ ...m, rules: rules.files.map((f) => f.name) }));
+      const ready: Request = { ...request, system: `${request.system}${rules.text}${extra.text}` };
       const freeFallbacks = fallbackOrder(models, request);
       const failures: string[] = [];
 
