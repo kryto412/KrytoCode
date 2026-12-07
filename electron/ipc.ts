@@ -21,6 +21,7 @@ import { SymbolIndexer } from './backend/symbols.js';
 import { runCheck } from './backend/verify.js';
 import { checkoutBranch, createWorktree, listBranches, listWorktrees, mergeWorktree, removeWorktree } from './backend/worktrees.js';
 import { chosenSkills, injectedSize, scanSkills, skillContext } from './backend/skills.js';
+import { readProjectRules } from './backend/rules.js';
 import { Vault } from './backend/vault.js';
 
 export interface IpcOptions {
@@ -459,6 +460,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     runCheck(assertText(workspaceDir, 'workspace path', 500), typeof command === 'string' ? command : undefined),
   );
 
+  handle('rules:read', (workspaceDir) => readProjectRules(assertText(workspaceDir, 'workspace path', 500)));
   handle('git:branches', (workspaceDir) => listBranches(assertText(workspaceDir, 'workspace path', 500)));
   handle('git:checkout', (workspaceDir, branch) => checkoutBranch(assertText(workspaceDir, 'workspace path', 500), assertText(branch, 'branch name', 200)));
   handle('worktree:list',(workspaceDir) => listWorktrees(assertText(workspaceDir, 'workspace path', 500)));
