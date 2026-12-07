@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { projectRules } from '../lib/rules';
 import { useStored } from '../storage';
+import type { RuleFile } from '../types/ipc';
 import Icon from './Icon';
 import Menu from './composer/Menu';
 
@@ -27,6 +29,16 @@ export default function ProjectBar({ workspaceDir, onWorkspace, up, branchLocked
     api.git.branches(workspaceDir).then(setGit).catch(() => setGit({ current: null, branches: [] }));
   };
   useEffect(loadBranches, [workspaceDir]);
+
+  const [rules, setRules] = useState<RuleFile[]>([]);
+  const loadRules = () => {
+    let live = true;
+    void projectRules(workspaceDir).then((r) => live && setRules(r.files));
+    return () => {
+      live = false;
+    };
+  };
+  useEffect(loadRules, [workspaceDir]);
 
   const choose = (dir: string | null) => {
     onWorkspace(dir);
@@ -117,6 +129,30 @@ export default function ProjectBar({ workspaceDir, onWorkspace, up, branchLocked
                   {b === git.current && <Icon name="check" size={14} />}
                 </button>
               ))}
+            </>
+          )}
+        </Menu>
+      )}
+      {workspaceDir && rules.length > 0 && (
+        <Menu
+          label="Project rules"
+          up={up}
+          triggerClass={trigger}
+          width="w-64"
+          trigger={<><Icon name="file" size={14} /><span className="truncate">{rules.length === 1 ? rules[0].name : `${rules.length} rule files`}</span><Icon name="chevron" size={12} /></>}
+        >
+          {(close) => (
+            <>
+              <p className="px-3 pt-1 pb-1.5 text-xs text-muted">Added to every message in this project</p>
+              {rules.map((r) => (
+                <div key={r.name} className="menu-item justify-between" title={r.truncated ? 'Too long; the start of it is used' : undefined}>
+                  <span className="flex min-w-0 items-center gap-2"><Icon name="file" size={14} /><span className="truncate">{r.name}</span></span>
+                  <span className="shrink-0 text-xs text-muted">{r.truncated ? 'cut' : r.chars < 1000 ? `${r.chars} chars` : `${(r.chars / 1000).toFixed(1)}k chars`}</span>
+                </div>
+              ))}
+              <button type="button" className="menu-item mt-1 border-t border-line text-muted" onClick={() => (loadRules(), close())}>
+                Reload
+              </button>
             </>
           )}
         </Menu>
