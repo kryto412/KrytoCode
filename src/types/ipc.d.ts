@@ -84,6 +84,8 @@ export interface ApprovalRequest {
   tool: 'edit' | 'command' | 'mcp';
   title: string;
   detail: string;
+  /** For a command that is safe to remember: the rule "Always allow" saves for this project. */
+  pattern?: string;
 }
 
 export interface AskQuestion {
@@ -149,6 +151,8 @@ export interface ConfigView {
   skills: { enabled: boolean; dirs: string[]; pinned: string[] };
   routing: { localFirst: boolean };
   customProvider?: CustomProviderConfig | null;
+  /** Commands that run without asking, by project folder. A command matches a pattern or the pattern plus more arguments. */
+  allowedCommands: Record<string, string[]>;
   /** Key presence only; key material never leaves the main process. */
   keys: Partial<Record<ProviderId, { last4: string }>>;
 }
@@ -156,6 +160,8 @@ export interface ConfigView {
 export interface Usage {
   input: number;
   output: number;
+  /** USD the provider itself reported (OpenRouter does); otherwise priced from src/lib/pricing.ts. */
+  cost?: number;
 }
 
 export interface ProviderQuota {
@@ -358,6 +364,8 @@ export interface KrytoCodeApi {
     setBaseUrl(provider: ProviderId, url: string): Promise<ConfigView>;
     setBudget(provider: ProviderId, budget: Budget | null): Promise<ConfigView>;
     setLocalFirst(enabled: boolean): Promise<ConfigView>;
+    /** Stops a command pattern from running without asking in that project. */
+    removeAllowedCommand(workspaceDir: string, pattern: string): Promise<ConfigView>;
     /** A blank key keeps the saved one while the address is unchanged. */
     setCustomProvider(custom: CustomProviderConfig & { key?: string; removeKey?: boolean }): Promise<{ config: ConfigView; models: ModelsView; verified: boolean }>;
   };
@@ -400,8 +408,8 @@ export interface KrytoCodeApi {
     run(prompt: string, options?: RunOptions): Promise<Trace>;
   };
   chat: {
-    /** Resolves when the reply is complete; rejects with a readable reason. */
-    send(id: string, request: ChatRequest): Promise<void>;
+    /** Resolves with the tokens the provider reported once the reply is complete; rejects with a readable reason. */
+    send(id: string, request: ChatRequest): Promise<Usage | null>;
     abort(id: string): Promise<void>;
     onDelta(listener: (id: string, text: string) => void): () => void;
   };
@@ -466,7 +474,8 @@ export interface KrytoCodeApi {
     onApproval(listener: (request: ApprovalRequest) => void): () => void;
     /** Fires when a pending approval is no longer needed (answered elsewhere or the run stopped). */
     onApprovalClosed(listener: (id: string) => void): () => void;
-    respond(id: string, approved: boolean): Promise<void>;
+    /** `always` also saves the request's command pattern for its project. */
+    respond(id: string, approved: boolean, always?: boolean): Promise<void>;
     onQuestion(listener: (request: QuestionRequest) => void): () => void;
     onQuestionClosed(listener: (id: string) => void): () => void;
     /** Null means the user skipped. */

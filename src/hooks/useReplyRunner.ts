@@ -76,7 +76,7 @@ export function useReplyRunner({
         // Once text or a tool line has arrived, another model must not start over on top of it.
         let streamed = false;
         try {
-          await platform.chat(
+          const usage = await platform.chat(
             currentReq,
             (delta) => {
               streamed = true;
@@ -84,6 +84,7 @@ export function useReplyRunner({
             },
             controller.signal,
           );
+          if (usage && usage.input + usage.output > 0) patch(threadId, replyId, (m) => ({ ...m, usage }));
           return;
         } catch (error) {
           if (controller.signal.aborted) throw error;

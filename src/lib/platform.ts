@@ -1,5 +1,5 @@
 // One interface for both builds: desktop goes through the Electron preload, web calls providers directly.
-import type { KrytoCodeApi, AgentRun, CustomProviderConfig, EffortLevel, ModelsView } from '../types/ipc';
+import type { KrytoCodeApi, AgentRun, CustomProviderConfig, EffortLevel, ModelsView, Usage } from '../types/ipc';
 import { displayName, isChatModel, listModels, streamChat, type ChatTurn, type LlmModel, type LlmProvider } from './llm';
 
 export const PROVIDER_NAMES: Record<LlmProvider, string> = {
@@ -54,7 +54,8 @@ export interface Platform {
   setKey(provider: LlmProvider, key: string): Promise<Catalog>;
   deleteKey(provider: LlmProvider): Promise<Catalog>;
   setCustomProvider(custom: CustomProviderConfig & { key?: string; removeKey?: boolean }): Promise<Catalog & { verified?: boolean }>;
-  chat(request: Request, onDelta: (text: string) => void, signal: AbortSignal): Promise<void>;
+  /** Resolves with the tokens (and any cost) the provider reported, or null when it reported none. */
+  chat(request: Request, onDelta: (text: string) => void, signal: AbortSignal): Promise<Usage | null>;
 }
 
 function catalog(byProvider: ModelsView['models'], errors: Catalog['errors'], keys: LlmProvider[]): Catalog {
@@ -97,7 +98,7 @@ function desktop(api: KrytoCodeApi): Platform {
       const stop = () => void api.chat.abort(id);
       signal.addEventListener('abort', stop);
       try {
-        await api.chat.send(id, request);
+        return await api.chat.send(id, request);
       } finally {
         signal.removeEventListener('abort', stop);
         off();
@@ -180,13 +181,15 @@ function web(): Platform {
       return refresh();
     },
     chat: async (request, onDelta, signal) =>
-      void (await streamChat({
-        ...request,
-        key: keys()[request.provider],
-        baseUrl: request.provider === 'custom' ? customCfg()?.baseUrl : undefined,
-        onDelta,
-        signal,
-      })),
+      (
+        await streamChat({
+          ...request,
+          key: keys()[request.provider],
+          baseUrl: request.provider === 'custom' ? customCfg()?.baseUrl : undefined,
+          onDelta,
+          signal,
+        })
+      ).usage,
   };
 }
 
