@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { McpManager, exposedName, parseCommand } from '../dist-electron/electron/backend/mcp.js';
+import { mcpArguments, mcpToolSpecs } from '../dist-electron/electron/backend/agent.js';
 import { Orchestrator } from '../dist-electron/electron/backend/orchestrator.js';
 import { makeServer } from './fixtures/mcp-server.mjs';
 
@@ -42,6 +43,13 @@ assert.equal(errors.length, 1);
 assert.equal(errors[0].name, 'broken');
 assert.equal(tools.find((t) => t.name === 'mcp__local__echo').readOnly, true);
 assert.equal(tools.find((t) => t.name === 'mcp__local__add').readOnly, false);
+
+// Native function calling: specs carry the schema, and stringified native arguments are read back as JSON.
+const spec = mcpToolSpecs(tools).find((t) => t.name === 'mcp__local__add');
+assert.deepEqual(spec.parameters.required, ['a', 'b']);
+assert.match(spec.description, /from the local MCP server/);
+assert.deepEqual(mcpArguments(tools.find((t) => t.name === 'mcp__local__add'), { a: '2', b: '3' }), { a: 2, b: 3 });
+assert.deepEqual(mcpArguments(tools.find((t) => t.name === 'mcp__local__echo'), { text: '42' }), { text: '42' });
 
 // Connections are reused.
 const again = await mcp.prepare(servers.slice(0, 2), ws);

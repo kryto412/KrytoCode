@@ -105,6 +105,15 @@ MCP tools from the user's connected servers. Call them the same way, with the ar
 ${lines.join('\n')}`;
 }
 
+/** MCP tools as native function-calling specs (name, description, JSON schema parameters). */
+export function mcpToolSpecs(tools: McpTool[] | undefined): { name: string; description: string; parameters: Record<string, unknown> }[] {
+  return (tools ?? []).map((t) => ({
+    name: t.name,
+    description: `${t.description || 'MCP tool'} (from the ${t.server} MCP server)`.slice(0, 1000),
+    parameters: { type: 'object', properties: {}, ...t.inputSchema },
+  }));
+}
+
 /**
  * Builds an MCP tool's arguments from a call: a JSON object in <arguments>, or one tag per argument
  * (values that are not strings in the schema are read as JSON when they parse).
