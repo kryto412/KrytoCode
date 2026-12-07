@@ -194,6 +194,19 @@ function Skills({ prefs, onPrefs }: PaneProps) {
 }
 
 function Servers({ prefs, onPrefs }: PaneProps) {
+  const desktop = window.krytocode;
+  const [status, setStatus] = useState<Record<string, { busy?: boolean; ok?: boolean; text: string }>>({});
+  const test = async (m: { name: string; command: string }) => {
+    if (!desktop?.mcp) return;
+    setStatus((s) => ({ ...s, [m.name]: { busy: true, text: 'Connecting…' } }));
+    try {
+      const { tools } = await desktop.mcp.check(m);
+      const names = tools.map((t) => t.name).join(', ');
+      setStatus((s) => ({ ...s, [m.name]: { ok: true, text: `Connected · ${tools.length} tool${tools.length === 1 ? '' : 's'}${names ? `: ${names}` : ''}` } }));
+    } catch (error) {
+      setStatus((s) => ({ ...s, [m.name]: { ok: false, text: `Could not connect. ${errorMessage(error)}` } }));
+    }
+  };
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [command, setCommand] = useState('');
@@ -210,9 +223,9 @@ function Servers({ prefs, onPrefs }: PaneProps) {
 
   return (
     <div className="grid gap-5">
-      <p className="rounded-lg border border-line-strong bg-surface px-3 py-2.5">
-        <span className="font-medium">MCP servers are not connected to chat yet.</span>{' '}
-        <span className="text-muted">Nothing on this tab runs. Your own entries are saved for when it does.</span>
+      <p className="text-muted">
+        Agent mode can use the tools of the servers you add here. Give a command that starts the server (it runs in the open project) or an http(s) URL.
+        Tools the server marks read-only run straight away; any other tool asks you first.
       </p>
 
       <section className="grid gap-2">
@@ -224,7 +237,17 @@ function Servers({ prefs, onPrefs }: PaneProps) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{m.name}</span>
                   <span className="block truncate font-mono text-xs text-muted">{m.command}</span>
+                  {status[m.name] && (
+                    <span role="status" className={`block line-clamp-2 break-words text-xs ${status[m.name].ok === false ? 'text-bad' : 'text-muted'}`}>
+                      {status[m.name].text}
+                    </span>
+                  )}
                 </span>
+                {desktop?.mcp && (
+                  <button type="button" className="btn" disabled={status[m.name]?.busy} onClick={() => void test(m)}>
+                    Test
+                  </button>
+                )}
                 <button type="button" className="icon-btn" aria-label={`Remove ${m.name}`} onClick={() => onPrefs({ ...prefs, customMcps: prefs.customMcps.filter((c) => c.name !== m.name) })}>
                   <Icon name="close" />
                 </button>
@@ -237,7 +260,7 @@ function Servers({ prefs, onPrefs }: PaneProps) {
         {adding ? (
           <form onSubmit={add} className="grid gap-2">
             <input className="field" aria-label="MCP name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-            <input className="field" aria-label="MCP command or URL" placeholder="Command or URL, e.g. npx my-mcp-server" value={command} onChange={(e) => setCommand(e.target.value)} />
+            <input className="field" aria-label="MCP command or URL" placeholder="Command or URL, e.g. npx -y @playwright/mcp" value={command} onChange={(e) => setCommand(e.target.value)} />
             {taken && (
               <p role="alert" className="text-bad">
                 That name is taken. Pick another.
@@ -260,7 +283,7 @@ function Servers({ prefs, onPrefs }: PaneProps) {
       </section>
 
       <section>
-        <h3 className="font-medium">Planned</h3>
+        <h3 className="font-medium">Popular servers</h3>
         <ul className="divide-y divide-line">
           {MCPS.map((m) => (
             <li key={m.id} className="flex items-center justify-between gap-4 py-2">

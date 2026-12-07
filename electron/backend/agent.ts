@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { AgentPermission, ApprovalRequest, AskQuestion } from '../../src/types/ipc.js';
+import type { McpTool } from './mcp.js';
 import { atomicWriteFileSync } from './store.js';
 
 export const MAX_STEPS = 15;
@@ -26,6 +27,8 @@ export interface ToolContext {
   beforeWrite(relPath: string): void;
   /** Shows the user a multiple-choice card; resolves to the picked answers per question, or null if skipped. */
   ask?(questions: AskQuestion[]): Promise<string[][] | null>;
+  /** Tools from the user's MCP servers, already connected. */
+  mcpTools?: McpTool[];
 }
 
 /** Reads the <questions> JSON the model wrote; throws a message the model can act on. */
@@ -71,10 +74,73 @@ Rules:
 - Put tag values on their own lines exactly as they should appear; do not escape them.
 - After the tool results arrive, continue. When the task is done, reply normally with no tool_call block and summarise what you changed.`;
 
+/** One-line summary of a JSON schema's properties, e.g. `query (string, required), limit (number)`. */
+function schemaSummary(schema: Record<string, unknown>): string {
+  const props = (schema.properties ?? {}) as Record<string, { type?: unknown; description?: unknown; enum?: unknown }>;
+  const required = new Set(Array.isArray(schema.required) ? schema.required : []);
+  const parts = Object.entries(props).map(([key, p]) => {
+    const type = Array.isArray(p?.enum) ? p.enum.map((v) => JSON.stringify(v)).join('|') : Array.isArray(p?.type) ? p.type.join('|') : String(p?.type ?? 'any');
+    const about = typeof p?.description === 'string' && p.description.trim() ? `: ${p.description.trim().replace(/\s+/g, ' ').slice(0, 100)}` : '';
+    return `${key} (${type}${required.has(key) ? ', required' : ''})${about}`;
+  });
+  return parts.length ? parts.join('; ') : 'no arguments';
+}
+
+/** Describes the MCP tools for the text-tag protocol; empty when there are none. */
+export function mcpToolsPrompt(tools: McpTool[] | undefined): string {
+  if (!tools?.length) return '';
+  const lines = tools.map((t) => {
+    const about = t.description.replace(/\s+/g, ' ').slice(0, 300);
+    return `- ${t.name}: ${about || '(no description)'}\n  Arguments: ${schemaSummary(t.inputSchema).slice(0, 1200)}`;
+  });
+  return `
+MCP tools from the user's connected servers. Call them the same way, with the arguments as one JSON object in <arguments>:
+
+<tool_call name="${tools[0].name}">
+<arguments>
+{"example": "value"}
+</arguments>
+</tool_call>
+
+${lines.join('\n')}`;
+}
+
+/**
+ * Builds an MCP tool's arguments from a call: a JSON object in <arguments>, or one tag per argument
+ * (values that are not strings in the schema are read as JSON when they parse).
+ */
+export function mcpArguments(tool: McpTool, args: Record<string, string>): Record<string, unknown> {
+  if (typeof args.arguments === 'string' && Object.keys(args).length === 1) {
+    const raw = args.arguments.trim();
+    if (!raw) return {};
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('<arguments> must be one JSON object');
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('<arguments> must be one JSON object');
+    return parsed as Record<string, unknown>;
+  }
+  const props = (tool.inputSchema.properties ?? {}) as Record<string, { type?: unknown }>;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(args)) {
+    if (props[key]?.type === 'string') out[key] = value;
+    else {
+      try {
+        out[key] = JSON.parse(value);
+      } catch {
+        out[key] = value;
+      }
+    }
+  }
+  return out;
+}
+
 /** Parses every complete tool_call block in a reply. */
 export function parseToolCalls(text: string): ToolCall[] {
   const calls: ToolCall[] = [];
-  for (const m of text.matchAll(/<tool_call\s+name="([a-z_]+)"\s*>([\s\S]*?)<\/tool_call>/g)) {
+  for (const m of text.matchAll(/<tool_call\s+name="([A-Za-z0-9_-]+)"\s*>([\s\S]*?)<\/tool_call>/g)) {
     const args: Record<string, string> = {};
     for (const a of m[2].matchAll(/<([a-z_]+)>([\s\S]*?)<\/\1>/g)) {
       // One leading and one trailing newline belong to the tag layout, not the value.
@@ -236,6 +302,18 @@ function runShell(command: string, cwd: string, signal?: AbortSignal): Promise<s
   });
 }
 
+async function runMcpTool(tool: McpTool, call: ToolCall, ctx: ToolContext): Promise<ToolOutcome> {
+  const args = mcpArguments(tool, call.args);
+  const label = `${tool.server} · ${tool.tool}`;
+  if (!tool.readOnly) {
+    if (ctx.permission === 'read') return { result: 'Refused: read-only mode allows only MCP tools that the server marks read-only.', summary: `${label} · refused (read-only)` };
+    const ok = await ctx.approve({ tool: 'mcp', title: `Use ${label}`, detail: cap(JSON.stringify(args, null, 2), 4000) });
+    if (!ok) return { result: 'The user declined this tool call.', summary: `${label} · declined` };
+  }
+  const result = await tool.call(args, ctx.signal);
+  return { result, summary: `${label} · ${result.split('\n')[0].slice(0, 80)}` };
+}
+
 /** Asks the user unless the permission level already allows the action. */
 async function allowed(ctx: ToolContext, kind: 'edit' | 'command', title: string, detail: string): Promise<boolean> {
   if (ctx.permission === 'read') return false;
@@ -328,7 +406,10 @@ export async function runTool(call: ToolCall, ctx: ToolContext): Promise<ToolOut
         summary: `You answered · ${shown.join(' · ').slice(0, 90)}\n${questions.map((q, i) => `${q.question}\n→ ${answers[i]?.length ? answers[i].join(', ') : '(no answer)'}`).join('\n\n')}`,
       };
     }
-    default:
+    default: {
+      const mcp = ctx.mcpTools?.find((t) => t.name === call.name);
+      if (mcp) return runMcpTool(mcp, call, ctx);
       throw new Error(`Unknown tool "${call.name}"`);
+    }
   }
 }

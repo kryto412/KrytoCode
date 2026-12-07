@@ -2,7 +2,7 @@
 import type { ChatRequest, ProviderId, RunOptions, Trace, TraceStep } from '../../src/types/ipc.js';
 import type { Config } from './config.js';
 import { isFreeModel, type ModelRegistry } from './models.js';
-import { MAX_STEPS, parseToolCalls, runTool, ToolTagFilter, TOOLS_PROMPT, type ToolContext } from './agent.js';
+import { MAX_STEPS, mcpToolsPrompt, parseToolCalls, runTool, ToolTagFilter, TOOLS_PROMPT, type ToolContext } from './agent.js';
 import type { Complete } from './providers.js';
 import type { QuotaTracker } from './quota.js';
 import { orchestratePrompt, type ConnectedProvider } from './router.js';
@@ -79,7 +79,7 @@ export class Orchestrator {
       const reply = await this.complete({
         provider,
         modelId,
-        system: `${system}\n${TOOLS_PROMPT}\n${mode}`,
+        system: `${system}\n${TOOLS_PROMPT}${mcpToolsPrompt(ctx.mcpTools)}\n${mode}`,
         prompt: convo.at(-1)!.content,
         history: convo.slice(0, -1),
         effort,

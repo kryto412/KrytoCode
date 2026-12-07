@@ -1,8 +1,8 @@
 // Registers every IPC handler. Each one checks the sender and validates its arguments.
-import { BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainInvokeEvent } from 'electron';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, ProviderId, QuestionRequest, QuickAskPayload, RunOptions } from '../src/types/ipc.js';
+import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, McpServerSpec, ProviderId, QuestionRequest, QuickAskPayload, RunOptions } from '../src/types/ipc.js';
 
 const EFFORTS = new Set<EffortLevel>(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'standard', 'deep']);
 import { ProviderCatalog } from './backend/catalog.js';
@@ -12,6 +12,7 @@ import { ensureLmStudio } from './backend/lmstudio.js';
 import { LocalHub } from './backend/localHub.js';
 import { ModelRegistry, type Fetch } from './backend/models.js';
 import { listModels } from '../src/lib/llm.js';
+import { McpManager } from './backend/mcp.js';
 import { Orchestrator } from './backend/orchestrator.js';
 import { complete, type Complete } from './backend/providers.js';
 import { log, OpenCodeBackend, openCodeLogin } from './backend/opencode.js';
@@ -53,6 +54,8 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   // OpenCode free models need no key; every other provider keeps its direct BYOK/local path.
   const route: Complete = (request) => (request.provider === 'opencode' ? opencode.complete(request) : completeWith(request));
   const orchestrator = new Orchestrator(config, vault, quota, registry, route);
+  const mcp = new McpManager();
+  app?.on?.('will-quit', () => void mcp.closeAll());
 
   const broadcast = (channel: string, payload: unknown) => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload);
@@ -285,6 +288,13 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   const approvals = new Map<string, { requestId: string; resolve: (ok: boolean) => void }>();
   const questionsPending = new Map<string, (answers: string[][] | null) => void>();
   const PERMISSIONS = new Set<AgentPermission>(['edit', 'ask', 'read']);
+  const mcpServer = (value: unknown): McpServerSpec => {
+    const s = (value ?? {}) as McpServerSpec;
+    return { name: assertText(s.name, 'MCP server name', 80), command: assertText(s.command, 'MCP server command', 2000) };
+  };
+  handle('mcp:check', (server, workspaceDir) =>
+    mcp.check(mcpServer(server), typeof workspaceDir === 'string' && workspaceDir.trim() ? assertText(workspaceDir, 'workspace path', 500) : homedir()),
+  );
   // Returns the error text instead of throwing, so the user sees it without Electron's IPC prefix.
   handle('chat:send', async (id, request, event: IpcMainInvokeEvent) => {
     const requestId = assertText(id, 'request id', 80);
@@ -311,11 +321,15 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
         const workspaceDir = assertText(run.workspaceDir, 'workspace path', 500);
         const messageId = Number(run.messageId);
         const permission = PERMISSIONS.has(run.permission) ? run.permission : 'ask';
+        const servers = Array.isArray(run.mcpServers) ? run.mcpServers.slice(0, 20).map(mcpServer) : [];
+        const { tools: mcpTools, errors } = await mcp.prepare(servers, workspaceDir);
+        for (const e of errors) onDelta(`<tool>MCP server ${e.name} is unavailable: ${e.message.split('\n')[0].slice(0, 300)}</tool>\n\n`);
         await orchestrator.agentChat(
           clean,
           {
             workspaceDir,
             permission,
+            mcpTools,
             signal: controller.signal,
             beforeWrite: (rel) => {
               if (Number.isInteger(messageId)) checkpoints.track(workspaceDir, messageId, rel);
