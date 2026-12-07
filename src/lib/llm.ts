@@ -30,9 +30,40 @@ export interface LlmModel {
   coding: boolean;
 }
 
+/** A tool the model may call natively (function calling). `parameters` is a JSON Schema object. */
+export interface ToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+/** A native tool call the model made. `error` is set when its arguments could not be read. */
+export interface ToolUse {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+  error?: string;
+}
+
+export interface ToolResult {
+  id: string;
+  name: string;
+  content: string;
+  isError?: boolean;
+}
+
 export interface ChatTurn {
   role: 'user' | 'assistant';
   content: string;
+  /** Assistant turn: the native tool calls it made. */
+  toolUses?: ToolUse[];
+  /** User turn: results for the previous assistant turn's tool calls, sent before `content`. */
+  toolResults?: ToolResult[];
+  /**
+   * Assistant turn: the provider's own record of the reply (Anthropic content blocks with thinking
+   * signatures, Gemini parts with thought signatures, OpenAI-style reasoning text), sent back as is.
+   */
+  native?: unknown;
 }
 
 export interface Connection {
@@ -49,6 +80,8 @@ export interface StreamRequest extends Connection {
   system: string;
   messages: ChatTurn[];
   effort?: EffortLevel;
+  /** Native function calling; only for providers where `supportsNativeTools` is true. */
+  tools?: ToolSpec[];
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
 }
@@ -60,8 +93,110 @@ export interface RateLimitReading {
 
 export interface StreamResult {
   text: string;
-  usage: { input: number; output: number };
+  /** `cost` is USD, when the provider reports it (OpenRouter does). */
+  usage: { input: number; output: number; cost?: number };
   rateLimit?: RateLimitReading;
+  /** Native tool calls, when `tools` was sent and the model used them. */
+  toolUses?: ToolUse[];
+  /** What to put in `ChatTurn.native` when this reply goes back as history. */
+  native?: unknown;
+}
+
+/** Local servers and OpenCode keep the text-tag tool protocol: small models follow it more reliably. */
+const TEXT_TOOL_PROVIDERS = new Set<LlmProvider>(['ollama', 'lmstudio', 'llamacpp', 'opencode']);
+export const supportsNativeTools = (provider: LlmProvider): boolean => !TEXT_TOOL_PROVIDERS.has(provider);
+
+/** True when a request failed because the model or endpoint does not take tools, so text tags should be used instead. */
+export const isToolsUnsupported = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    /HTTP (400|404|422|501)/.test(message) &&
+    /tool|function/i.test(message) &&
+    /support|no endpoints|not (available|enabled|allowed)|unknown (field|parameter|name)|unrecognized|extra (inputs|fields)/i.test(message)
+  );
+};
+
+const parseArgs = (raw: string): { input: Record<string, unknown>; error?: string } => {
+  if (!raw.trim()) return { input: {} };
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === 'object' && !Array.isArray(value) ? { input: value } : { input: {}, error: 'Tool arguments must be a JSON object' };
+  } catch {
+    return { input: {}, error: 'The tool arguments were cut off or are not valid JSON; call the tool again' };
+  }
+};
+
+/** Anthropic Messages API content for one turn. */
+function anthropicMessages(messages: ChatTurn[]): unknown[] {
+  return messages.map((m) => {
+    if (m.role === 'assistant') {
+      if (Array.isArray(m.native)) return { role: 'assistant', content: m.native };
+      if (!m.toolUses?.length) return { role: 'assistant', content: m.content };
+      return {
+        role: 'assistant',
+        content: [
+          ...(m.content ? [{ type: 'text', text: m.content }] : []),
+          ...m.toolUses.map((t) => ({ type: 'tool_use', id: t.id, name: t.name, input: t.input })),
+        ],
+      };
+    }
+    if (!m.toolResults?.length) return { role: 'user', content: m.content };
+    return {
+      role: 'user',
+      content: [
+        ...m.toolResults.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: r.content || '(empty)', ...(r.isError ? { is_error: true } : {}) })),
+        ...(m.content ? [{ type: 'text', text: m.content }] : []),
+      ],
+    };
+  });
+}
+
+/** Gemini `contents` for the conversation. */
+function geminiContents(messages: ChatTurn[]): unknown[] {
+  return messages.map((m) => {
+    if (m.role === 'assistant') {
+      if (Array.isArray(m.native) && m.native.length) return { role: 'model', parts: m.native };
+      return {
+        role: 'model',
+        parts: [
+          ...(m.content || !m.toolUses?.length ? [{ text: m.content }] : []),
+          ...(m.toolUses ?? []).map((t) => ({ functionCall: { name: t.name, args: t.input } })),
+        ],
+      };
+    }
+    return {
+      role: 'user',
+      parts: [
+        ...(m.toolResults ?? []).map((r) => ({
+          functionResponse: {
+            ...(r.id.startsWith('gemini-') ? {} : { id: r.id }),
+            name: r.name,
+            response: r.isError ? { error: r.content } : { result: r.content },
+          },
+        })),
+        ...(m.content || !m.toolResults?.length ? [{ text: m.content }] : []),
+      ],
+    };
+  });
+}
+
+/** OpenAI chat-completions messages, with tool calls and `tool` results. */
+function openAiMessages(system: string, messages: ChatTurn[], keepReasoning: boolean): unknown[] {
+  const out: unknown[] = [{ role: 'system', content: system }];
+  for (const m of messages) {
+    if (m.role === 'assistant' && m.toolUses?.length) {
+      out.push({
+        role: 'assistant',
+        content: m.content || null,
+        ...(keepReasoning && typeof m.native === 'string' && m.native ? { reasoning_content: m.native } : {}),
+        tool_calls: m.toolUses.map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: JSON.stringify(t.input) } })),
+      });
+      continue;
+    }
+    for (const r of m.role === 'user' ? (m.toolResults ?? []) : []) out.push({ role: 'tool', tool_call_id: r.id, content: r.content || '(empty)' });
+    if (m.content || !m.toolResults?.length) out.push({ role: m.role, content: m.content });
+  }
+  return out;
 }
 
 function parseRateLimitHeaders(headers: Headers): RateLimitReading | undefined {
@@ -340,7 +475,9 @@ export async function streamChat(req: StreamRequest): Promise<StreamResult> {
     return res;
   };
   const base = baseOf(req);
-  const withSystem = [{ role: 'system', content: system }, ...messages];
+  const tools = req.tools?.length && supportsNativeTools(provider) ? req.tools : undefined;
+  const plain = (m: ChatTurn) => ({ role: m.role, content: m.content });
+  const withSystem = [{ role: 'system', content: system }, ...messages.map(plain)];
 
   if (provider === 'ollama') {
     for await (const line of lines(await open(`${base}/api/chat`, { model: modelId, messages: withSystem, stream: true }))) {
@@ -355,23 +492,51 @@ export async function streamChat(req: StreamRequest): Promise<StreamResult> {
     const budget = req.effort ? budgetMap[req.effort] : undefined;
     const body: Record<string, unknown> = {
       model: modelId,
-      max_tokens: budget ? Math.max(4096, budget + 4096) : 4096,
+      // A tool call carries whole files in write_file, so tool turns get room for them.
+      max_tokens: Math.max(budget ? budget + 4096 : 4096, tools ? 32_000 : 0),
       system,
-      messages,
+      messages: anthropicMessages(messages),
       stream: true,
       ...(budget ? { thinking: { type: 'enabled', budget_tokens: budget } } : {}),
+      ...(tools ? { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) } : {}),
     };
+    // Every content block is kept, so thinking signatures and tool_use ids go back unchanged next turn.
+    const blocks: Record<string, any>[] = [];
+    const json: string[] = [];
     for await (const e of events(await open(`${base}/messages`, body))) {
       if (e.type === 'error') throw new Error(`${name}: ${errorText(e.error)}`);
       if (e.type === 'message_start') {
         const u = e.message.usage ?? {};
         result.usage.input = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
       }
-      if (e.type === 'content_block_delta') push(e.delta?.text);
+      if (e.type === 'content_block_start') {
+        blocks[e.index] = { ...e.content_block };
+        json[e.index] = '';
+      }
+      if (e.type === 'content_block_delta') {
+        const block = blocks[e.index];
+        const d = e.delta ?? {};
+        if (d.type === 'text_delta' || (d.text && !d.type)) {
+          push(d.text);
+          if (block) block.text = (block.text ?? '') + d.text;
+        } else if (d.type === 'input_json_delta') json[e.index] = (json[e.index] ?? '') + (d.partial_json ?? '');
+        else if (d.type === 'thinking_delta' && block) block.thinking = (block.thinking ?? '') + (d.thinking ?? '');
+        else if (d.type === 'signature_delta' && block) block.signature = (block.signature ?? '') + (d.signature ?? '');
+      }
       if (e.type === 'message_delta') result.usage.output = e.usage?.output_tokens ?? result.usage.output;
     }
+    if (tools) {
+      const kept = blocks.filter(Boolean).filter((b) => b.type !== 'text' || b.text);
+      for (const [i, b] of blocks.entries()) {
+        if (b?.type !== 'tool_use') continue;
+        const { input, error } = parseArgs(json[i] ?? '');
+        b.input = input;
+        (result.toolUses ??= []).push({ id: b.id, name: b.name, input, ...(error ? { error } : {}) });
+      }
+      result.native = kept;
+    }
   } else if (provider === 'google') {
-    const contents = messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+    const contents = geminiContents(messages);
     const url = `${base}/models/${encodeURIComponent(modelId)}:streamGenerateContent?alt=sse`;
     const geminiBudget: Partial<Record<EffortLevel, number>> = { off: 0, low: 1024, medium: 8192, high: 24576 };
     const thinkingBudget = req.effort ? geminiBudget[req.effort] : undefined;
@@ -379,13 +544,28 @@ export async function streamChat(req: StreamRequest): Promise<StreamResult> {
       systemInstruction: { parts: [{ text: system }] },
       contents,
       ...(thinkingBudget !== undefined ? { generationConfig: { thinkingConfig: { thinkingBudget } } } : {}),
+      ...(tools ? { tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })) }] } : {}),
     };
+    // Parts go back as received: thinking models attach a thoughtSignature that must be returned.
+    const parts: Record<string, any>[] = [];
     for await (const e of events(await open(url, body))) {
       if (e.error) throw new Error(`${name}: ${errorText(e.error)}`);
-      for (const part of e.candidates?.[0]?.content?.parts ?? []) if (!part.thought) push(part.text);
+      for (const part of e.candidates?.[0]?.content?.parts ?? []) {
+        if (!part.thought) push(part.text);
+        const last = parts.at(-1);
+        const plainText = (p: Record<string, any>) => typeof p.text === 'string' && !p.thought && !p.thoughtSignature && Object.keys(p).length === 1;
+        if (last && plainText(last) && plainText(part)) last.text += part.text;
+        else parts.push({ ...part });
+        if (part.functionCall) {
+          const call = part.functionCall;
+          const args = call.args && typeof call.args === 'object' && !Array.isArray(call.args) ? call.args : {};
+          (result.toolUses ??= []).push({ id: call.id ?? `gemini-${result.toolUses?.length ?? 0}`, name: call.name, input: args });
+        }
+      }
       const u = e.usageMetadata;
       if (u) result.usage = { input: u.promptTokenCount ?? 0, output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) };
     }
+    if (tools) result.native = parts;
   } else {
     const supportsUsage = !isCatalog(provider) && !['custom', 'llamacpp', 'mistral', 'nvidia', 'deepseek', 'xai'].includes(provider);
     const effortExtra: Record<string, unknown> = {};
@@ -408,12 +588,28 @@ export async function streamChat(req: StreamRequest): Promise<StreamResult> {
       const asked = req.effort && !['auto', 'off', 'minimal', 'standard'].includes(req.effort) ? req.effort : null;
       effortExtra.reasoning_effort = !asked ? 'none' : ['deep', 'xhigh', 'max'].includes(asked) ? 'high' : asked;
     }
-    const body = { model: modelId, messages: withSystem, stream: true, ...(supportsUsage ? { stream_options: { include_usage: true } } : {}), ...effortExtra };
+    const body = {
+      model: modelId,
+      messages: openAiMessages(system, messages, provider === 'deepseek'),
+      stream: true,
+      ...(supportsUsage ? { stream_options: { include_usage: true } } : {}),
+      ...effortExtra,
+      ...(tools ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
+    };
     let inThink = false;
+    let reasoningText = '';
+    const calls: { id: string; name: string; args: string }[] = [];
     for await (const e of events(await open(`${base}/chat/completions`, body))) {
       if (e.error) throw new Error(`${name}: ${errorText(e.error)}`);
       const delta = e.choices?.[0]?.delta;
+      for (const [n, t] of (Array.isArray(delta?.tool_calls) ? delta.tool_calls : []).entries()) {
+        const slot = (calls[typeof t.index === 'number' ? t.index : n] ??= { id: '', name: '', args: '' });
+        if (t.id) slot.id = t.id;
+        if (t.function?.name) slot.name += t.function.name;
+        if (t.function?.arguments) slot.args += typeof t.function.arguments === 'string' ? t.function.arguments : JSON.stringify(t.function.arguments);
+      }
       const reasoning: string | undefined = delta?.reasoning_content ?? delta?.reasoning;
+      if (reasoning) reasoningText += reasoning;
       if (reasoning) {
         if (!inThink) {
           push('<think>');
@@ -428,11 +624,22 @@ export async function streamChat(req: StreamRequest): Promise<StreamResult> {
         }
         push(delta.content);
       }
-      if (e.usage) result.usage = { input: e.usage.prompt_tokens ?? 0, output: e.usage.completion_tokens ?? 0 };
+      if (e.usage) {
+        result.usage = { input: e.usage.prompt_tokens ?? 0, output: e.usage.completion_tokens ?? 0 };
+        if (typeof e.usage.cost === 'number') result.usage.cost = e.usage.cost;
+      }
     }
     if (inThink) push('</think>');
+    if (tools) {
+      for (const [i, c] of calls.entries()) {
+        if (!c?.name) continue;
+        const { input, error } = parseArgs(c.args);
+        (result.toolUses ??= []).push({ id: c.id || `call_${i}`, name: c.name, input, ...(error ? { error } : {}) });
+      }
+      if (reasoningText) result.native = reasoningText;
+    }
   }
 
-  if (!result.text) throw new Error(`${name} returned an empty reply. Try again or pick another model.`);
+  if (!result.text && !result.toolUses?.length) throw new Error(`${name} returned an empty reply. Try again or pick another model.`);
   return result;
 }

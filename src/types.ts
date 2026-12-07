@@ -1,5 +1,5 @@
 import type { LlmProvider } from './lib/llm';
-import type { EffortLevel } from './types/ipc';
+import type { EffortLevel, Usage } from './types/ipc';
 
 export type { EffortLevel };
 
@@ -41,6 +41,8 @@ export interface Message {
   checkpoint?: { workspaceDir: string; filesCount: number };
   /** Names of the skills added to the request behind this reply. */
   skills?: string[];
+  /** Tokens the provider reported for this reply, across every tool round. */
+  usage?: Usage;
   /** Project rule files (AGENTS.md, CLAUDE.md, ...) added to the request behind this reply. */
   rules?: string[];
 }

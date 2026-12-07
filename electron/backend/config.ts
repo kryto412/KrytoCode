@@ -61,8 +61,10 @@ export class Config {
       skills: { enabled: false, dirs: skillDirs, pinned: [] },
       routing: { localFirst: false },
       catalog: {},
+      allowedCommands: {},
     });
     this.store.data.catalog ??= {};
+    this.store.data.allowedCommands ??= {};
     const saved = this.store.data.agents;
     this.store.data.agents = Object.fromEntries(
       [...new Set([...Object.keys(DEFAULT_AGENTS), ...Object.keys(saved)])].map((id) => {
@@ -203,6 +205,28 @@ export class Config {
       }
       this.store.data.budgets[provider] = clean;
     }
+    this.store.save();
+  }
+
+  /** Commands that run without asking in this project. */
+  allowedCommands(workspaceDir: string): string[] {
+    return this.store.data.allowedCommands[path.resolve(workspaceDir)] ?? [];
+  }
+
+  allowCommand(workspaceDir: string, pattern: string): void {
+    const key = path.resolve(workspaceDir);
+    const list = this.store.data.allowedCommands[key] ?? [];
+    if (list.includes(pattern)) return;
+    if (list.length >= 100) throw new Error('A project can keep at most 100 always-allowed commands');
+    this.store.data.allowedCommands[key] = [...list, pattern];
+    this.store.save();
+  }
+
+  removeAllowedCommand(workspaceDir: unknown, pattern: unknown): void {
+    const key = path.resolve(assertText(workspaceDir, 'workspace path', 500));
+    const list = (this.store.data.allowedCommands[key] ?? []).filter((p) => p !== pattern);
+    if (list.length) this.store.data.allowedCommands[key] = list;
+    else delete this.store.data.allowedCommands[key];
     this.store.save();
   }
 

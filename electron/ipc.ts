@@ -2,9 +2,10 @@
 import { BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, ProviderId, QuestionRequest, QuickAskPayload, RunOptions } from '../src/types/ipc.js';
+import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
 
 const EFFORTS = new Set<EffortLevel>(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'standard', 'deep']);
+import { matchesAllowed } from './backend/agent.js';
 import { ProviderCatalog } from './backend/catalog.js';
 import { CheckpointManager } from './backend/checkpoints.js';
 import { assertProvider, assertText, Config } from './backend/config.js';
@@ -145,6 +146,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   });
   handle('config:set-budget', (provider, budget) => (config.setBudget(assertProvider(provider), budget), view()));
 
+  handle('config:remove-allowed-command', (workspaceDir, pattern) => (config.removeAllowedCommand(workspaceDir, pattern), view()));
   handle('config:set-local-first', (enabled) => (config.setLocalFirst(enabled), view()));
   handle('config:set-custom-provider', async (input) => {
     const next = config.parseCustomProvider(input);
@@ -284,7 +286,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
 
   const running = new Map<string, AbortController>();
   /** Approvals waiting on the user, by approval id. */
-  const approvals = new Map<string, { requestId: string; resolve: (ok: boolean) => void }>();
+  const approvals = new Map<string, { requestId: string; resolve: (ok: boolean) => void; workspaceDir: string; pattern?: string }>();
   const questionsPending = new Map<string, (answers: string[][] | null) => void>();
   const PERMISSIONS = new Set<AgentPermission>(['edit', 'ask', 'read']);
   // Returns the error text instead of throwing, so the user sees it without Electron's IPC prefix.
@@ -316,6 +318,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     const requestId = assertText(id, 'request id', 80);
     const controller = new AbortController();
     running.set(requestId, controller);
+    let finalUsage: Usage | null = null;
     try {
       const { provider, modelId, system, messages, effort, strict } = request as ChatRequest;
       if (!Array.isArray(messages) || !messages.length || messages.length > 200) throw new Error('Invalid conversation');
@@ -332,6 +335,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
       };
       // A message sent right after launch waits for the local server instead of going to a cloud model.
       if (clean.provider === 'lmstudio') await localReady;
+      const usage: Usage = { input: 0, output: 0 };
       const run = (request as ChatRequest).agent;
       if (run && typeof run === 'object') {
         const workspaceDir = assertText(run.workspaceDir, 'workspace path', 500);
@@ -343,6 +347,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
             workspaceDir,
             permission,
             signal: controller.signal,
+            commandAllowed: (command) => matchesAllowed(config.allowedCommands(workspaceDir), command),
             beforeWrite: (rel) => {
               if (Number.isInteger(messageId)) checkpoints.track(workspaceDir, messageId, rel);
             },
@@ -357,7 +362,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
                   resolve(ok);
                 };
                 const onAbort = () => settle(false);
-                approvals.set(id, { requestId, resolve: settle });
+                approvals.set(id, { requestId, resolve: settle, workspaceDir, pattern: ask.pattern });
                 controller.signal.addEventListener('abort', onAbort, { once: true });
                 const payload: ApprovalRequest = { id, requestId, ...ask };
                 event.sender.send('agent:approval', payload);
@@ -380,21 +385,30 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
               }),
           },
           onDelta,
+          usage,
         );
       } else {
-        await orchestrator.chat(clean, controller.signal, onDelta);
+        await orchestrator.chat(clean, controller.signal, onDelta, usage);
       }
+      finalUsage = usage;
       broadcast('quota:changed', await quota.snapshot());
       return null;
     } catch (error) {
       return controller.signal.aborted ? null : error instanceof Error ? error.message : String(error);
     } finally {
       // End marker on the delta channel: it cannot overtake the text sent before it, as the reply to this call can.
-      if (!event.sender.isDestroyed()) event.sender.send('chat:delta', requestId, '', true);
+      // The marker also carries the tokens the provider reported, so the reply can show what it cost.
+      if (!event.sender.isDestroyed()) event.sender.send('chat:delta', requestId, '', true, finalUsage);
       running.delete(requestId);
     }
   });
-  handle('agent:respond', (id, approved) => void approvals.get(String(id))?.resolve(approved === true));
+  handle('agent:respond', (id, approved, always) => {
+    const pending = approvals.get(String(id));
+    if (!pending) return;
+    // Only the pattern the main process offered can be saved, never one sent from the page.
+    if (approved === true && always === true && pending.pattern) config.allowCommand(pending.workspaceDir, pending.pattern);
+    pending.resolve(approved === true);
+  });
   handle('agent:answer', (id, answers) => {
     const clean = Array.isArray(answers)
       ? answers.slice(0, 4).map((a) => (Array.isArray(a) ? a.slice(0, 8).map((s) => String(s).slice(0, 500)) : []))
