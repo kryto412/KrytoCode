@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Orchestrator } from '../dist-electron/electron/backend/orchestrator.js';
 import { TOOL_SPECS } from '../dist-electron/electron/backend/agent.js';
-import { streamChat } from '../dist-electron/src/lib/llm.js';
+import { streamChat, claudeThinkingStyle, claudeEffortLevels } from '../dist-electron/src/lib/llm.js';
 
 const ws = mkdtempSync(path.join(tmpdir(), 'kc-native-'));
 writeFileSync(path.join(ws, 'hello.txt'), 'hello world\nsecond line\n');
@@ -179,6 +179,45 @@ const history = [
   assert.equal(body.tools[0].functionDeclarations.length, TOOL_SPECS.length);
   assert.deepEqual(body.contents[1].parts[1], { functionCall: { name: 'read_file', args: { path: 'a.ts' } } });
   assert.deepEqual(body.contents[2].parts, [{ functionResponse: { id: 'call_1', name: 'read_file', response: { result: '1\tx' } } }]);
+}
+
+// Claude effort: budget_tokens only for Claude 4.5 and older; 4.6+ (and Claude 5, Fable) get adaptive thinking + output_config.effort.
+{
+  for (const id of ['claude-3-7-sonnet-20250219', 'claude-sonnet-4-20250514', 'claude-opus-4-1', 'claude-opus-4-5-20251101', 'claude-haiku-4-5', 'anthropic/claude-sonnet-4.5']) {
+    assert.equal(claudeThinkingStyle(id), 'budget', id);
+  }
+  for (const id of ['claude-opus-4-6', 'claude-sonnet-4-6', 'claude-opus-4-7', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2', 'anthropic/claude-opus-4.8', 'claude-next']) {
+    assert.equal(claudeThinkingStyle(id), 'adaptive', id);
+  }
+  assert.ok(!claudeEffortLevels('claude-sonnet-4-6').includes('xhigh'));
+  assert.ok(claudeEffortLevels('claude-opus-5-5').includes('xhigh'));
+  const bodyFor = async (modelId, effort, withTools = false) => {
+    const f = capture([
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } },
+    ]);
+    await streamChat({ provider: 'anthropic', key: 'k', fetch: f.fetch, modelId, system: 's', messages: [{ role: 'user', content: 'hi' }], effort, ...(withTools ? { tools } : {}) });
+    return f.bodies[0];
+  };
+  let b = await bodyFor('claude-opus-5-5', 'high');
+  assert.deepEqual(b.thinking, { type: 'adaptive' });
+  assert.deepEqual(b.output_config, { effort: 'high' });
+  assert.equal(b.max_tokens, 32000);
+  b = await bodyFor('claude-opus-5-5', 'max');
+  assert.equal(b.max_tokens, 64000);
+  b = await bodyFor('claude-opus-5-5', 'auto');
+  assert.equal(b.thinking, undefined);
+  assert.equal(b.output_config, undefined);
+  assert.ok(b.max_tokens >= 32000, 'Claude 5 thinks by default, so it needs room');
+  b = await bodyFor('claude-sonnet-4-6', 'xhigh');
+  assert.deepEqual(b.output_config, { effort: 'max' }, 'xhigh falls back to max where the model lacks it');
+  b = await bodyFor('claude-haiku-4-5', 'medium', true);
+  assert.deepEqual(b.thinking, { type: 'enabled', budget_tokens: 8192 });
+  assert.equal(b.output_config, undefined);
+  assert.equal(b.max_tokens, 32000);
+  b = await bodyFor('claude-opus-4-5', undefined);
+  assert.equal(b.thinking, undefined);
+  assert.equal(b.max_tokens, 4096);
 }
 
 console.log('agent native tools: all assertions passed');

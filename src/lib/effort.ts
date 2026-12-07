@@ -1,4 +1,5 @@
 import type { EffortLevel, ProviderId } from '../types/ipc';
+import { claudeEffortLevels } from './llm';
 
 export interface EffortSpec {
   family: 'claude' | 'openai' | 'gemini' | 'thinking' | 'none';
@@ -9,16 +10,11 @@ export function getEffortSpec(provider: ProviderId, modelId: string): EffortSpec
   const id = modelId.toLowerCase();
 
   // Claude reasoning models (Anthropic direct or via OpenRouter)
-  if (provider === 'anthropic' || /claude-(3[.-]7|4|sonnet-4|opus-4|haiku-4)/i.test(id)) {
+  if (provider === 'anthropic' || /claude-(3[.-]7|[45]|sonnet-[45]|opus-[45]|haiku-[45])|fable|mythos/i.test(id)) {
+    const labels: Partial<Record<EffortLevel, string>> = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'xHigh', max: 'Max' };
     return {
       family: 'claude',
-      options: [
-        { id: 'auto', label: 'Auto' },
-        { id: 'low', label: 'Low' },
-        { id: 'medium', label: 'Medium' },
-        { id: 'high', label: 'High' },
-        { id: 'max', label: 'Max' },
-      ],
+      options: claudeEffortLevels(id).map((level) => ({ id: level, label: labels[level] ?? level })),
     };
   }
 
