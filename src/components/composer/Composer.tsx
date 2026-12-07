@@ -9,6 +9,7 @@ import Menu from './Menu';
 import { BrandMark, TierTag } from '../Brand';
 import { brandOf, cleanName } from '../../lib/brand';
 import ModelList from './ModelList';
+import CheckCommandField from './CheckCommandField';
 import QuotaRing, { type ContextXRay } from './QuotaRing';
 
 interface Props {
@@ -534,6 +535,7 @@ export default function Composer(props: Props) {
                 {props.onVerify && (
                   <div className="px-2">
                     <Switch label="Verify until green" checked={Boolean(props.verify)} onChange={props.onVerify} />
+                    {props.verify && props.workspaceDir && <CheckCommandField workspaceDir={props.workspaceDir} />}
                   </div>
                 )}
                 {props.onToggleCompare && (
