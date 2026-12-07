@@ -161,6 +161,9 @@ const api: KrytoCodeApi = {
       return () => void ipcRenderer.removeListener('tasks:update', forward);
     },
   },
+  mcp: {
+    check: (server, workspaceDir) => call('mcp:check', server, workspaceDir),
+  },
   agent: {
     onApproval: (listener) => {
       const forward = (_event: unknown, request: ApprovalRequest) => listener(request);

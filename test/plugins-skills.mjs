@@ -110,7 +110,7 @@ app.whenReady().then(async () => {
     await wait(`() => /added to every message/.test(document.querySelector('#settings-panel').innerText)`);
 
     await click(`b.getAttribute('role') === 'tab' && b.textContent.trim() === 'MCP servers'`);
-    await wait(`() => /not connected to chat yet/i.test(document.querySelector('#settings-panel').innerText)`);
+    await wait(`() => /Agent mode can use the tools/.test(document.querySelector('#settings-panel').innerText)`);
     assert.equal(await run(`document.querySelectorAll('#settings-panel [role="switch"]').length`), 0);
     await click(`b.textContent.trim() === 'Add MCP server'`);
     await pause();
@@ -121,11 +121,14 @@ app.whenReady().then(async () => {
         input.dispatchEvent(new Event('input', { bubbles: true }));
       };
       set('MCP name', 'Mine');
-      set('MCP command or URL', 'npx mine');
+      set('MCP command or URL', ${JSON.stringify(`node "${path.join(root, 'test', 'fixtures', 'mcp-server.mjs')}"`)});
     })()`);
     await pause();
     await click(`b.textContent.trim() === 'Add'`);
     await wait(`() => !!document.querySelector('button[aria-label="Remove Mine"]')`);
+    // Test starts the server and lists its tools.
+    await click(`b.textContent.trim() === 'Test'`);
+    await wait(`() => /Connected · 3 tools: echo, add, fail/.test(document.querySelector('#settings-panel').innerText)`, 30_000);
     await shot('mcp-tab.png');
     await click(`b.getAttribute('aria-label') === 'Remove Mine'`);
     await wait(`() => !document.querySelector('button[aria-label="Remove Mine"]')`);

@@ -67,13 +67,21 @@ export interface AgentRun {
   /** The reply's message id; file changes are recorded in its checkpoint. */
   messageId: number;
   permission: AgentPermission;
+  /** MCP servers from Settings > Plugins whose tools the agent may use. */
+  mcpServers?: McpServerSpec[];
+}
+
+/** A saved MCP server: a command run over stdio, or an http(s) URL. */
+export interface McpServerSpec {
+  name: string;
+  command: string;
 }
 
 export interface ApprovalRequest {
   id: string;
   /** The chat request this belongs to. */
   requestId: string;
-  tool: 'edit' | 'command';
+  tool: 'edit' | 'command' | 'mcp';
   title: string;
   detail: string;
   /** For a command that is safe to remember: the rule "Always allow" saves for this project. */
@@ -486,6 +494,10 @@ export interface KrytoCodeApi {
     remove(id: string): Promise<void>;
     /** Fires with the latest state of one task; `removed` once it is gone. */
     onUpdate(listener: (task: TaskView | { id: string; removed: true }) => void): () => void;
+  };
+  mcp: {
+    /** Starts the server if needed and lists its tools; rejects with the reason it could not connect. */
+    check(server: McpServerSpec, workspaceDir?: string): Promise<{ tools: { name: string; description: string }[] }>;
   };
   agent: {
     onApproval(listener: (request: ApprovalRequest) => void): () => void;

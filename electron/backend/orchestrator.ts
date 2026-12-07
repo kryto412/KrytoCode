@@ -3,7 +3,7 @@ import type { ChatRequest, ProviderId, RunOptions, Trace, TraceStep, Usage } fro
 import type { Config } from './config.js';
 import { isFreeModel, type ModelRegistry } from './models.js';
 import { isToolsUnsupported, supportsNativeTools, type ChatTurn, type ToolResult } from '../../src/lib/llm.js';
-import { fromToolUse, MAX_STEPS, NATIVE_TOOLS_PROMPT, parseToolCalls, runTool, TOOL_SPECS, ToolTagFilter, TOOLS_PROMPT, type ToolCall, type ToolContext } from './agent.js';
+import { fromToolUse, MAX_STEPS, mcpToolSpecs, mcpToolsPrompt, NATIVE_TOOLS_PROMPT, parseToolCalls, runTool, TOOL_SPECS, ToolTagFilter, TOOLS_PROMPT, type ToolCall, type ToolContext } from './agent.js';
 import type { Complete } from './providers.js';
 import type { QuotaTracker } from './quota.js';
 import { orchestratePrompt, type ConnectedProvider } from './router.js';
@@ -132,7 +132,7 @@ export class Orchestrator {
           prompt,
           history: [...convo],
           toolResults,
-          tools: TOOL_SPECS,
+          tools: [...TOOL_SPECS, ...mcpToolSpecs(ctx.mcpTools)],
           effort,
           strict,
           key: this.vault.get(provider),
@@ -181,7 +181,7 @@ export class Orchestrator {
       const reply = await this.complete({
         provider,
         modelId,
-        system: `${system}\n${TOOLS_PROMPT}\n${this.modeNote(ctx)}`,
+        system: `${system}\n${TOOLS_PROMPT}${mcpToolsPrompt(ctx.mcpTools)}\n${this.modeNote(ctx)}`,
         prompt: convo.at(-1)!.content,
         history: convo.slice(0, -1),
         effort,

@@ -30,7 +30,7 @@ export default function ApprovalCard({ request, queued, onAnswer }: Props) {
     >
       <header className="flex items-center justify-between gap-2 px-3 pt-2 text-xs">
         <span className="font-medium text-ink">{request.title}</span>
-        <span className="text-muted">{request.tool === 'command' ? 'Command' : 'File edit'}{queued ? ` · ${queued} more waiting` : ''}</span>
+        <span className="text-muted">{request.tool === 'command' ? 'Command' : request.tool === 'mcp' ? 'MCP tool' : 'File edit'}{queued ? ` · ${queued} more waiting` : ''}</span>
       </header>
       <pre className="mx-3 my-2 max-h-48 overflow-auto rounded-lg bg-sidebar p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-ink">
         {request.detail}

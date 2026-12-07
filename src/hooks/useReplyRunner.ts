@@ -71,7 +71,7 @@ export function useReplyRunner({
 
       // With a workspace attached on desktop, the model can read, search, edit and run commands there.
       let currentReq: Request =
-        ws && window.krytocode?.agent ? { ...ready, agent: { workspaceDir: ws, messageId: replyId, permission: prefs.permission } } : ready;
+        ws && window.krytocode?.agent ? { ...ready, agent: { workspaceDir: ws, messageId: replyId, permission: prefs.permission, mcpServers: prefs.customMcps } } : ready;
       for (let attempt = 0; ; attempt++) {
         // Once text or a tool line has arrived, another model must not start over on top of it.
         let streamed = false;
