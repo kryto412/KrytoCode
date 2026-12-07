@@ -9,7 +9,6 @@ import type { Completion, CompletionRequest } from './providers.js';
 
 export const OPENCODE_PORT = 4096;
 const START_TIMEOUT_MS = 10_000;
-/** Order of preference when the user has not picked a model. */
 /** Models that hung, ran out of quota, were retired or were unavailable when every model was tested on 2026-12-07 (test/each-model-strict.mjs). Re-run it to check whether one is back. */
 export const BROKEN_MODELS = new Set([
   'gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.6-flash', // hung, no reply in 60s
@@ -18,6 +17,7 @@ export const BROKEN_MODELS = new Set([
   'tidepool-alpha-free', 'gemma-4-31b-it', // unavailable or overloaded
 ]);
 
+/** Order of preference when the user has not picked a model. */
 export const PREFERRED_FREE = ['big-pickle', 'flint-40b-free', 'mimo-v2.6-flash-free', 'deepseek-v4.1-flash-free', 'seaglass-alpha-free'];
 
 const LOG_FILE = path.join(homedir(), '.krytocode', 'backend.log');

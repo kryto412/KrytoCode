@@ -1,3 +1,4 @@
+// Asks each named free model who it is (checks the identity line in the system prompt). Manual: node test/who-am-i.mjs big-pickle flint-40b-free
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { OpenCodeBackend } from '../dist-electron/electron/backend/opencode.js';

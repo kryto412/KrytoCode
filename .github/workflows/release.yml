@@ -1,0 +1,35 @@
+# Builds the Windows installer and publishes it as a GitHub Release when you push a version tag.
+#   1. Bump "version" in package.json (e.g. 0.2.0) and commit.
+#   2. git tag v0.2.0 && git push origin v0.2.0
+# Installed copies of KrytoCode find the new release within a few hours and update on their next restart.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check the tag matches package.json
+        shell: bash
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME but package.json says $v"; exit 1; }
+      - run: npm run release:win
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Sign-in for the released app. Set both under Settings > Secrets and variables > Actions > Variables.
+          # The anon key is public by design; never put the service_role key here.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}

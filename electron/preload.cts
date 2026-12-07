@@ -169,6 +169,14 @@ const api: KrytoCodeApi = {
   clipboard: {
     readText: () => call('clipboard:read-text'),
   },
+  updates: {
+    onReady: (listener) => {
+      const forward = (_event: unknown, version: string) => listener(version);
+      ipcRenderer.on('app:update-ready', forward);
+      return () => void ipcRenderer.removeListener('app:update-ready', forward);
+    },
+    install: () => call('app:install-update'),
+  },
 };
 
 contextBridge.exposeInMainWorld('krytocode', api);

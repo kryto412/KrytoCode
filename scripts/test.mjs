@@ -16,10 +16,10 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const groups = {
   node: ['agent-loop', 'free-keyless', 'local-failover'],
   electron: ['catalog-ui', 'chat-stream', 'ipc-roundtrip', 'oauth-page', 'oauth-providers', 'plugins-skills', 'providers-harden', 'ui-local'],
-  live: ['agent-live', 'opencode-backend-live'],
+  live: ['agent-live', 'each-model-strict', 'opencode-backend-live'],
   exe: ['exe-close', 'exe-single'],
   // Need a server or app you start by hand; run these directly with node (see each file's header).
-  manual: ['opencode-live', 'exe-smoke'],
+  manual: ['opencode-live', 'exe-smoke', 'who-am-i'],
 };
 const runner = { node: 'node', electron: 'electron', live: 'node', exe: 'node' };
 const TIMEOUT_MS = { node: 60_000, electron: 90_000, live: 240_000, exe: 90_000 };
