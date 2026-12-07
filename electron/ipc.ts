@@ -2,7 +2,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, McpServerSpec, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
+import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, McpServerSpec, NewTask, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
 
 const EFFORTS = new Set<EffortLevel>(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'standard', 'deep']);
 import { matchesAllowed } from './backend/agent.js';
@@ -20,6 +20,7 @@ import { log, OpenCodeBackend, openCodeLogin } from './backend/opencode.js';
 import { openRouterQuota, QuotaTracker } from './backend/quota.js';
 import { waitForOAuthCode } from './backend/oauth.js';
 import { SymbolIndexer } from './backend/symbols.js';
+import { TaskRunner } from './backend/tasks.js';
 import { runCheck } from './backend/verify.js';
 import { checkoutBranch, createWorktree, listBranches, listWorktrees, mergeWorktree, removeWorktree } from './backend/worktrees.js';
 import { chosenSkills, injectedSize, scanSkills, skillContext } from './backend/skills.js';
@@ -516,6 +517,35 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   handle('rules:read', (workspaceDir) => readProjectRules(assertText(workspaceDir, 'workspace path', 500)));
   handle('git:branches', (workspaceDir) => listBranches(assertText(workspaceDir, 'workspace path', 500)));
   handle('git:checkout', (workspaceDir, branch) => checkoutBranch(assertText(workspaceDir, 'workspace path', 500), assertText(branch, 'branch name', 200)));
+  const tasks = new TaskRunner({
+    dataDir,
+    run: (request, ctx, onDelta) => orchestrator.agentChat(request, ctx, onDelta),
+    onUpdate: (task) => broadcast('tasks:update', task),
+    onRemoved: (id) => broadcast('tasks:update', { id, removed: true }),
+    commandAllowed: (workspaceDir, command) => matchesAllowed(config.allowedCommands(workspaceDir), command),
+    onRunEnd: () => void quota.snapshot().then((q) => broadcast('quota:changed', q), () => {}),
+  });
+  handle('tasks:list', () => tasks.list());
+  handle('tasks:create', (input) => {
+    const task = (input ?? {}) as NewTask;
+    return tasks.create({
+      workspaceDir: assertText(task.workspaceDir, 'workspace path', 500),
+      prompt: assertText(task.prompt, 'task', 20_000),
+      title: typeof task.title === 'string' && task.title.trim() ? assertText(task.title, 'title', 200) : undefined,
+      provider: assertProvider(task.provider),
+      modelId: assertText(task.modelId, 'model id'),
+      system: task.system ? assertText(task.system, 'instructions', 8000) : undefined,
+      autoApprove: task.autoApprove === true,
+    });
+  });
+  handle('tasks:stop', (id) => tasks.stop(assertText(id, 'task id', 80)));
+  handle('tasks:follow-up', (id, text) => tasks.followUp(assertText(id, 'task id', 80), assertText(text, 'message', 20_000)));
+  handle('tasks:respond', (id, approvalId, approved) => tasks.respond(assertText(id, 'task id', 80), String(approvalId), approved === true));
+  handle('tasks:diff', (id) => tasks.diff(assertText(id, 'task id', 80)));
+  handle('tasks:commit', (id) => tasks.commit(assertText(id, 'task id', 80)));
+  handle('tasks:merge', (id) => tasks.merge(assertText(id, 'task id', 80)));
+  handle('tasks:push', (id) => tasks.push(assertText(id, 'task id', 80)));
+  handle('tasks:remove', (id) => tasks.remove(assertText(id, 'task id', 80)));
   handle('worktree:list',(workspaceDir) => listWorktrees(assertText(workspaceDir, 'workspace path', 500)));
   handle('worktree:create', (workspaceDir, name) => createWorktree(assertText(workspaceDir, 'workspace path', 500), assertText(name, 'worktree name', 60)));
   handle('worktree:merge', (workspaceDir, wt) => mergeWorktree(assertText(workspaceDir, 'workspace path', 500), assertText(wt, 'worktree path', 500)));

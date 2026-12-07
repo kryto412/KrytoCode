@@ -1,6 +1,7 @@
 import Icon from '../Icon';
 import type { ToastState } from '../../hooks/useToast';
 import Toast from './Toast';
+import TasksButton from '../tasks/TasksButton';
 
 const LOGO = new URL('../../../build/icon.ico', import.meta.url).href;
 
@@ -16,10 +17,11 @@ type Props = {
   onToastDone: () => void;
   sideChat: boolean;
   onToggleSideChat: () => void;
+  onOpenTasks: () => void;
 };
 
 /** The draggable title bar above the conversation. Collapses in Zen mode. */
-export default function AppHeader({ zen, sidebar, onOpenSidebar, title, mergeBranch, onMerge, toast, onToastDone, sideChat, onToggleSideChat }: Props) {
+export default function AppHeader({ zen, sidebar, onOpenSidebar, title, mergeBranch, onMerge, toast, onToastDone, sideChat, onToggleSideChat, onOpenTasks }: Props) {
   return (
     <header
       className={`app-drag flex shrink-0 items-center gap-2 overflow-hidden pl-3 transition-[height,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -53,13 +55,16 @@ export default function AppHeader({ zen, sidebar, onOpenSidebar, title, mergeBra
         </button>
       )}
       {toast && <Toast toast={toast} onDone={onToastDone} />}
+      <span className={toast ? '' : 'ml-auto'}>
+        <TasksButton onOpen={onOpenTasks} />
+      </span>
       <button
         type="button"
         aria-label="Toggle Side Chat"
         aria-pressed={sideChat}
         title="Side Chat (Ctrl+Shift+S)"
         onClick={onToggleSideChat}
-        className={`chip ml-auto text-xs ${toast ? 'ml-0' : ''} ${sideChat ? 'bg-raised text-ink' : ''}`}
+        className={`chip text-xs ${sideChat ? 'bg-raised text-ink' : ''}`}
       >
         <Icon name="panelRight" size={14} />
         <span className="hidden sm:inline">Side Chat</span>

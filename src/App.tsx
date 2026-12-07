@@ -19,6 +19,7 @@ import { skillPrompt } from './components/settings/catalog';
 import NewAgentModal from './components/NewAgentModal';
 import SettingsModal from './components/settings/SettingsModal';
 import Sidebar from './components/Sidebar';
+import TaskBoard from './components/tasks/TaskBoard';
 import { DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS } from './data';
 import { platform } from './lib/platform';
 import { useStored } from './storage';
@@ -413,6 +414,7 @@ function MainApp() {
           onToastDone={() => setToast(null)}
           sideChat={sideChat}
           onToggleSideChat={() => setSideChat((open) => !open)}
+          onOpenTasks={() => setModal('tasks')}
         />
 
         {/* The composer stays one element; the spacer below it collapses to dock it. */}
@@ -619,6 +621,7 @@ function MainApp() {
           zenMode={zen}
           onNewChat={newChat}
           onNewWorktree={workspaceDir && window.krytocode?.worktrees ? () => void newWorktree() : undefined}
+          onOpenTasks={window.krytocode?.tasks ? () => setModal('tasks') : undefined}
           onToggleSidebar={() => setSidebar((open) => !open)}
           onToggleZen={() => setZen((z) => !z)}
           onRunPlaybook={runPlaybook}
@@ -628,6 +631,7 @@ function MainApp() {
           onClose={() => setModal(null)}
         />
       )}
+      {modal === 'tasks' && <TaskBoard workspaceDir={workspaceDir} model={model} agentAbout={agent.about} onClose={() => setModal(null)} />}
       {modal === 'playbook' && (
         <NewPlaybookModal
           agents={agents}

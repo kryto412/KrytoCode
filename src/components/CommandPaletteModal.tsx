@@ -20,6 +20,7 @@ interface Props {
   zenMode: boolean;
   onNewChat: () => void;
   onNewWorktree?: () => void;
+  onOpenTasks?: () => void;
   onToggleSidebar: () => void;
   onToggleZen: () => void;
   onRunPlaybook: (playbook: Playbook) => void;
@@ -47,6 +48,7 @@ export default function CommandPaletteModal({
   zenMode,
   onNewChat,
   onNewWorktree,
+  onOpenTasks,
   onToggleSidebar,
   onToggleZen,
   onRunPlaybook,
@@ -62,6 +64,7 @@ export default function CommandPaletteModal({
     const base: CommandItem[] = [
       { id: 'new-chat', group: 'Actions', label: 'New Chat', hint: 'Create fresh thread', run: onNewChat },
       ...(onNewWorktree ? [{ id: 'new-worktree', group: 'Actions', label: 'New worktree thread', hint: 'Isolated git branch', run: onNewWorktree }] : []),
+      ...(onOpenTasks ? [{ id: 'open-tasks', group: 'Actions', label: 'Background tasks', hint: 'Ctrl+Shift+T', run: onOpenTasks }] : []),
       { id: 'toggle-zen', group: 'Actions', label: zenMode ? 'Exit Zen Focus' : 'Enter Zen Focus', hint: 'Ctrl+Shift+Z', run: onToggleZen },
       { id: 'toggle-sidebar', group: 'Actions', label: sidebarOpen ? 'Hide Sidebar' : 'Show Sidebar', hint: 'Ctrl+B', run: onToggleSidebar },
       { id: 'open-settings', group: 'Actions', label: 'Open Settings', hint: 'Ctrl+,', run: onOpenSettings },
@@ -90,7 +93,7 @@ export default function CommandPaletteModal({
     const needle = query.trim().toLowerCase();
     if (!needle) return base;
     return base.filter((item) => `${item.group} ${item.label} ${item.hint ?? ''}`.toLowerCase().includes(needle));
-  }, [agents, playbooks, activeAgentId, activeTheme, sidebarOpen, zenMode, query, onNewChat, onNewWorktree, onToggleSidebar, onToggleZen, onRunPlaybook, onOpenSettings, onSelectTheme, onSelectAgent]);
+  }, [agents, playbooks, activeAgentId, activeTheme, sidebarOpen, zenMode, query, onNewChat, onNewWorktree, onOpenTasks, onToggleSidebar, onToggleZen, onRunPlaybook, onOpenSettings, onSelectTheme, onSelectAgent]);
 
   const clampedIndex = Math.min(selectedIndex, Math.max(0, items.length - 1));
 
