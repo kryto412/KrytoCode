@@ -18,6 +18,35 @@ const TABS: { id: Tier | 'all' | 'favorites' | 'recent'; label: string }[] = [
   { id: 'paid', label: 'Paid' },
 ];
 
+const ago = (at: number, now: number) => {
+  const min = Math.round((now - at) / 60_000);
+  return min < 1 ? 'just now' : min < 60 ? `${min} min ago` : min < 48 * 60 ? `${Math.round(min / 60)} h ago` : `${Math.round(min / 1440)} days ago`;
+};
+const until = (at: number, now: number) => {
+  const min = Math.max(1, Math.round((at - now) / 60_000));
+  return min < 60 ? `${min} min` : `${Math.round(min / 60)} h`;
+};
+
+/** What a model's recent replies say about it, for the dot and its tooltip. */
+export function healthLabel(health: Model['health'], now = Date.now()): { tone: 'good' | 'warn' | 'bad'; text: string } | null {
+  if (!health) return null;
+  const error = health.lastError ? ` Last error: ${health.lastError}` : '';
+  const times = health.fails === 1 ? 'once' : `${health.fails} times in a row`;
+  if (health.status === 'down') {
+    const left = health.retryAt ? `; failover skips it for ${until(health.retryAt, now)}` : '';
+    return { tone: 'bad', text: `Failed ${times}${left}. You can still pick it.${error}` };
+  }
+  if (health.status === 'flaky') return { tone: 'warn', text: `Failed ${times} lately; it will be tried again.${error}` };
+  return { tone: 'good', text: health.okAt ? `Answered ${ago(health.okAt, now)}` : 'Working' };
+}
+
+export function HealthDot({ health }: { health: Model['health'] }) {
+  const label = healthLabel(health);
+  if (!label) return null;
+  const color = label.tone === 'good' ? 'bg-good' : label.tone === 'warn' ? 'bg-warn' : 'bg-bad';
+  return <span role="img" aria-label={label.text} title={label.text} data-health={health?.status} className={`size-2 shrink-0 rounded-full ${color}`} />;
+}
+
 interface Props {
   models: Model[];
   selected: string;
@@ -115,6 +144,7 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
             <BrandMark brand={brandOf(m.provider, m.modelId).mark} size={16} />
           </span>
           <span className="brand-name min-w-0 flex-1 truncate" title={m.name}>{cleanName(m.name)}</span>
+          <HealthDot health={m.health} />
           {activeEffort && (
             <span className="shrink-0 rounded bg-sidebar px-1.5 py-0.5 text-[11px] capitalize text-muted">
               {activeEffort === 'deep' ? 'Deep think' : activeEffort}

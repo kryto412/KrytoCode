@@ -1,5 +1,5 @@
 import type { LlmProvider } from './lib/llm';
-import type { EffortLevel, Usage } from './types/ipc';
+import type { EffortLevel, ModelHealthEntry, Usage } from './types/ipc';
 
 export type { EffortLevel };
 
@@ -17,6 +17,8 @@ export interface Model {
   name: string;
   provider: LlmProvider;
   tier: Tier;
+  /** How its recent replies went; absent for a model not used yet. */
+  health?: ModelHealthEntry;
 }
 
 export interface Agent {

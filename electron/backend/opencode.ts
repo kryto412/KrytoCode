@@ -6,16 +6,10 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import type { ModelInfo } from '../../src/types/ipc.js';
 import type { Completion, CompletionRequest } from './providers.js';
+import { ModelHealth } from './health.js';
 
 export const OPENCODE_PORT = 4096;
 const START_TIMEOUT_MS = 10_000;
-/** Models that hung, ran out of quota, were retired or were unavailable when every model was tested on 2026-12-07 (test/each-model-strict.mjs). Re-run it to check whether one is back. */
-export const BROKEN_MODELS = new Set([
-  'gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.6-flash', // hung, no reply in 60s
-  'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.1-pro-preview', 'gemini-3.1-pro-preview-customtools', 'gemini-pro-latest', // quota exceeded
-  'gemini-2.5-flash-lite', // retired
-  'tidepool-alpha-free', 'gemma-4-31b-it', // unavailable or overloaded
-]);
 
 /** Order of preference when the user has not picked a model. */
 export const PREFERRED_FREE = ['big-pickle', 'flint-40b-free', 'mimo-v2.6-flash-free', 'deepseek-v4.1-flash-free', 'seaglass-alpha-free'];
@@ -69,7 +63,6 @@ class ModelError extends Error {
     super(message);
   }
 }
-const COOLDOWN_MS = 60 * 60 * 1000;
 
 /**
  * Chat only: nothing runs. OpenCode's free models answer "Free usage limit reached" to a request that lists
@@ -105,7 +98,7 @@ const NOT_FOR_CHAT = /deep-research|robotics|embed|tts|image|audio|live|veo|imag
  * Models of the providers the user has signed in to inside OpenCode. Listed models without a saved
  * credential are left out: OpenCode lists them whether or not they can answer.
  */
-export function connectedModels(all: OcModel[], credentials: { integrationID?: string; active?: boolean }[]): ModelInfo[] {
+export function connectedModels(all: OcModel[], credentials: { integrationID?: string; active?: boolean }[], isDown: (id: string) => boolean = () => false): ModelInfo[] {
   const signedIn = new Set(credentials.filter((c) => c.active !== false && c.integrationID).map((c) => c.integrationID));
   const version = (id: string) => Number(/\d+(\.\d+)?/.exec(id)?.[0] ?? 0);
   // Flash-lite answers when the bigger models are busy or out of free quota, so it leads; rolling aliases before fixed versions.
@@ -116,8 +109,9 @@ export function connectedModels(all: OcModel[], credentials: { integrationID?: s
   };
   return all
     .filter((m) => m.providerID && signedIn.has(m.providerID) && !SKIP_PROVIDERS.has(m.providerID))
-    .filter((m) => m.enabled !== false && (!m.type || m.type === 'chat') && !NOT_FOR_CHAT.test(m.id) && !BROKEN_MODELS.has(m.id))
-    .sort((a, b) => rank(a.id) - rank(b.id) || version(b.id) - version(a.id))
+    .filter((m) => m.enabled !== false && (!m.type || m.type === 'chat') && !NOT_FOR_CHAT.test(m.id))
+    // Models resting after recent failures go last, so they are neither the default nor an early fallback.
+    .sort((a, b) => Number(isDown(`${a.providerID}/${a.id}`)) - Number(isDown(`${b.providerID}/${b.id}`)) || rank(a.id) - rank(b.id) || version(b.id) - version(a.id))
     .map((m) => ({
       provider: 'opencode',
       id: `${m.providerID}/${m.id}`,
@@ -137,11 +131,12 @@ export class OpenCodeBackend {
   ready = false;
   private freeIds: string[] = [];
   private connectedIds: string[] = [];
-  /** Model id -> time it may be tried again after a free-limit or no-route answer. */
-  private readonly cooling = new Map<string, number>();
   lastError: string | null = null;
 
-  constructor(private readonly cwd: string) {}
+  /** Which models answered lately; a failed one rests before it is tried again as a fallback. */
+  constructor(private readonly cwd: string, private readonly health: ModelHealth = new ModelHealth()) {}
+
+  private isDown = (modelId: string) => this.health.isDown('opencode', modelId);
 
   private get base() {
     return `http://127.0.0.1:${this.port}`;
@@ -241,7 +236,6 @@ export class OpenCodeBackend {
     this.stop();
     this.freeIds = [];
     this.connectedIds = [];
-    this.cooling.clear();
   }
 
   /** Free models first, in preferred order. */
@@ -249,16 +243,17 @@ export class OpenCodeBackend {
     await this.start();
     // Right after boot the server answers from a small bundled snapshot whose zero-cost entries are not routable;
     // the live catalog (with the real `-free` models) lands a few seconds later, so wait for it.
-    const isFree = (m: OcModel) => m.enabled !== false && !BROKEN_MODELS.has(m.id) && (/-free$/.test(m.id) || m.id === 'big-pickle');
+    const isFree = (m: OcModel) => m.enabled !== false && (/-free$/.test(m.id) || m.id === 'big-pickle');
     let free: OcModel[] = [];
     for (let attempt = 0; attempt < 60 && !free.length; attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 250));
       free = (await this.api<OcModel[]>('/api/model?providerID=opencode')).filter(isFree);
     }
     if (!free.length) log('OpenCode listed no free models after 15s');
+    // Models resting after recent failures go last.
     const rank = (id: string) => {
       const i = PREFERRED_FREE.indexOf(id);
-      return i < 0 ? PREFERRED_FREE.length : i;
+      return (i < 0 ? PREFERRED_FREE.length : i) + (this.isDown(id) ? 100 : 0);
     };
     this.freeIds = free.map((m) => m.id).sort((a, b) => rank(a) - rank(b));
     const own: ModelInfo[] = free
@@ -277,7 +272,7 @@ export class OpenCodeBackend {
     // Only the provider name and state are read; the credential itself stays inside OpenCode.
     const credentials = await this.api<{ integrationID?: string; active?: boolean }[]>('/api/credential');
     if (!credentials.length) return [];
-    return connectedModels(await this.api<OcModel[]>('/api/model'), credentials.map(({ integrationID, active }) => ({ integrationID, active })));
+    return connectedModels(await this.api<OcModel[]>('/api/model'), credentials.map(({ integrationID, active }) => ({ integrationID, active })), this.isDown);
   }
 
   /**
@@ -287,23 +282,26 @@ export class OpenCodeBackend {
   async complete(request: CompletionRequest): Promise<Completion> {
     await this.start();
     if (!this.freeIds.length) await this.models().catch(() => []);
-    const now = Date.now();
     const upstream = modelRef(request.modelId).providerID;
     // A connected account falls back only within itself, to two of its flash models.
     const pool = upstream === 'opencode' ? this.freeIds : this.connectedIds.filter((id) => id.startsWith(`${upstream}/`) && /flash/.test(id));
-    const others = request.strict ? [] : pool.filter((id) => id !== request.modelId && (this.cooling.get(id) ?? 0) < now).slice(0, upstream === 'opencode' ? pool.length : 2);
+    const others = request.strict ? [] : pool.filter((id) => id !== request.modelId && !this.isDown(id)).slice(0, upstream === 'opencode' ? pool.length : 2);
     const order = [request.modelId, ...others];
     let lastError: unknown;
     for (const modelId of order) {
       let streamed = false;
       try {
         const note = modelId !== request.modelId ? `_${request.modelId} was unavailable, so ${modelId} answered._\n\n` : '';
-        return await this.once({ ...request, modelId, onDelta: (d) => (!streamed && note && request.onDelta?.(note), (streamed = true), request.onDelta?.(d)) });
+        const result = await this.once({ ...request, modelId, onDelta: (d) => (!streamed && note && request.onDelta?.(note), (streamed = true), request.onDelta?.(d)) });
+        this.health.succeeded('opencode', modelId);
+        return result;
       } catch (error) {
         lastError = error;
         // Any model-side failure before the first token means another free model may still answer.
+        // A hang or empty reply is the model's fault too; the server itself failing is not.
+        const modelSide = error instanceof ModelError || (error instanceof Error && /empty reply|timed? ?out|timeout/i.test(error.message));
+        if (modelSide && !request.signal?.aborted) this.health.failed('opencode', modelId, (error as Error).message);
         if (!(error instanceof ModelError) || streamed || request.signal?.aborted) throw error;
-        this.cooling.set(modelId, Date.now() + COOLDOWN_MS);
         log(`${modelId} unavailable (${error.kind}), trying next free model`);
       }
     }
