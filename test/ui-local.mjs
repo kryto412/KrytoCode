@@ -2,7 +2,7 @@
 // Run: npm run build && electron test/ui-local.mjs
 import { app, BrowserWindow } from 'electron';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -67,6 +67,12 @@ app.whenReady().then(async () => {
     assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['lmstudio', 'qwen/qwen3.5-9b'], ['openrouter', 'openrouter/free']], body);
     assert.equal(calls[0][2], 'http://127.0.0.1:1234/v1');
     assert.match(body, /ANSWER FROM FALLBACK/);
+    // The conversation is saved as a file in the data folder, not in localStorage.
+    const chatsDir = path.join(dataDir, 'chats');
+    const saved = readdirSync(chatsDir).filter((f) => f.endsWith('.json')).map((f) => readFileSync(path.join(chatsDir, f), 'utf8')).join('\n');
+    assert.match(saved, /hello there/);
+    assert.match(saved, /ANSWER FROM FALLBACK/);
+    assert.equal(await win.webContents.executeJavaScript(`localStorage.getItem('kryto.messagesByThread')`), null);
     console.log('UI: local first, then fallback OK');
     app.exit(0);
   } catch (error) {

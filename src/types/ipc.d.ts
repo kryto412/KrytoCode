@@ -378,6 +378,16 @@ export interface KrytoCodeApi {
     plan(prompt: string, options?: RunOptions): Promise<Trace>;
     run(prompt: string, options?: RunOptions): Promise<Trace>;
   };
+  /** Saved conversations, one file each in the app's data folder. Messages are kept as plain JSON. */
+  chats: {
+    load(): Promise<{ chats: Record<string, unknown[]>; migrated: boolean }>;
+    /** One-time copy of the old localStorage history; does nothing once it has run. */
+    import(all: Record<string, unknown[]>): Promise<{ imported: number; skipped: number }>;
+    search(query: string): Promise<ChatSearchHit[]>;
+    /** Fire-and-forget, so it still lands while the window is closing. */
+    save(threadId: string, messages: unknown[]): void;
+    remove(threadId: string): void;
+  };
   chat: {
     /** Resolves when the reply is complete; rejects with a readable reason. */
     send(id: string, request: ChatRequest): Promise<void>;
@@ -460,6 +470,12 @@ export interface KrytoCodeApi {
     onReady(listener: (version: string) => void): () => void;
     install(): Promise<void>;
   };
+}
+
+export interface ChatSearchHit {
+  threadId: string;
+  messageId: number;
+  snippet: string;
 }
 
 declare global {

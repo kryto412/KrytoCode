@@ -56,6 +56,13 @@ const api: KrytoCodeApi = {
     plan: (prompt, options) => call('orchestrator:plan', prompt, options),
     run: (prompt, options) => call('orchestrator:run', prompt, options),
   },
+  chats: {
+    load: () => call('chats:load'),
+    import: (all) => call('chats:import', all),
+    search: (query) => call('chats:search', query),
+    save: (threadId, messages) => ipcRenderer.send('chats:save', threadId, messages),
+    remove: (threadId) => ipcRenderer.send('chats:remove', threadId),
+  },
   chat: {
     send: async (id, request) => {
       let arrived = () => {};
