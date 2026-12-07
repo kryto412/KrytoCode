@@ -2,7 +2,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, McpServerSpec, NewTask, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
+import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, McpServerSpec, ModelsView, NewTask, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
 
 const EFFORTS = new Set<EffortLevel>(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'standard', 'deep']);
 import { matchesAllowed } from './backend/agent.js';
@@ -16,6 +16,7 @@ import { listModels } from '../src/lib/llm.js';
 import { McpManager } from './backend/mcp.js';
 import { Orchestrator } from './backend/orchestrator.js';
 import { complete, type Complete } from './backend/providers.js';
+import { ModelHealth, withHealth } from './backend/health.js';
 import { log, OpenCodeBackend, openCodeLogin } from './backend/opencode.js';
 import { openRouterQuota, QuotaTracker } from './backend/quota.js';
 import { waitForOAuthCode } from './backend/oauth.js';
@@ -54,9 +55,12 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   const checkpoints = new CheckpointManager();
   const symbols = new SymbolIndexer();
   quota.register(openRouterQuota(() => vault.get('openrouter'), fetcher));
-  const opencode = new OpenCodeBackend(path.join(dataDir, 'opencode-workspace'));
+  const health = new ModelHealth(dataDir);
+  app?.on?.('will-quit', () => health.flush());
+  const opencode = new OpenCodeBackend(path.join(dataDir, 'opencode-workspace'), health);
   // OpenCode free models need no key; every other provider keeps its direct BYOK/local path.
-  const route: Complete = (request) => (request.provider === 'opencode' ? opencode.complete(request) : completeWith(request));
+  // OpenCode records its own models' health, since it may answer with another free model.
+  const route: Complete = (request) => (request.provider === 'opencode' ? opencode.complete(request) : withHealth(health, completeWith)(request));
   const orchestrator = new Orchestrator(config, vault, quota, registry, route);
   const mcp = new McpManager();
   app?.on?.('will-quit', () => void mcp.closeAll());
@@ -64,7 +68,9 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   const broadcast = (channel: string, payload: unknown) => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload);
   };
-  const modelsChanged = () => broadcast('models:changed', registry.view());
+  const modelsView = (): ModelsView => ({ ...registry.view(), health: health.view() });
+  const modelsChanged = () => broadcast('models:changed', modelsView());
+  health.onChange = modelsChanged;
 
   const detectOllama = async () => {
     const found = await registry.detectOllama(config.data.baseUrls.ollama);
@@ -115,7 +121,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   };
   const refresh = async () => {
     await Promise.all(config.providerIds().map(syncProvider));
-    return registry.view();
+    return modelsView();
   };
 
   const runOptions = (value: unknown): RunOptions => {
@@ -171,7 +177,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     if (key) vault.set('custom', key);
     else vault.delete('custom');
     await syncProvider('custom');
-    return { config: view(), models: registry.view(), verified };
+    return { config: view(), models: modelsView(), verified };
   });
 
   handle('local:status', () => localHub.status());
@@ -267,16 +273,16 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     registry.setModels(entry.id, entry.models);
     registry.setError(entry.id, null);
     modelsChanged();
-    return { config: view(), models: registry.view(), verified };
+    return { config: view(), models: modelsView(), verified };
   });
   handle('providers:opencode-login', (account) => openCodeLogin(String(account)));
   handle('providers:opencode-refresh', async () => {
     opencode.restart();
     await syncProvider('opencode');
-    return registry.view();
+    return modelsView();
   });
 
-  handle('models:list', () => registry.view());
+  handle('models:list', () => modelsView());
   handle('models:refresh', refresh);
   handle('openrouter:syncFree', syncFree);
   handle('local:detectOllama', detectOllama);

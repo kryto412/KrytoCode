@@ -73,6 +73,21 @@ app.whenReady().then(async () => {
     assert.match(saved, /hello there/);
     assert.match(saved, /ANSWER FROM FALLBACK/);
     assert.equal(await win.webContents.executeJavaScript(`localStorage.getItem('kryto.messagesByThread')`), null);
+    // Health is learned from the reply: the model that failed rests, the one that answered is marked ok.
+    const health = (await win.webContents.executeJavaScript(`window.krytocode.models.list()`)).health;
+    assert.equal(health['lmstudio:qwen/qwen3.5-9b'].status, 'down');
+    assert.match(health['lmstudio:qwen/qwen3.5-9b'].lastError, /HTTP 500/);
+    assert.equal(health['openrouter:openrouter/free'].status, 'ok');
+    // The picker shows it as a dot with the reason in its tooltip.
+    const dots = await win.webContents.executeJavaScript(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      await wait(300);
+      [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Model:'))?.click();
+      await wait(500);
+      return [...document.querySelectorAll('[data-health]')].map((d) => [d.dataset.health, d.getAttribute('title')]);
+    })()`);
+    assert.ok(dots.some(([status, title]) => status === 'down' && /Failed once/.test(title)), JSON.stringify(dots));
+    assert.ok(dots.some(([status, title]) => status === 'ok' && /Answered/.test(title)), JSON.stringify(dots));
     console.log('UI: local first, then fallback OK');
     app.exit(0);
   } catch (error) {

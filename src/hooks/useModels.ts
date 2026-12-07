@@ -30,10 +30,14 @@ export function useModels({ catalog, prefs, setPrefs, setToast }: Deps) {
     name: m.name,
     provider: m.provider,
     tier: m.local ? 'local' : m.free ? 'free' : 'paid',
+    health: catalog.health?.[`${m.provider}:${m.id}`],
   }));
   const models = allModels.filter((m) => !prefs.disabledProviders.includes(m.provider) && !(prefs.hiddenModelIds ?? []).includes(m.id));
   const agent = agents.find((a) => a.id === agentId) ?? agents[0];
-  const model: Model | undefined = models.find((m) => m.id === agent.modelId) ?? models.find((m) => m.id === 'kilo:kilo-auto/free') ?? models.find((m) => m.tier === 'local') ?? models.find((m) => m.tier === 'free') ?? models[0];
+  // With no pick of the user's, a model resting after failures is not the default.
+  const up = models.filter((m) => m.health?.status !== 'down');
+  const model: Model | undefined =
+    models.find((m) => m.id === agent.modelId) ?? up.find((m) => m.id === 'kilo:kilo-auto/free') ?? up.find((m) => m.tier === 'local') ?? up.find((m) => m.tier === 'free') ?? up[0] ?? models[0];
   const compareModel: Model | undefined = models.find((m) => m.id === compareModelId) ?? models.find((m) => m.id !== model?.id) ?? model;
 
   const hideModel = (id: string) => {

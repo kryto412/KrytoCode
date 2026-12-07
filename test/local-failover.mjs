@@ -62,8 +62,15 @@ const listed = [
   { id: 'qwen/qwen3.5-9b', providerID: 'lmstudio' },
 ];
 const connected = connectedModels(listed, [{ integrationID: 'google', active: true }, { integrationID: 'lmstudio', active: true }]);
-assert.deepEqual(connected.map((x) => [x.id, x.free]), [['google/gemini-flash-lite-latest', true], ['google/gemini-3.5-flash-lite', true]]);
-assert.ok(!connected.some((x) => /gemini-3.6-flash|gemini-flash-latest/.test(x.id)), 'broken models stay hidden');
+assert.deepEqual(connected.map((x) => [x.id, x.free]), [
+  ['google/gemini-flash-lite-latest', true],
+  ['google/gemini-flash-latest', true],
+  ['google/gemini-3.5-flash-lite', true],
+  ['google/gemini-3.6-flash', true],
+]);
+// A model resting after failures goes last instead of being hidden by a fixed list.
+const resting = connectedModels(listed, [{ integrationID: 'google', active: true }], (id) => id === 'google/gemini-flash-lite-latest');
+assert.equal(resting.at(-1).id, 'google/gemini-flash-lite-latest');
 assert.deepEqual(modelRef('google/gemini-flash-latest'), { providerID: 'google', id: 'gemini-flash-latest' });
 assert.deepEqual(modelRef('big-pickle'), { providerID: 'opencode', id: 'big-pickle' });
 assert.ok(isFreeModel('opencode', 'google/x') && isFreeModel('opencode', 'big-pickle') && !isFreeModel('opencode', 'anthropic/x'));

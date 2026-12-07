@@ -8,7 +8,7 @@ import Icon, { type IconName } from '../Icon';
 import Menu from './Menu';
 import { BrandMark, TierTag } from '../Brand';
 import { brandOf, cleanName } from '../../lib/brand';
-import ModelList from './ModelList';
+import ModelList, { HealthDot } from './ModelList';
 import CheckCommandField from './CheckCommandField';
 import QuotaRing, { type ContextXRay } from './QuotaRing';
 
@@ -649,6 +649,7 @@ export default function Composer(props: Props) {
                 )}
                 <span className="max-w-[130px] truncate sm:max-w-[190px]">{model ? cleanName(modelName) : modelName}</span>
                 {model && <TierTag tier={model.tier} className="hidden sm:inline-flex" />}
+                {model?.health && model.health.status !== 'ok' && <HealthDot health={model.health} />}
                 {activeEffort && (
                   <span className="hidden shrink-0 rounded bg-raised px-1.5 py-0.5 text-[11px] text-muted sm:inline">{activeEffort}</span>
                 )}

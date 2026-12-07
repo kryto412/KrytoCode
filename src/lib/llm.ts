@@ -75,6 +75,60 @@ export interface Connection {
 
 export type EffortLevel = 'auto' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'standard' | 'deep';
 
+/**
+ * How a Claude model takes its thinking setting.
+ * - 'budget': Claude 4.5 and older. `thinking: {type: 'enabled', budget_tokens}`.
+ * - 'adaptive': Claude 4.6 and newer (Opus/Sonnet 4.6+, Opus 4.7/4.8, every Claude 5 model, Fable, Mythos).
+ *   `thinking: {type: 'adaptive'}` plus `output_config.effort`; these reject budget_tokens with a 400.
+ * Ids we can't read (new names) are treated as adaptive, since every current model takes it.
+ */
+export type ClaudeThinkingStyle = 'budget' | 'adaptive';
+
+export function claudeVersion(modelId: string): number | null {
+  const id = modelId.toLowerCase();
+  // claude-opus-4-5, claude-sonnet-4.6, claude-haiku-5-5, anthropic/claude-opus-4.8 ... (a date suffix is not a minor version)
+  const m = id.match(/claude-(?:opus|sonnet|haiku)-(\d+)(?:[.-](\d{1,2})(?!\d))?/) ?? id.match(/claude-(\d+)(?:[.-](\d{1,2})(?!\d))?-(?:opus|sonnet|haiku)/);
+  if (!m) return null;
+  return Number(m[1]) + (m[2] ? Number(m[2]) / 10 : 0);
+}
+
+export function claudeThinkingStyle(modelId: string): ClaudeThinkingStyle {
+  if (/fable|mythos/i.test(modelId)) return 'adaptive';
+  const v = claudeVersion(modelId);
+  return v !== null && v < 4.6 ? 'budget' : 'adaptive';
+}
+
+/** Effort levels the Anthropic API accepts for a model ('auto' leaves the model's own default). */
+export function claudeEffortLevels(modelId: string): EffortLevel[] {
+  if (claudeThinkingStyle(modelId) === 'budget') return ['auto', 'low', 'medium', 'high', 'max'];
+  const v = claudeVersion(modelId);
+  // xhigh arrived with Opus 4.7.
+  return v !== null && v < 4.7 ? ['auto', 'low', 'medium', 'high', 'max'] : ['auto', 'low', 'medium', 'high', 'xhigh', 'max'];
+}
+
+/** The thinking, effort and max_tokens fields of an Anthropic Messages request. */
+export function claudeThinkingParams(modelId: string, effort: EffortLevel | undefined, withTools: boolean): Record<string, unknown> {
+  // A tool call carries whole files in write_file, so tool turns get room for them.
+  const toolRoom = withTools ? 32_000 : 0;
+  if (claudeThinkingStyle(modelId) === 'budget') {
+    const budgetMap: Partial<Record<EffortLevel, number>> = { low: 2048, medium: 8192, high: 16384, xhigh: 32768, max: 32768 };
+    const budget = effort ? budgetMap[effort] : undefined;
+    return {
+      max_tokens: Math.max(budget ? budget + 4096 : 4096, toolRoom),
+      ...(budget ? { thinking: { type: 'enabled', budget_tokens: budget } } : {}),
+    };
+  }
+  const allowed = claudeEffortLevels(modelId);
+  const level = effort === 'xhigh' && !allowed.includes('xhigh') ? 'max' : effort;
+  const set = !!level && level !== 'auto' && allowed.includes(level);
+  // Thinking counts toward max_tokens and is on by default on Claude 5 models, so leave it room.
+  // Requests stream, so a large cap costs nothing unless it is used.
+  return {
+    max_tokens: set && (level === 'xhigh' || level === 'max') ? 64_000 : 32_000,
+    ...(set ? { thinking: { type: 'adaptive' }, output_config: { effort: level } } : {}),
+  };
+}
+
 export interface StreamRequest extends Connection {
   modelId: string;
   system: string;
@@ -488,16 +542,12 @@ export async function streamChat(req: StreamRequest): Promise<StreamResult> {
       if (chunk.done) result.usage = { input: chunk.prompt_eval_count ?? 0, output: chunk.eval_count ?? 0 };
     }
   } else if (provider === 'anthropic') {
-    const budgetMap: Partial<Record<EffortLevel, number>> = { low: 2048, medium: 8192, high: 16384, max: 32768 };
-    const budget = req.effort ? budgetMap[req.effort] : undefined;
     const body: Record<string, unknown> = {
       model: modelId,
-      // A tool call carries whole files in write_file, so tool turns get room for them.
-      max_tokens: Math.max(budget ? budget + 4096 : 4096, tools ? 32_000 : 0),
       system,
       messages: anthropicMessages(messages),
       stream: true,
-      ...(budget ? { thinking: { type: 'enabled', budget_tokens: budget } } : {}),
+      ...claudeThinkingParams(modelId, req.effort, !!tools),
       ...(tools ? { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) } : {}),
     };
     // Every content block is kept, so thinking signatures and tool_use ids go back unchanged next turn.
