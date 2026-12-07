@@ -455,6 +455,11 @@ export interface KrytoCodeApi {
   clipboard: {
     readText(): Promise<string>;
   };
+  /** A newer version from GitHub Releases, downloaded in the background (installed build only). */
+  updates: {
+    onReady(listener: (version: string) => void): () => void;
+    install(): Promise<void>;
+  };
 }
 
 declare global {

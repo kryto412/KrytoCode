@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { QuickAskPayload } from '../src/types/ipc.js';
 import { registerIpc } from './ipc.js';
+import { startAutoUpdate } from './updater.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const indexHtml = path.join(here, '../../dist/index.html');
@@ -165,6 +166,7 @@ app.whenReady().then(() => {
   });
   createWindow();
   createQuickAskWindow();
+  startAutoUpdate(() => mainWin);
   registerQuickAskShortcut(activeShortcut);
   void refresh(); // detect Ollama and sync model lists without delaying the window
   setInterval(() => void refresh(), SIX_HOURS_MS).unref();

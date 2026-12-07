@@ -35,6 +35,17 @@ npm run build:win
 
 The installer and the portable `.exe` are written to `release/`.
 
+## Release an update
+
+Installed copies update themselves from GitHub Releases (the portable `.exe` does not).
+
+1. Bump `version` in `package.json`, commit and push.
+2. `git tag v0.2.0 && git push origin v0.2.0` (the tag must match the version).
+
+The Release workflow builds the installer on Windows and publishes it. Running copies check every four hours, download in the background, show a "Restart to update" button, and install on the next quit.
+
+For sign-in to work in released builds, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as repository variables (Settings > Secrets and variables > Actions > Variables).
+
 ## Optional sign-in
 
 Copy `.env.example` to `.env` and fill in your Supabase URL and public anon key. Never use the `service_role` key.

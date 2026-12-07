@@ -36,6 +36,7 @@ import { useQueue, useQueueDrain } from './hooks/useQueue';
 import { useReplyRunner, type PendingReply } from './hooks/useReplyRunner';
 import { useScratchpad } from './hooks/useScratchpad';
 import { useToast } from './hooks/useToast';
+import { useUpdateNotice } from './hooks/useUpdateNotice';
 import { useWorktrees } from './hooks/useWorktrees';
 import { contextXray } from './lib/contextXray';
 import type { SymbolInfo } from './types/ipc';
@@ -69,6 +70,7 @@ function MainApp() {
   const { approvals, answerApproval } = useApprovals();
   const { questions, answerQuestion } = useQuestions();
   const [toast, setToast] = useToast();
+  useUpdateNotice(setToast);
   const { agents, setAgents, agentId, setAgentId, agent, models, model, compareModel, setCompareModelId, hideModel } = useModels({ catalog, prefs, setPrefs, setToast });
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
   const { diffModal, setDiffModal, openCheckpointDiff, revertCheckpoint } = useCheckpoints({ activeId, setStatus, setToast });
