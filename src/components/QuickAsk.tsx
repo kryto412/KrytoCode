@@ -42,8 +42,9 @@ export default function QuickAsk() {
       name: m.name,
       provider: m.provider,
       tier: m.local ? 'local' : m.free ? 'free' : 'paid',
+      health: catalog.health?.[`${m.provider}:${m.id}`],
     }));
-  const model = models.find((m) => m.tier === 'free') ?? models[0];
+  const model = models.find((m) => m.tier === 'free' && m.health?.status !== 'down') ?? models.find((m) => m.tier === 'free') ?? models[0];
 
   const ask = async () => {
     const q = prompt.trim();

@@ -1,5 +1,5 @@
 // One interface for both builds: desktop goes through the Electron preload, web calls providers directly.
-import type { KrytoCodeApi, AgentRun, CustomProviderConfig, EffortLevel, ModelsView, Usage } from '../types/ipc';
+import type { KrytoCodeApi, AgentRun, CustomProviderConfig, EffortLevel, ModelHealthEntry, ModelsView, Usage } from '../types/ipc';
 import { displayName, isChatModel, listModels, streamChat, type ChatTurn, type LlmModel, type LlmProvider } from './llm';
 
 export const PROVIDER_NAMES: Record<LlmProvider, string> = {
@@ -33,6 +33,8 @@ export interface Catalog {
   errors: Partial<Record<LlmProvider, string>>;
   /** Providers with a saved key. */
   keys: LlmProvider[];
+  /** How each model's recent replies went, keyed `provider:modelId`. Desktop only. */
+  health?: Record<string, ModelHealthEntry>;
 }
 
 export interface Request {
@@ -58,7 +60,7 @@ export interface Platform {
   chat(request: Request, onDelta: (text: string) => void, signal: AbortSignal): Promise<Usage | null>;
 }
 
-function catalog(byProvider: ModelsView['models'], errors: Catalog['errors'], keys: LlmProvider[]): Catalog {
+function catalog(byProvider: ModelsView['models'], errors: Catalog['errors'], keys: LlmProvider[], health?: ModelsView['health']): Catalog {
   const added = (Object.keys(byProvider) as LlmProvider[]).filter((p) => p.startsWith('md:'));
   const models = [...ORDER, ...added].flatMap((provider) => {
     // These need a saved key to answer (OpenRouter too, even for its free models), so they appear only once one exists.
@@ -69,7 +71,7 @@ function catalog(byProvider: ModelsView['models'], errors: Catalog['errors'], ke
     const auto = { provider, id: 'openrouter/free', name: 'OpenRouter Free (auto)', free: true, local: false, coding: false };
     return [auto, ...list.filter((m) => m.id !== auto.id)];
   });
-  return { models: models.map((m) => ({ ...m, name: displayName(m.name) })), errors, keys };
+  return { models: models.map((m) => ({ ...m, name: displayName(m.name) })), errors, keys, health };
 }
 
 function desktop(api: KrytoCodeApi): Platform {
@@ -77,7 +79,7 @@ function desktop(api: KrytoCodeApi): Platform {
     const [models, config] = await Promise.all([view ?? api.models.list(), api.config.get()]);
     // Catalog providers are named at runtime.
     for (const [id, entry] of Object.entries(config.catalog ?? {})) PROVIDER_NAMES[id as LlmProvider] = entry!.name;
-    return catalog(models.models, models.errors, Object.keys(config.keys) as LlmProvider[]);
+    return catalog(models.models, models.errors, Object.keys(config.keys) as LlmProvider[], models.health);
   };
   return {
     kind: 'desktop',

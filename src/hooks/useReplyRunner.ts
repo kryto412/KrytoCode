@@ -66,7 +66,8 @@ export function useReplyRunner({
       if (extra.names.length) patch(threadId, replyId, (m) => ({ ...m, skills: [...(m.skills ?? []), ...extra.names] }));
       if (rules.files.length) patch(threadId, replyId, (m) => ({ ...m, rules: rules.files.map((f) => f.name) }));
       const ready: Request = { ...request, system: `${request.system}${rules.text}${extra.text}` };
-      const freeFallbacks = fallbackOrder(models, request);
+      // Models resting after recent failures are skipped; they come back on their own once the rest is over.
+      const freeFallbacks = fallbackOrder(models.filter((m) => m.health?.status !== 'down'), request);
       const failures: string[] = [];
 
       // With a workspace attached on desktop, the model can read, search, edit and run commands there.

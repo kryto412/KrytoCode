@@ -47,6 +47,21 @@ export interface ModelsView {
   lmstudioUrl?: string;
   /** Why a provider's last sync failed. */
   errors: Partial<Record<ProviderId, string>>;
+  /** Learned from replies, keyed `provider:modelId`. Models never used are absent. */
+  health?: Record<string, ModelHealthEntry>;
+}
+
+/** ok: last reply worked. flaky: failed lately, may be tried again. down: resting after failures until retryAt. */
+export type ModelHealthStatus = 'ok' | 'flaky' | 'down';
+
+export interface ModelHealthEntry {
+  status: ModelHealthStatus;
+  /** Failures in a row; 0 after a reply that worked. */
+  fails: number;
+  okAt?: number;
+  failedAt?: number;
+  retryAt?: number;
+  lastError?: string;
 }
 
 export interface ChatRequest extends ModelRef {
