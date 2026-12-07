@@ -19,7 +19,7 @@ const ws = realpathSync(mkdtempSync(path.join(tmpdir(), 'kc-mcp-')));
 assert.deepEqual(parseCommand(`A=1 B="x y" npx -y "my server" 'q'`), { command: 'npx', args: ['-y', 'my server', 'q'], env: { A: '1', B: 'x y' } });
 assert.throws(() => parseCommand('npx "open'), /unclosed quote/);
 assert.equal(exposedName('My Server!', 'get.thing'), 'mcp__My_Server__get_thing');
-assert.ok(exposedName('s'.repeat(80), 't').length <= 64);
+assert.ok(exposedName('s'.repeat(80), 't').length <= 63);
 
 // An HTTP server (stateless Streamable HTTP).
 const http = createServer(async (req, res) => {

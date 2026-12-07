@@ -15,7 +15,7 @@ const MAX_TOOLS_PER_SERVER = 60;
 const MAX_RESULT = 20_000;
 
 export interface McpTool {
-  /** Name the model uses: mcp__<server>__<tool>, at most 64 characters of [A-Za-z0-9_-]. */
+  /** Name the model uses: mcp__<server>__<tool>, at most 63 characters of [A-Za-z0-9_-] (Gemini's limit). */
   name: string;
   server: string;
   /** The tool's own name on its server. */
@@ -40,7 +40,7 @@ const safe = (text: string) => text.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_
 
 export function exposedName(server: string, tool: string): string {
   const name = `mcp__${safe(server)}__${safe(tool)}`;
-  return name.length <= 64 ? name : name.slice(0, 64);
+  return name.slice(0, 63); // Gemini allows 63; OpenAI and Anthropic 64
 }
 
 /**
