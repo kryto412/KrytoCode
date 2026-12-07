@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import type { ToolSpec, ToolUse } from '../../src/lib/llm.js';
 import type { AgentPermission, ApprovalRequest, AskQuestion } from '../../src/types/ipc.js';
 import { atomicWriteFileSync } from './store.js';
 
@@ -70,6 +71,86 @@ Rules:
 - Read a file before editing it. Prefer edit_file over write_file for existing files.
 - Put tag values on their own lines exactly as they should appear; do not escape them.
 - After the tool results arrive, continue. When the task is done, reply normally with no tool_call block and summarise what you changed.`;
+
+const str = (description: string) => ({ type: 'string', description });
+const int = (description: string) => ({ type: 'integer', description });
+const schema = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', properties, required });
+
+/** The same tools as TOOLS_PROMPT, for models with native function calling. */
+export const TOOL_SPECS: ToolSpec[] = [
+  {
+    name: 'read_file',
+    description: `Read a file. Returns numbered lines (at most ${MAX_READ_LINES} per call).`,
+    parameters: schema({ path: str('Path relative to the project root'), start_line: int('First line, from 1'), end_line: int('Last line') }, ['path']),
+  },
+  {
+    name: 'list_files',
+    description: 'List files and folders two levels deep.',
+    parameters: schema({ path: str('Folder relative to the project root; default "."') }, []),
+  },
+  {
+    name: 'search',
+    description: 'Search file contents for plain text (case-insensitive). Returns matching lines as file:line.',
+    parameters: schema({ pattern: str('Text to find'), path: str('Folder to search; default "."') }, ['pattern']),
+  },
+  {
+    name: 'edit_file',
+    description: 'Replace exact text that appears once in a file. Read the file first.',
+    parameters: schema({ path: str('File path'), old: str('Exact existing text, appearing once'), new: str('Replacement text') }, ['path', 'old', 'new']),
+  },
+  {
+    name: 'write_file',
+    description: 'Create a file or overwrite a whole file. Prefer edit_file for existing files.',
+    parameters: schema({ path: str('File path'), content: str('The whole file content') }, ['path', 'content']),
+  },
+  {
+    name: 'run_command',
+    description: 'Run one shell command on one line in the project root (2 minute limit) and return its output.',
+    parameters: schema({ command: str('The command') }, ['command']),
+  },
+  {
+    name: 'ask_user',
+    description:
+      'Ask the user up to 4 multiple-choice questions when a decision is genuinely theirs. Put your recommendation first. The user can also type their own answer. Returns the answers.',
+    parameters: schema(
+      {
+        questions: {
+          type: 'array',
+          description: 'One to four questions',
+          items: schema(
+            {
+              question: str('The question'),
+              header: str('Short label, at most 14 characters'),
+              multiSelect: { type: 'boolean', description: 'Allow more than one answer' },
+              options: {
+                type: 'array',
+                description: 'Two to four options',
+                items: schema({ label: str('Option text'), description: str('Why pick it') }, ['label']),
+              },
+            },
+            ['question', 'options'],
+          ),
+        },
+      },
+      ['questions'],
+    ),
+  },
+];
+
+export const NATIVE_TOOLS_PROMPT = `
+You can work directly in the user's project with the tools provided (paths are relative to the project root).
+Read a file before editing it, and prefer edit_file over write_file for existing files.
+When the task is done, reply normally without calling a tool and summarise what you changed.`;
+
+/** A native tool call in the shape runTool takes: every argument as text, as the tag protocol gives them. */
+export function fromToolUse(use: ToolUse): ToolCall {
+  const args: Record<string, string> = {};
+  for (const [key, value] of Object.entries(use.input)) {
+    if (value === undefined || value === null) continue;
+    args[key] = typeof value === 'string' ? value : JSON.stringify(value);
+  }
+  return { name: use.name, args };
+}
 
 /** Parses every complete tool_call block in a reply. */
 export function parseToolCalls(text: string): ToolCall[] {
