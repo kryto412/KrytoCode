@@ -1,5 +1,5 @@
 // Sandboxed preload: exposes a fixed API, never ipcRenderer itself.
-import type { KrytoCodeApi, ApprovalRequest, DownloadProgress, ModelsView, ProviderQuota, QuestionRequest, QuickAskPayload, Usage } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
+import type { KrytoCodeApi, ApprovalRequest, DownloadProgress, ModelCheckProgress, ModelsView, ProviderQuota, QuestionRequest, QuickAskPayload, Usage } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
 import electron = require('electron');
 
 const { contextBridge, ipcRenderer } = electron;
@@ -41,6 +41,13 @@ const api: KrytoCodeApi = {
       const forward = (_event: unknown, models: ModelsView) => listener(models);
       ipcRenderer.on('models:changed', forward);
       return () => void ipcRenderer.removeListener('models:changed', forward);
+    },
+    check: (items) => call('models:check', items),
+    cancelCheck: () => call('models:check-cancel'),
+    onCheckProgress: (listener) => {
+      const forward = (_event: unknown, progress: ModelCheckProgress) => listener(progress);
+      ipcRenderer.on('models:check-progress', forward);
+      return () => void ipcRenderer.removeListener('models:check-progress', forward);
     },
   },
   keys: {

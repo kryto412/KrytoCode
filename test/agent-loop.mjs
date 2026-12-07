@@ -12,7 +12,7 @@ writeFileSync(path.join(ws, 'hello.txt'), 'hello world\nsecond line\n');
 
 const script = [
   'I will read it first.\n<tool_call name="read_file">\n<path>\nhello.txt\n</path>\n</tool_call>',
-  'Now the edit.<tool_call name="edit_file">\n<path>\nhello.txt\n</path>\n<old>\nhello world\n</old>\n<new>\nhello KrytoCode\n</new>\n</tool_call>',
+  'Now the edit.<tool_call name="edit_file">\n<path>\nhello.txt\n</path>\n<old>\nhello world\n</old>\n<new>\nhello $& KrytoCode\n</new>\n</tool_call>',
   '<tool_call name="run_command">\n<command>\nnode -e "console.log(6*7)"\n</command>\n</tool_call>',
   '<tool_call name="write_file">\n<path>\n../escape.txt\n</path>\n<content>\nx\n</content>\n</tool_call>',
   'Done: changed hello.txt and checked the command output.',
@@ -47,7 +47,7 @@ await orchestrator.agentChat(
   (t) => (streamed += t),
 );
 
-assert.equal(readFileSync(path.join(ws, 'hello.txt'), 'utf8'), 'hello KrytoCode\nsecond line\n');
+assert.equal(readFileSync(path.join(ws, 'hello.txt'), 'utf8'), 'hello $& KrytoCode\nsecond line\n'); // `$&` stays literal
 assert.ok(!streamed.includes('<tool_call'), 'raw tool_call tags must not reach the chat');
 assert.match(streamed, /I will read it first\./);
 assert.match(streamed, /<tool>read_file hello\.txt:1-3<\/tool>/);

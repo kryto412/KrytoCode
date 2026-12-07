@@ -18,7 +18,11 @@ export function useModels({ catalog, prefs, setPrefs, setToast }: Deps) {
   const [storedAgents, setAgents] = useStored<Agent[]>('kryto.agents', AGENTS);
   const validStored = storedAgents.filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string');
   const agents: Agent[] = [
-    ...AGENTS.map((b) => ({ ...b, modelId: validStored.find((s) => s.id === b.id)?.modelId ?? b.modelId })),
+    ...AGENTS.map((b) => {
+      // A built-in keeps its id and name; the user may change its instructions, model and permission.
+      const saved = validStored.find((s) => s.id === b.id);
+      return { ...b, modelId: saved?.modelId ?? b.modelId, about: saved?.about?.trim() ? saved.about : b.about, permission: saved?.permission };
+    }),
     ...validStored.filter((s) => !AGENTS.some((b) => b.id === s.id)),
   ];
   const [agentId, setAgentId] = useState(AGENTS[0].id);
@@ -32,8 +36,12 @@ export function useModels({ catalog, prefs, setPrefs, setToast }: Deps) {
     tier: m.local ? 'local' : m.free ? 'free' : 'paid',
     health: catalog.health?.[`${m.provider}:${m.id}`],
   }));
-  const models = allModels.filter((m) => !prefs.disabledProviders.includes(m.provider) && !(prefs.hiddenModelIds ?? []).includes(m.id));
+  // Every model the user has not switched off, including ones resting after failures (Settings checks these too).
+  const enabled = allModels.filter((m) => !prefs.disabledProviders.includes(m.provider) && !(prefs.hiddenModelIds ?? []).includes(m.id));
   const agent = agents.find((a) => a.id === agentId) ?? agents[0];
+  // The picker keeps only models that work; resting ones come back when their rest ends or a check passes.
+  // The model the user picked stays, so a reply never silently switches to another one.
+  const models = prefs.showRestingModels ? enabled : enabled.filter((m) => m.health?.status !== 'down' || m.id === agent.modelId);
   // With no pick of the user's, a model resting after failures is not the default.
   const up = models.filter((m) => m.health?.status !== 'down');
   const model: Model | undefined =
@@ -55,5 +63,5 @@ export function useModels({ catalog, prefs, setPrefs, setToast }: Deps) {
     });
   };
 
-  return { agents, setAgents, agentId, setAgentId, agent, models, model, compareModel, setCompareModelId, hideModel };
+  return { agents, setAgents, agentId, setAgentId, agent, enabled, models, model, compareModel, setCompareModelId, hideModel };
 }

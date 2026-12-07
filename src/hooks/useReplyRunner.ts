@@ -3,6 +3,7 @@ import type { QueuedItem } from '../components/composer/QueuedMessagesCard';
 import { folderSkills } from '../components/settings/catalog';
 import { projectRules } from '../lib/rules';
 import { fallbackOrder, shouldFailover } from '../lib/failover';
+import { effectivePermission } from '../lib/roles';
 import { platform, PROVIDER_NAMES, type Request } from '../lib/platform';
 import type { Agent, Message, Model, Prefs, Thread } from '../types';
 import type { ToastState } from './useToast';
@@ -72,7 +73,7 @@ export function useReplyRunner({
 
       // With a workspace attached on desktop, the model can read, search, edit and run commands there.
       let currentReq: Request =
-        ws && window.krytocode?.agent ? { ...ready, agent: { workspaceDir: ws, messageId: replyId, permission: prefs.permission, mcpServers: prefs.customMcps } } : ready;
+        ws && window.krytocode?.agent ? { ...ready, agent: { workspaceDir: ws, messageId: replyId, permission: effectivePermission(prefs.permission, agent.permission), mcpServers: prefs.customMcps } } : ready;
       for (let attempt = 0; ; attempt++) {
         // Once text or a tool line has arrived, another model must not start over on top of it.
         let streamed = false;

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Message } from '../types';
+import { StreamCursor } from './Flair';
 import Icon from './Icon';
 import Markdown from './Markdown';
 import { costOf, formatUsd, priceOf } from '../lib/pricing';
@@ -253,6 +254,7 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
       ) : (
         <Body text={cleanText} onPin={onPin} />
       )}
+      {!mine && busy && cleanText && message.provider && <StreamCursor provider={message.provider} modelId={message.modelId} />}
       {!mine && Boolean(message.skills?.length) && <p className="mt-1 text-xs text-muted">Skills used: {message.skills!.join(', ')}</p>}
       {!mine && Boolean(message.rules?.length) && <p className="mt-1 text-xs text-muted">Project rules: {message.rules!.join(', ')}</p>}
       <div

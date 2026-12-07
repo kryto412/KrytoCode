@@ -78,7 +78,7 @@ app.whenReady().then(async () => {
     assert.equal(health['lmstudio:qwen/qwen3.5-9b'].status, 'down');
     assert.match(health['lmstudio:qwen/qwen3.5-9b'].lastError, /HTTP 500/);
     assert.equal(health['openrouter:openrouter/free'].status, 'ok');
-    // The picker shows it as a dot with the reason in its tooltip.
+    // The picker keeps only working models: the resting one is gone, the one that answered has a dot.
     const dots = await win.webContents.executeJavaScript(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       await wait(300);
@@ -86,7 +86,7 @@ app.whenReady().then(async () => {
       await wait(500);
       return [...document.querySelectorAll('[data-health]')].map((d) => [d.dataset.health, d.getAttribute('title')]);
     })()`);
-    assert.ok(dots.some(([status, title]) => status === 'down' && /Failed once/.test(title)), JSON.stringify(dots));
+    assert.ok(!dots.some(([status]) => status === 'down'), JSON.stringify(dots));
     assert.ok(dots.some(([status, title]) => status === 'ok' && /Answered/.test(title)), JSON.stringify(dots));
     console.log('UI: local first, then fallback OK');
     app.exit(0);

@@ -481,7 +481,8 @@ export async function runTool(call: ToolCall, ctx: ToolContext): Promise<ToolOut
         return { result: 'The user declined this edit.', summary: `edit_file ${rel} · declined` };
       }
       ctx.beforeWrite(rel);
-      atomicWriteFileSync(full, text.replace(oldText, newText), 0o644);
+      // A function replacement keeps `$&`, `$'` and `$1` in the new code literal.
+      atomicWriteFileSync(full, text.replace(oldText, () => newText), 0o644);
       return { result: `Edited ${rel}.`, summary: `edit_file ${rel}` };
     }
     case 'write_file': {

@@ -1,0 +1,82 @@
+# Bug Watch: a free 24/7 bug hunter for KrytoCode (scripts/bug-watch.mjs).
+# Every 2 hours it builds, runs the tests and an npm audit, and has free AI models review the next slice of the code,
+# with a second model confirming each finding. On a push to main it reviews the files that changed instead.
+# The latest report is kept in one open issue labelled "bug-watch"; it comments there (which notifies you)
+# only when a check fails or a new finding appears. No API key or secret is needed.
+name: Bug Watch
+
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  push:
+    branches: [main]
+    paths: ['src/**', 'electron/**', 'scripts/**', 'test/**', 'package*.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: bug-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Virtual screen and keyring for the Electron tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb dbus-x11 gnome-keyring >/dev/null
+
+      - name: Find the report issue
+        id: issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create bug-watch --color d73a4a --description "Bug Watch reports" --force >/dev/null
+          number="$(gh issue list --label bug-watch --state open --limit 1 --json number -q '.[0].number')"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          if [ -n "$number" ]; then gh issue view "$number" --json body -q .body > previous.md; else : > previous.md; fi
+
+      - name: Files changed by this push
+        id: changed
+        if: github.event_name == 'push'
+        run: |
+          files="$(git diff --name-only '${{ github.event.before }}' '${{ github.sha }}' -- src electron 2>/dev/null | grep -E '\.(ts|tsx|mjs|cts)$' | grep -v '\.d\.ts$' | head -n 12 | paste -sd, -)" || files=""
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+      - name: Run Bug Watch
+        id: watch
+        env:
+          BUGWATCH_ELECTRON: '1'
+          FILES: ${{ steps.changed.outputs.files }}
+        run: |
+          if [ -n "$FILES" ]; then node scripts/bug-watch.mjs --previous previous.md --files "$FILES"
+          else node scripts/bug-watch.mjs --previous previous.md; fi
+
+      - name: Update the report issue
+        if: always() && steps.watch.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.issue.outputs.number }}
+          NEW: ${{ steps.watch.outputs.new }}
+          FAILED: ${{ steps.watch.outputs.failed }}
+        run: |
+          head -c 60000 bug-watch-report.md > body.md
+          if [ -z "$NUMBER" ]; then
+            gh issue create --title "Bug Watch report" --label bug-watch --body-file body.md
+          else
+            gh issue edit "$NUMBER" --body-file body.md
+            if [ "${NEW:-0}" != "0" ] || [ "${FAILED:-0}" != "0" ]; then
+              gh issue comment "$NUMBER" --body "Bug Watch: ${FAILED:-0} failing check(s), ${NEW:-0} new finding(s). Details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            fi
+          fi

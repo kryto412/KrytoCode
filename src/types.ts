@@ -1,4 +1,5 @@
 import type { LlmProvider } from './lib/llm';
+import type { Role } from './lib/roles';
 import type { EffortLevel, ModelHealthEntry, Usage } from './types/ipc';
 
 export type { EffortLevel };
@@ -26,6 +27,8 @@ export interface Agent {
   name: string;
   about: string;
   modelId: string;
+  /** Caps the session's permission for this agent: it can only make it stricter. */
+  permission?: 'edit' | 'ask' | 'read';
 }
 
 export interface Message {
@@ -74,6 +77,12 @@ export interface Prefs {
   /** Keyed by built-in skill id, or by SKILL.md path for folder skills. */
   skillModes: Record<string, SkillMode>;
   freeFailover: boolean;
+  /** Orchestrator role -> `provider:modelId`; missing or '' means Auto. */
+  roles: Partial<Record<Role, string>>;
+  /** Let Auto pick paid models for the Orchestrator roles. */
+  allowPaidAuto: boolean;
+  /** Show models resting after failed checks or replies in the picker. */
+  showRestingModels: boolean;
   sendKey: 'enter' | 'mod-enter';
   whileBusy: 'queue' | 'interrupt';
   /** Skills set to always on, keyed by id. */

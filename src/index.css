@@ -296,8 +296,6 @@ li.brand-local .brand-tile { border-style: dashed; }
 .brand-chip.brand-google { border: 1.5px solid transparent;
   background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(100deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; }
 .brand-chip.brand-google:hover { background: linear-gradient(color-mix(in srgb, #4285f4 10%, var(--surface)), color-mix(in srgb, #4285f4 10%, var(--surface))) padding-box, linear-gradient(100deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; }
-.brand-chip.brand-groq { border-left-width: 3px; }
-.brand-chip.brand-nvidia { border-left: 3px solid var(--b); }
 .brand-chip.brand-anthropic { font-family: var(--bhead); font-style: italic; }
 
 /* Usage list: one card per provider in its own colours, with a bar for how much it has been used. */
@@ -312,6 +310,18 @@ li.brand-local .brand-tile { border-style: dashed; }
 .quota-card.brand-google .quota-bar i { background: linear-gradient(90deg, #4285f4, #ea4335, #fbbc05, #34a853); }
 .quota-card.brand-google { border-color: transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(100deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; border: 1px solid transparent; opacity: .98; }
 
+/* Composer model chip: the tier is a badge on the vendor mark and a borderless word, so no border crosses another. */
+.chip-mark { position: relative; display: grid; flex-shrink: 0; place-items: center; color: var(--b); }
+.chip-mark-free::after, .chip-mark-local::after { content: ''; position: absolute; right: -4px; bottom: -3px; width: 8px; height: 8px; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface); }
+.chip-mark-free::after { background: var(--good); animation: free-pulse 2.6s ease-in-out infinite; }
+.chip-mark-local::after { background: var(--b); border-radius: 2px; }
+.chip-free { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--good); }
+.chip-free::before { content: '·'; margin-right: .35rem; color: var(--muted); font-weight: 400; }
+@keyframes free-pulse { 0%, 100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 2px color-mix(in srgb, var(--good) 0%, transparent); }
+  50% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 5px color-mix(in srgb, var(--good) 28%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .chip-mark-free::after { animation: none; } }
+
 /* The waiting line: a spark that turns and breathes, and a word with light moving across it. */
 .thinking { display: flex; align-items: center; gap: .55rem; }
 .thinking-spark { flex-shrink: 0; color: var(--accent); animation: spark-turn 2.4s ease-in-out infinite; }
@@ -323,3 +333,87 @@ li.brand-local .brand-tile { border-style: dashed; }
 @keyframes word-shine { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 @keyframes word-in { from { opacity: 0; translate: 0 4px; } }
 @media (prefers-reduced-motion: reduce) { .thinking-spark, .thinking-word { animation: none; } .thinking-word { color: var(--muted); } }
+
+/* ---- Flair ---- */
+
+/* Ambient: the window takes on the current model's colour, very faintly, from the bottom. */
+.ambient { position: fixed; inset: auto 0 0 0; height: 55vh; z-index: 0; pointer-events: none;
+  background: radial-gradient(60% 70% at 50% 100%, color-mix(in srgb, var(--b) 9%, transparent), transparent 70%);
+  transition: background 1.2s ease; }
+
+/* Model weather: the chip's sky tells how the model has been doing. */
+.wx { position: relative; isolation: isolate; }
+.wx::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; }
+.wx-ok::before { background: linear-gradient(105deg, transparent 40%, color-mix(in srgb, #ffd34d 22%, transparent) 50%, transparent 60%) 0 0 / 300% 100%;
+  animation: wx-sun 7s ease-in-out infinite; }
+.wx-flaky::before { opacity: .55;
+  background: radial-gradient(18px 9px at 20% 30%, color-mix(in srgb, var(--muted) 45%, transparent), transparent),
+    radial-gradient(24px 10px at 60% 75%, color-mix(in srgb, var(--muted) 40%, transparent), transparent),
+    radial-gradient(16px 8px at 90% 25%, color-mix(in srgb, var(--muted) 45%, transparent), transparent);
+  background-size: 200% 100%; animation: wx-clouds 9s linear infinite; }
+.wx-down::before { opacity: .5;
+  background: repeating-linear-gradient(105deg, transparent 0 7px, color-mix(in srgb, #6aa8ff 55%, transparent) 7px 8px);
+  background-size: 200% 200%; animation: wx-rain .7s linear infinite; }
+@keyframes wx-sun { 0%, 60% { background-position: 100% 0; } 100% { background-position: -50% 0; } }
+@keyframes wx-clouds { to { background-position: -200% 0; } }
+@keyframes wx-rain { to { background-position: -16px 32px; } }
+
+/* Party mode: sparkles fly off the FREE word when a free model starts answering fast. */
+.burst { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.burst i { position: absolute; width: 5px; height: 5px; margin: -2.5px; background: var(--good); opacity: 0;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: spark-fly .9s cubic-bezier(.15, .7, .3, 1) forwards; }
+.burst i:nth-child(3n) { background: #ffd34d; }
+.burst i:nth-child(4n) { background: var(--accent); }
+@keyframes spark-fly { 0% { opacity: 1; transform: translate(0, 0) scale(.4) rotate(0); }
+  70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1.3) rotate(140deg); } }
+
+/* Fuel gauge: a ring around the send button that drains with the quota. */
+.fuel { position: relative; display: inline-grid; place-items: center; padding: 3px; border-radius: 999px; flex-shrink: 0;
+  background: conic-gradient(var(--fuel-c, var(--good)) var(--fuel), color-mix(in srgb, var(--ink) 10%, transparent) 0); transition: --fuel .6s; }
+.fuel > * { position: relative; }
+.fuel[data-fuel='mid'] { --fuel-c: var(--warn); }
+.fuel[data-fuel='low'] { --fuel-c: var(--bad); animation: fuel-alarm 1.4s ease-in-out infinite; }
+.fuel[data-fuel='local'] { --fuel-c: color-mix(in srgb, var(--accent) 70%, transparent); }
+.fuel[data-fuel='unknown'] { background: conic-gradient(from 0deg, color-mix(in srgb, var(--ink) 14%, transparent) 0 8%, transparent 8% 12%) 0 0 / 100% 100%;
+  background-image: repeating-conic-gradient(color-mix(in srgb, var(--ink) 16%, transparent) 0 6deg, transparent 6deg 15deg); }
+@keyframes fuel-alarm { 50% { box-shadow: 0 0 14px 2px color-mix(in srgb, var(--bad) 55%, transparent); } }
+
+/* Typing cursor in the vendor's shape. */
+.stream-cursor { display: inline-flex; align-items: center; margin-top: .2rem; color: var(--b); animation: cursor-beat 1s ease-in-out infinite; }
+.stream-prompt { font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; font-weight: 700; font-size: .85rem; }
+@keyframes cursor-beat { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.82) rotate(20deg); } }
+
+/* Failover handoff in the waiting line. */
+.thinking-marks { position: relative; display: grid; width: 16px; height: 16px; flex-shrink: 0; }
+.thinking-mark { grid-area: 1 / 1; display: grid; place-items: center; color: var(--b, var(--accent)); }
+.thinking-mark:not(.mark-out) > .brand-mark { animation: spark-turn 2.4s ease-in-out infinite; }
+.mark-out { animation: mark-out .6s ease-in forwards; }
+.mark-in { animation: mark-in .6s .25s cubic-bezier(.2, .9, .3, 1.3) both; }
+.thinking-handoff { font-size: .82rem; color: var(--warn); animation: word-in .35s ease-out; }
+.thinking-handoff b { color: var(--ink); font-weight: 600; }
+@keyframes mark-out { to { opacity: 0; transform: translateX(-18px) rotate(-90deg) scale(.5); } }
+@keyframes mark-in { from { opacity: 0; transform: translateX(18px) rotate(90deg) scale(.5); } }
+
+/* Model race in Compare mode. */
+.race { display: grid; gap: .35rem; padding: .6rem .75rem; border-radius: 1rem; border: 1px solid var(--border); background: var(--surface); }
+.race-lane { display: grid; grid-template-columns: minmax(0, 9rem) 1fr 3.6rem; align-items: center; gap: .6rem; font-size: .72rem; }
+.race-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.race-lane[data-won='true'] .race-name { color: var(--ink); font-weight: 600; }
+.race-track { position: relative; height: 18px; border-radius: 99px;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) 8%, transparent) 0 6px, transparent 6px 12px) center / 100% 2px no-repeat;
+  margin-right: 10px; }
+.race-track::after { content: ''; position: absolute; right: -10px; top: 0; bottom: 0; width: 8px; border-radius: 2px;
+  background: conic-gradient(var(--ink) 25%, transparent 0 50%, var(--ink) 0 75%, transparent 0) 0 0 / 4px 4px; opacity: .55; }
+.race-trail { position: absolute; left: 0; top: 50%; height: 3px; translate: 0 -50%; border-radius: 99px; background: var(--b); transition: width .4s ease-out; }
+.race-runner { position: absolute; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  color: var(--b); background: var(--surface); box-shadow: 0 0 0 1.5px var(--b); transition: left .4s ease-out; }
+.race-lane:not([data-won='true']) .race-runner { animation: runner-bob .5s ease-in-out infinite; }
+.race-lane[data-won='true'] .race-runner { box-shadow: 0 0 0 1.5px var(--b), 0 0 12px color-mix(in srgb, var(--b) 60%, transparent); }
+.race-lane[data-error='true'] { opacity: .5; }
+.race-time { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+@keyframes runner-bob { 50% { translate: -50% -62%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wx::before, .burst, .fuel, .stream-cursor, .thinking-mark > .brand-mark, .mark-out, .mark-in, .race-runner { animation: none !important; }
+}

@@ -6,6 +6,7 @@ import { isToolsUnsupported, supportsNativeTools, type ChatTurn, type ToolResult
 import { fromToolUse, MAX_STEPS, mcpToolSpecs, mcpToolsPrompt, NATIVE_TOOLS_PROMPT, parseToolCalls, runTool, TOOL_SPECS, ToolTagFilter, TOOLS_PROMPT, type ToolCall, type ToolContext } from './agent.js';
 import type { Complete } from './providers.js';
 import type { QuotaTracker } from './quota.js';
+import { runOrchestrated } from './orchestrate.js';
 import { orchestratePrompt, type ConnectedProvider } from './router.js';
 import { matchSkills, scanSkills, skillContext, type Skill } from './skills.js';
 import type { Vault } from './vault.js';
@@ -70,6 +71,29 @@ export class Orchestrator {
     });
     this.quota.record(provider, reply.usage, free, reply.rateLimit);
     if (usage) addUsage(usage, reply.usage);
+  }
+
+  /** The Orchestrator: plan, advisor check, work (with tools when `ctx` is set), final advisor check. */
+  async orchestrate(request: ChatRequest, ctx: ToolContext | null, signal: AbortSignal, onDelta: (text: string) => void, usage: Usage): Promise<void> {
+    const plan = request.orchestrate!;
+    await runOrchestrated(
+      { messages: request.messages, system: request.system, plan, primary: { provider: request.provider, modelId: request.modelId }, signal, onDelta },
+      {
+        ask: async (ref, system, prompt, history, onText) => {
+          const free = this.isFree(ref.provider, ref.modelId);
+          if (!free && this.quota.exhausted(ref.provider)) throw new Error(`Monthly budget for ${ref.provider} is used up`);
+          const reply = await this.complete({ ...ref, system, prompt, history, strict: true, key: this.vault.get(ref.provider), baseUrl: this.baseUrl(ref.provider), signal, onDelta: onText });
+          this.quota.record(ref.provider, reply.usage, free, reply.rateLimit);
+          addUsage(usage, reply.usage);
+          return reply.text;
+        },
+        work: async (ref, system, onText) => {
+          const step: ChatRequest = { ...request, ...ref, system, strict: true, orchestrate: undefined };
+          if (ctx) await this.agentChat(step, ctx, onText, usage);
+          else await this.chat(step, signal, onText, usage);
+        },
+      },
+    );
   }
 
   /** Models that refused a request with tools; they use the text-tag protocol from then on. */
