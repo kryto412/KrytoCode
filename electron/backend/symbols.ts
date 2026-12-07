@@ -1,10 +1,11 @@
-// Zero-dependency symbol scanner for TS/JS/Python, cached per project by file mtime.
+// Symbol scanner, cached per project by file mtime: regexes for TS/JS/Python, tree-sitter for Go/Rust/Java/C#.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { SymbolInfo } from '../../src/types/ipc.js';
+import { scanWithTreeSitter, TREE_SITTER_EXTS } from './treesitter.js';
 
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-electron', 'build', 'release', 'out', 'coverage', '__pycache__', 'venv']);
-const EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py']);
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-electron', 'build', 'release', 'out', 'coverage', '__pycache__', 'venv', 'target', 'bin', 'obj', 'vendor']);
+const EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py', ...Object.keys(TREE_SITTER_EXTS)]);
 const MAX_FILES = 3000;
 const MAX_FILE_BYTES = 500_000;
 /** A mention attaches one tight block, never a whole file. */
@@ -98,7 +99,8 @@ function scanPython(file: string, lines: string[]): SymbolInfo[] {
   return out;
 }
 
-export function scanSource(file: string, text: string): SymbolInfo[] {
+export async function scanSource(file: string, text: string): Promise<SymbolInfo[]> {
+  if (TREE_SITTER_EXTS[path.extname(file)]) return scanWithTreeSitter(file, text);
   const lines = text.split(/\r?\n/);
   return file.endsWith('.py') ? scanPython(file, lines) : scanTs(file, lines);
 }
@@ -132,7 +134,7 @@ export class SymbolIndexer {
   }
 
   /** Re-scans only files whose mtime changed since the last call. */
-  index(workspaceDir: string): SymbolInfo[] {
+  async index(workspaceDir: string): Promise<SymbolInfo[]> {
     const root = path.resolve(workspaceDir);
     if (!existsSync(root)) throw new Error('Workspace folder does not exist');
     const files = this.cache.get(root) ?? new Map<string, Cached>();
@@ -150,7 +152,7 @@ export class SymbolIndexer {
       if (stat.size > MAX_FILE_BYTES) continue;
       if (files.get(rel)?.mtimeMs === stat.mtimeMs) continue;
       try {
-        files.set(rel, { mtimeMs: stat.mtimeMs, symbols: scanSource(rel, readFileSync(full, 'utf8')) });
+        files.set(rel, { mtimeMs: stat.mtimeMs, symbols: await scanSource(rel, readFileSync(full, 'utf8')) });
       } catch {
         files.delete(rel);
       }

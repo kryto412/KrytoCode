@@ -30,7 +30,8 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/@vscode/tree-sitter-wasm/wasm/tree-sitter-{bash,cpp,css,ini,javascript,php,powershell,python,regex,ruby,tsx,typescript}.wasm"
     ],
     "win": {
       "icon": "build/icon.ico",
@@ -72,6 +73,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/vite": "^4.3.5",
+    "@vscode/tree-sitter-wasm": "^0.3.1",
     "electron-updater": "^6.8.11",
     "glisse": "1.0.2",
     "react": "^19.3.1",
