@@ -1,5 +1,5 @@
 // Registers every IPC handler. Each one checks the sender and validates its arguments.
-import { BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainInvokeEvent } from 'electron';
+import { BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, NewTask, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
@@ -25,6 +25,7 @@ import { checkoutBranch, createWorktree, listBranches, listWorktrees, mergeWorkt
 import { chosenSkills, injectedSize, scanSkills, skillContext } from './backend/skills.js';
 import { readProjectRules } from './backend/rules.js';
 import { Vault } from './backend/vault.js';
+import { assertThreadId, ChatStore } from './backend/chats.js';
 
 export interface IpcOptions {
   dataDir: string;
@@ -290,6 +291,30 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   const questionsPending = new Map<string, (answers: string[][] | null) => void>();
   const PERMISSIONS = new Set<AgentPermission>(['edit', 'ask', 'read']);
   // Returns the error text instead of throwing, so the user sees it without Electron's IPC prefix.
+  // Chat history lives in files, not localStorage, so long chats never stop saving.
+  const chats = new ChatStore(path.join(dataDir, 'chats'));
+  handle('chats:load', () => ({ chats: chats.loadAll(), migrated: chats.migrated }));
+  handle('chats:import', (all) => chats.importOnce(all));
+  handle('chats:search', (query) => chats.search(query));
+  // Saves are one-way so the renderer can still flush them while the window closes.
+  const trusted = (event: IpcMainEvent) => event.senderFrame?.url.split(/[?#]/)[0] === appUrl;
+  ipcMain.on('chats:save', (event, threadId: unknown, messages: unknown) => {
+    if (!trusted(event)) return;
+    try {
+      chats.save(assertThreadId(threadId), messages);
+    } catch (error) {
+      log(`chat save failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
+  ipcMain.on('chats:remove', (event, threadId: unknown) => {
+    if (!trusted(event)) return;
+    try {
+      chats.remove(assertThreadId(threadId));
+    } catch (error) {
+      log(`chat remove failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
+
   handle('chat:send', async (id, request, event: IpcMainInvokeEvent) => {
     const requestId = assertText(id, 'request id', 80);
     const controller = new AbortController();

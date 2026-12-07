@@ -1,5 +1,6 @@
 import { Button, Glass, SearchField } from 'glisse';
 import { useEffect, useRef, useState } from 'react';
+import { searchChats } from '../lib/chatStore';
 import type { Thread } from '../types';
 import AccountMenu from './AccountMenu';
 import Icon from './Icon';
@@ -29,7 +30,20 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
   const label = (folder: string) => (folder === 'Chats' ? 'No folder' : folder);
   const input = useRef<HTMLInputElement>(null);
   const needle = searching ? query.trim().toLowerCase() : '';
-  const shown = threads.filter((t) => `${t.folder} ${t.title}`.toLowerCase().includes(needle));
+  // Matches inside messages, keyed by thread id, with a snippet of the matching text.
+  const [inText, setInText] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    if (needle.length < 2) return setInText(new Map());
+    let live = true;
+    const timer = setTimeout(() => {
+      void searchChats(needle).then((hits) => live && setInText(new Map(hits.map((h) => [h.threadId, h.snippet]))));
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [needle]);
+  const shown = threads.filter((t) => `${t.folder} ${t.title}`.toLowerCase().includes(needle) || inText.has(t.id));
   const folders = [...new Set(shown.map((t) => t.folder))];
 
   useEffect(() => {
@@ -77,7 +91,7 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
               className="search-wide"
               size="md"
               aria-label="Search conversations"
-              placeholder="Filter conversations…"
+              placeholder="Search titles and messages…"
               value={query}
               onValueChange={setQuery}
               onKeyDown={(e) => e.key === 'Escape' && onSearching(false)}
@@ -105,7 +119,10 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
                       aria-current={t.id === activeId ? 'page' : undefined}
                       onClick={() => onSelect(t.id)}
                     >
-                      <span className="min-w-0 truncate">{t.title}</span>
+                      <span className="flex min-w-0 flex-col items-start">
+                        <span className="w-full truncate">{t.title}</span>
+                        {needle && inText.has(t.id) && <span className="w-full truncate text-[11px] text-muted">{inText.get(t.id)}</span>}
+                      </span>
                       {kids.length > 0 && (
                         <span
                           role="button"
