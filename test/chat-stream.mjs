@@ -53,6 +53,9 @@ app.whenReady().then(async () => {
           off();
         }
       };
+      // Project rules can make the instructions long; they must not be refused.
+      const long = crypto.randomUUID();
+      await window.krytocode.chat.send(long, { provider: 'lmstudio', modelId: 'm', system: 'r'.repeat(60000), messages: [{ role: 'user', content: 'a' }] });
       const replies = [];
       for (let i = 0; i < 10; i++) replies.push(...(await Promise.all([ask('a'), ask('b'), ask('fail')])));
       return replies;

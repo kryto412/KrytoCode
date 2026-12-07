@@ -5,6 +5,8 @@ import path from 'node:path';
 import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, McpServerSpec, ModelsView, NewTask, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
 
 const EFFORTS = new Set<EffortLevel>(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'standard', 'deep']);
+// Instructions carry project rules (up to 40k characters) and the user's skills, so the cap matches a message's.
+const MAX_INSTRUCTIONS = 200_000;
 import { matchesAllowed } from './backend/agent.js';
 import { ProviderCatalog } from './backend/catalog.js';
 import { CheckpointManager } from './backend/checkpoints.js';
@@ -342,7 +344,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
       const clean: ChatRequest = {
         provider: assertProvider(provider),
         modelId: assertText(modelId, 'model id'),
-        system: assertText(system, 'instructions', 8000),
+        system: assertText(system, 'instructions', MAX_INSTRUCTIONS),
         messages: messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: assertText(m.content, 'message', 200_000) })),
         effort: effort && EFFORTS.has(effort) ? effort : undefined,
         strict: strict === true,
@@ -552,7 +554,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
       title: typeof task.title === 'string' && task.title.trim() ? assertText(task.title, 'title', 200) : undefined,
       provider: assertProvider(task.provider),
       modelId: assertText(task.modelId, 'model id'),
-      system: task.system ? assertText(task.system, 'instructions', 8000) : undefined,
+      system: task.system ? assertText(task.system, 'instructions', MAX_INSTRUCTIONS) : undefined,
       autoApprove: task.autoApprove === true,
     });
   });

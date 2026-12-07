@@ -1,8 +1,10 @@
 import { useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { CompareSlot } from '../components/CompareView';
 import { folderSkills } from '../components/settings/catalog';
+import { identityLine } from '../lib/failover';
 import { platform } from '../lib/platform';
-import type { EffortLevel, Message, Model, Prefs } from '../types';
+import { projectRules } from '../lib/rules';
+import type { EffortLevel, Message, Model, Prefs, Thread } from '../types';
 
 export type CompareRun = {
   id: number;
@@ -16,19 +18,22 @@ export type CompareRun = {
 
 type Deps = {
   prefs: Prefs;
+  threads: Thread[];
+  workspaceDir: string | null;
   effortByModel: Record<string, EffortLevel>;
   setMessagesByThread: Dispatch<SetStateAction<Record<string, Message[]>>>;
   nextId: MutableRefObject<number>;
 };
 
 /** Compare mode: streams one prompt to two models side by side, then keeps the reply the user picks. */
-export function useCompare({ prefs, effortByModel, setMessagesByThread, nextId }: Deps) {
+export function useCompare({ prefs, threads, workspaceDir, effortByModel, setMessagesByThread, nextId }: Deps) {
   const [compareMode, setCompareMode] = useState(false);
   const [compareRun, setCompareRun] = useState<CompareRun | null>(null);
 
   useEffect(() => {
     if (!compareRun) return;
-    const { id, system, messages, left, right } = compareRun;
+    const { id, threadId, system, messages, left, right } = compareRun;
+    const ws = threads.find((t) => t.id === threadId)?.worktree?.path ?? workspaceDir;
     const controller = new AbortController();
 
     const streamSide = (side: 'left' | 'right', m: Model, system: string) =>
@@ -53,11 +58,11 @@ export function useCompare({ prefs, effortByModel, setMessagesByThread, nextId }
           },
         );
 
-    void folderSkills(prefs, messages[messages.length - 1].content).then((extra) => {
+    void Promise.all([folderSkills(prefs, messages[messages.length - 1].content), projectRules(ws)]).then(([extra, rules]) => {
       if (controller.signal.aborted) return;
       if (extra.names.length) setCompareRun((cur) => (cur && cur.id === id ? { ...cur, skills: [...cur.skills, ...extra.names] } : cur));
-      const full = `${system}${extra.text}`;
-      return Promise.allSettled([streamSide('left', left.model, full), streamSide('right', right.model, full)]);
+      const full = `${system}${rules.text}${extra.text}`;
+      return Promise.allSettled([streamSide('left', left.model, `${full}${identityLine(left.model.name)}`), streamSide('right', right.model, `${full}${identityLine(right.model.name)}`)]);
     });
 
     return () => {

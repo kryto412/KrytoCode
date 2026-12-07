@@ -16,10 +16,12 @@ import QueuedMessagesCard from './components/composer/QueuedMessagesCard';
 import MessageItem from './components/Message';
 import ProjectBar from './components/ProjectBar';
 import { skillPrompt } from './components/settings/catalog';
+import { identityLine } from './lib/failover';
 import NewAgentModal from './components/NewAgentModal';
 import SettingsModal from './components/settings/SettingsModal';
 import Sidebar from './components/Sidebar';
 import TaskBoard from './components/tasks/TaskBoard';
+import Thinking from './components/Thinking';
 import { DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS } from './data';
 import { platform } from './lib/platform';
 import { useStored } from './storage';
@@ -142,7 +144,7 @@ function MainApp() {
 
   useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
 
-  const { compareMode, setCompareMode, compareRun, setCompareRun, keepCompareReply } = useCompare({ prefs, effortByModel, setMessagesByThread, nextId });
+  const { compareMode, setCompareMode, compareRun, setCompareRun, keepCompareReply } = useCompare({ prefs, threads, workspaceDir, effortByModel, setMessagesByThread, nextId });
 
   /** `keep` replaces the thread's messages first: used by edit and regenerate. */
   const dispatch = (threadId: string, text: string, keep?: Message[]) => {
@@ -155,8 +157,7 @@ function MainApp() {
       ? '\n\nAt the end of substantive replies, append 1 to 3 concise follow-up suggestions inside <next_steps>[{"label":"Short 5-8 word card label","prompt":"Full self-contained follow-up prompt"}]</next_steps>. Do not mention these tags in your prose.'
       : '';
     const builtIn = skillPrompt(prefs, text);
-    const identity = model ? ` The model answering is ${model.name}. If earlier replies in this chat name a different model, they came from another model; do not repeat that claim.` : '';
-    const system = `You are the ${agent.name} agent. ${agent.about}.${identity}${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : prefs.permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
+    const system = `You are the ${agent.name} agent. ${agent.about}.${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : prefs.permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
     const turns = [...history.slice(-40), { role: 'user' as const, content: text }];
 
     if (compareMode && model && compareModel) {
@@ -195,7 +196,7 @@ function MainApp() {
       ? {
           provider: model.provider,
           modelId: model.modelId,
-          system,
+          system: `${system}${identityLine(model.name)}`,
           messages: turns,
           effort: effortByModel[model.id],
           strict: !prefs.freeFailover,
@@ -469,7 +470,7 @@ function MainApp() {
                 onDiscard={() => setCompareRun(null)}
               />
             )}
-            {pending && pending.threadId === activeId && <p className="text-muted">Working…</p>}
+            {pending && pending.threadId === activeId && <Thinking />}
           </ConversationStream>
 
           <div className="mx-auto w-full max-w-2xl shrink-0 pb-3">

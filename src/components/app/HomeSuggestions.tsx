@@ -9,7 +9,7 @@ export default function HomeSuggestions({ docked, suggestions, onPick }: { docke
           <li key={s.title}>
             <button
               type="button"
-              className="h-full w-full rounded-xl border border-line p-3 text-left hover:bg-surface active:scale-[0.97]"
+              className="flex h-full w-full flex-col justify-start rounded-xl border border-line p-3 text-left hover:bg-surface active:scale-[0.97]"
               onClick={() => onPick(s.prompt)}
             >
               <span className="block font-medium">{s.title}</span>

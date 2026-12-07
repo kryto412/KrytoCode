@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { findLmStudio, listModels, streamChat } from '../dist-electron/src/lib/llm.js';
 import { Orchestrator } from '../dist-electron/electron/backend/orchestrator.js';
-import { fallbackOrder, modelFamily, shouldFailover } from '../src/lib/failover.ts';
+import { fallbackOrder, identityLine, modelFamily, shouldFailover } from '../src/lib/failover.ts';
 import { connectedModels, modelRef } from '../dist-electron/electron/backend/opencode.js';
 import { isFreeModel } from '../dist-electron/electron/backend/models.js';
 
@@ -44,6 +44,8 @@ const ds = [m('ovh', 'DeepSeek-V4.1-Flash-1017'), m('lmstudio', 'qwen', 'local')
 const order = fallbackOrder(ds, { provider: 'ovh', modelId: 'DeepSeek-V4.1-Flash-1017' }).map((x) => x.id);
 assert.deepEqual(order.slice(0, 3).sort(), ['kilo:deepseek/deepseek-v4.1-flash-1017', 'opencode:deepseek-v4.1-flash-free', 'openrouter:deepseek/deepseek-v4.1-flash-1017:free']);
 assert.ok(!order.slice(0, 3).includes('lmstudio:qwen') && !order.includes('ovh:DeepSeek-V4.1-Flash-1017'));
+
+assert.match(identityLine('Right Model'), /The model answering is Right Model./);
 
 // Local models do not think unless an effort level asks for it.
 const sent = [];
