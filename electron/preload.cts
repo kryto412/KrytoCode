@@ -144,6 +144,9 @@ const api: KrytoCodeApi = {
     merge: (workspaceDir, worktreePath) => call('worktree:merge', workspaceDir, worktreePath),
     remove: (workspaceDir, worktreePath) => call('worktree:remove', workspaceDir, worktreePath),
   },
+  mcp: {
+    check: (server, workspaceDir) => call('mcp:check', server, workspaceDir),
+  },
   agent: {
     onApproval: (listener) => {
       const forward = (_event: unknown, request: ApprovalRequest) => listener(request);
