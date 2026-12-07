@@ -159,7 +159,7 @@ function MainApp() {
       : '';
     const builtIn = skillPrompt(prefs, text);
     const permission = effectivePermission(prefs.permission, agent.permission);
-    const system = `You are the ${agent.name} agent. ${agent.about.replace(/.s*$/, '')}.${permission === 'read' ? ' You are read-only: do not propose applying edits.' : permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
+    const system = `You are the ${agent.name} agent. ${agent.about.replace(/\.\s*$/, '')}.${permission === 'read' ? ' You are read-only: do not propose applying edits.' : permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
     const turns = [...history.slice(-40), { role: 'user' as const, content: text }];
 
     if (compareMode && model && compareModel) {

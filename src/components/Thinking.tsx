@@ -20,6 +20,7 @@ export default function Thinking({ reply }: { reply?: Message }) {
   }, []);
 
   // A different model on the same reply means failover just happened.
+  // Keyed on the model, not the reply: the reply changes with every streamed word, and a re-run would cancel the timer.
   useEffect(() => {
     const prev = last.current;
     if (prev?.modelId && reply?.modelId && prev.modelId !== reply.modelId) {
@@ -29,7 +30,7 @@ export default function Thinking({ reply }: { reply?: Message }) {
       return () => clearTimeout(done);
     }
     last.current = reply;
-  }, [reply]);
+  }, [reply?.modelId]);
 
   const word = WORDS[Math.floor(seconds / 3) % WORDS.length];
   const brand = reply?.provider ? brandOf(reply.provider, reply.modelId) : null;
