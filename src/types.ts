@@ -43,6 +43,8 @@ export interface Message {
   skills?: string[];
   /** Tokens the provider reported for this reply, across every tool round. */
   usage?: Usage;
+  /** Project rule files (AGENTS.md, CLAUDE.md, ...) added to the request behind this reply. */
+  rules?: string[];
 }
 
 export interface Thread {

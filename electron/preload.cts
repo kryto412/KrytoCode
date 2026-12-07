@@ -124,6 +124,9 @@ const api: KrytoCodeApi = {
   verify: {
     run: (workspaceDir, command) => call('verify:run', workspaceDir, command),
   },
+  rules: {
+    read: (workspaceDir) => call('rules:read', workspaceDir),
+  },
   git: {
     branches: (workspaceDir) => call('git:branches', workspaceDir),
     checkout: (workspaceDir, branch) => call('git:checkout', workspaceDir, branch),

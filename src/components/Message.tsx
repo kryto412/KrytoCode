@@ -254,6 +254,7 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
         <Body text={cleanText} onPin={onPin} />
       )}
       {!mine && Boolean(message.skills?.length) && <p className="mt-1 text-xs text-muted">Skills used: {message.skills!.join(', ')}</p>}
+      {!mine && Boolean(message.rules?.length) && <p className="mt-1 text-xs text-muted">Project rules: {message.rules!.join(', ')}</p>}
       <div
         className={`flex min-h-8 items-center gap-1 transition-opacity duration-[180ms] ${
           busy ? 'invisible' : mine ? 'opacity-0 group-hover:opacity-100 focus-within:opacity-100' : 'opacity-80 group-hover:opacity-100 focus-within:opacity-100'
