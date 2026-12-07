@@ -33,11 +33,11 @@ npm start
 npm run build:win
 ```
 
-The installer and the portable `.exe` are written to `release/`.
+The installer is written to `release/`.
 
 ## Release an update
 
-Installed copies update themselves from GitHub Releases (the portable `.exe` does not).
+Installed copies update themselves from GitHub Releases.
 
 1. Bump `version` in `package.json`, commit and push.
 2. `git tag v0.2.0 && git push origin v0.2.0` (the tag must match the version).
