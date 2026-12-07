@@ -369,14 +369,16 @@ li.brand-local .brand-tile { border-style: dashed; }
   70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1.3) rotate(140deg); } }
 
 /* Fuel gauge: a ring around the send button that drains with the quota. */
-.fuel { position: relative; display: inline-grid; place-items: center; padding: 3px; border-radius: 999px; flex-shrink: 0;
-  background: conic-gradient(var(--fuel-c, var(--good)) var(--fuel), color-mix(in srgb, var(--ink) 10%, transparent) 0); transition: --fuel .6s; }
+.fuel { position: relative; display: inline-grid; place-items: center; padding: 3px; border-radius: 999px; flex-shrink: 0; }
+/* The ring is drawn on its own layer and cut to a thin band, so a faded button never shows it as a pie. */
+.fuel::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: conic-gradient(var(--fuel-c, var(--good)) var(--fuel), color-mix(in srgb, var(--ink) 12%, transparent) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
 .fuel > * { position: relative; }
 .fuel[data-fuel='mid'] { --fuel-c: var(--warn); }
 .fuel[data-fuel='low'] { --fuel-c: var(--bad); animation: fuel-alarm 1.4s ease-in-out infinite; }
 .fuel[data-fuel='local'] { --fuel-c: color-mix(in srgb, var(--accent) 70%, transparent); }
-.fuel[data-fuel='unknown'] { background: conic-gradient(from 0deg, color-mix(in srgb, var(--ink) 14%, transparent) 0 8%, transparent 8% 12%) 0 0 / 100% 100%;
-  background-image: repeating-conic-gradient(color-mix(in srgb, var(--ink) 16%, transparent) 0 6deg, transparent 6deg 15deg); }
+.fuel[data-fuel='unknown']::before { background: repeating-conic-gradient(color-mix(in srgb, var(--ink) 22%, transparent) 0 8deg, transparent 8deg 20deg); }
 @keyframes fuel-alarm { 50% { box-shadow: 0 0 14px 2px color-mix(in srgb, var(--bad) 55%, transparent); } }
 
 /* Typing cursor in the vendor's shape. */

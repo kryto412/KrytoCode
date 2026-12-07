@@ -14,7 +14,7 @@ export function Ambient({ model }: { model: Model | undefined }) {
 }
 
 /** Percent of the current provider's quota left: a number, 'local' for unlimited, or null when nobody knows. */
-export function useFuel(model: Model | undefined): number | 'local' | null {
+export function useFuel(model: Model | undefined): number | 'local' | null | undefined {
   const [quotas, setQuotas] = useState<ProviderQuota[]>([]);
   useEffect(() => {
     const api = window.krytocode;
@@ -22,13 +22,15 @@ export function useFuel(model: Model | undefined): number | 'local' | null {
     void api.quota.get().then(setQuotas, () => {});
     return api.quota.onChange(setQuotas);
   }, []);
-  if (!model) return null;
+  if (!model) return undefined;
   if (model.tier === 'local') return 'local';
   return quotas.find((q) => q.provider === model.provider)?.remainingPct ?? null;
 }
 
 /** A dial around the send button that drains with the quota and turns red near empty. */
-export function FuelRing({ fuel, children }: { fuel: number | 'local' | null; children: ReactNode }) {
+export function FuelRing({ fuel, children }: { fuel: number | 'local' | null | undefined; children: ReactNode }) {
+  // No model picked: no ring at all.
+  if (fuel === undefined) return <>{children}</>;
   const pct = fuel === 'local' ? 100 : fuel ?? 100;
   const state = fuel === null ? 'unknown' : fuel === 'local' ? 'local' : pct <= 15 ? 'low' : pct <= 40 ? 'mid' : 'ok';
   const label = fuel === null ? 'Quota left: not reported by this provider' : fuel === 'local' ? 'Runs on this PC: no quota' : `Quota left: ${pct}%`;
