@@ -9,12 +9,14 @@ import 'glisse/styles.css';
 import './index.css';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
+import { initChatStore } from './lib/chatStore';
 
 document.title = 'KrytoCode';
-createRoot(document.getElementById('root')!).render(
+// Saved chats come from disk, so load them before the first render.
+void initChatStore().finally(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <App />
     </ErrorBoundary>
   </StrictMode>,
-);
+));
