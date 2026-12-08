@@ -38,6 +38,8 @@ export interface Message {
   provider?: LlmProvider;
   modelId?: string;
   modelName?: string;
+  /** The model picked for this reply when another one had to answer instead, and why. */
+  fallbackFrom?: { name: string; reason: string };
   error?: boolean;
   setup?: boolean;
   checkpoint?: { workspaceDir: string; filesCount: number };

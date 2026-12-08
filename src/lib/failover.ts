@@ -4,6 +4,18 @@
 export const shouldFailover = (message: string): boolean =>
   /HTTP (404|408|429|5\d\d)|rate.?limit|limit reached|overloaded|unavailable|timed? ?out|timeout|cannot reach|empty reply|no-route|did not start|not installed|no api key|exceeded.*quota|resource.?exhausted|upstream|^OpenCode(:| model error)/i.test(message);
 
+/** A few words on why a model failed, for the note under a reply that another model answered. */
+export function failReason(message: string): string {
+  if (/HTTP 429|rate.?limit|limit reached|exceeded.*quota|resource.?exhausted/i.test(message)) return 'hit its rate limit';
+  if (/HTTP 5\d\d|overloaded|unavailable|upstream/i.test(message)) return 'is overloaded or down';
+  if (/timed? ?out|timeout/i.test(message)) return 'timed out';
+  if (/cannot reach|no-route|did not start|not installed/i.test(message)) return 'could not be reached';
+  if (/HTTP 404/i.test(message)) return 'is not available';
+  if (/no api key/i.test(message)) return 'has no API key';
+  if (/empty reply/i.test(message)) return 'sent an empty reply';
+  return 'failed';
+}
+
 interface Candidate {
   provider: string;
   modelId: string;

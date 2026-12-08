@@ -2,7 +2,7 @@ import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } 
 import type { QueuedItem } from '../components/composer/QueuedMessagesCard';
 import { folderSkills } from '../components/settings/catalog';
 import { projectRules } from '../lib/rules';
-import { fallbackOrder, retellIdentity, shouldFailover } from '../lib/failover';
+import { failReason, fallbackOrder, retellIdentity, shouldFailover } from '../lib/failover';
 import { platform, PROVIDER_NAMES, type Request } from '../lib/platform';
 import type { Agent, Message, Model, Prefs, Thread } from '../types';
 import type { ToastState } from './useToast';
@@ -89,7 +89,9 @@ export function useReplyRunner({
           const answered = usage?.modelId && usage.modelId !== currentReq.modelId ? models.find((m) => m.provider === currentReq.provider && m.modelId === usage.modelId) : undefined;
           if (usage?.modelId && usage.modelId !== currentReq.modelId) {
             const modelId = usage.modelId;
-            patch(threadId, replyId, (m) => ({ ...m, modelId, modelName: answered?.name ?? modelId, tier: answered?.tier ?? m.tier }));
+            const picked = models.find((m) => m.provider === currentReq.provider && m.modelId === currentReq.modelId);
+            const from = { name: picked?.name ?? currentReq.modelId, reason: 'failed inside OpenCode' };
+            patch(threadId, replyId, (m) => ({ ...m, modelId, modelName: answered?.name ?? modelId, tier: answered?.tier ?? m.tier, fallbackFrom: m.fallbackFrom ?? from }));
           }
           if (usage && usage.input + usage.output > 0) patch(threadId, replyId, (m) => ({ ...m, usage }));
           return;
@@ -103,7 +105,10 @@ export function useReplyRunner({
           failures.push(`${PROVIDER_NAMES[currentReq.provider]} (${currentReq.modelId}): ${msg}`);
           const next = !streamed && prefs.freeFailover && currentIsFree && shouldFailover(msg) ? freeFallbacks[attempt] : undefined;
           if (!next) throw failures.length > 1 ? new Error(`Every model failed.\n\n${failures.map((f) => `- ${f}`).join('\n')}`) : error;
-          patch(threadId, replyId, (m) => ({ ...m, text: '', agent: agent.name, tier: next.tier, provider: next.provider, modelId: next.modelId, modelName: next.name }));
+          // Only the first switch is noted: that is the model the user picked.
+          const picked = models.find((m) => m.provider === currentReq.provider && m.modelId === currentReq.modelId);
+          const from = { name: `${picked?.name ?? currentReq.modelId} (${PROVIDER_NAMES[currentReq.provider]})`, reason: failReason(msg) };
+          patch(threadId, replyId, (m) => ({ ...m, text: '', agent: agent.name, tier: next.tier, provider: next.provider, modelId: next.modelId, modelName: next.name, fallbackFrom: m.fallbackFrom ?? from }));
           setToast({ text: `${PROVIDER_NAMES[currentReq.provider]} failed. Switched to ${PROVIDER_NAMES[next.provider]} (${next.modelId})` });
           currentReq = { ...currentReq, provider: next.provider, modelId: next.modelId, system: retellIdentity(currentReq.system, next.name) };
         }

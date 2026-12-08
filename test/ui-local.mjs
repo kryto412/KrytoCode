@@ -67,6 +67,8 @@ app.whenReady().then(async () => {
     assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['lmstudio', 'qwen/qwen3.5-9b'], ['openrouter', 'openrouter/free']], body);
     assert.equal(calls[0][2], 'http://127.0.0.1:1234/v1');
     assert.match(body, /ANSWER FROM FALLBACK/);
+    // The reply says which model was picked, why it failed and who answered instead.
+    assert.match(body, /You picked .*LM Studio.*, but it is overloaded or down, so .+ answered instead\./, body);
     // The conversation is saved as a file in the data folder, not in localStorage.
     const chatsDir = path.join(dataDir, 'chats');
     const saved = readdirSync(chatsDir).filter((f) => f.endsWith('.json')).map((f) => readFileSync(path.join(chatsDir, f), 'utf8')).join('\n');

@@ -253,6 +253,11 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
       ) : (
         <Body text={cleanText} onPin={onPin} />
       )}
+      {!mine && message.fallbackFrom && !message.error && (
+        <p className="mt-1 text-xs text-muted" data-fallback>
+          You picked {message.fallbackFrom.name}, but it {message.fallbackFrom.reason}, so {message.modelName ?? 'another model'} answered instead.
+        </p>
+      )}
       {!mine && Boolean(message.skills?.length) && <p className="mt-1 text-xs text-muted">Skills used: {message.skills!.join(', ')}</p>}
       {!mine && Boolean(message.rules?.length) && <p className="mt-1 text-xs text-muted">Project rules: {message.rules!.join(', ')}</p>}
       <div
