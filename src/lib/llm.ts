@@ -444,8 +444,8 @@ export async function listModels(from: Connection): Promise<LlmModel[]> {
   if (provider === 'kilo') {
     const body = await getJson(from, `${base}/models`);
     const free: LlmModel[] = (body?.data ?? [])
-      // Left out: previews that look like they collect prompts, and a model that only answers with tool calls.
-      .filter((m: any) => typeof m?.id === 'string' && m.isFree === true && !/contributor|^stealth\/|\/toolcall/i.test(m.id) && isChatModel(m.id))
+      // Left out: previews that look like they collect prompts, a model that only answers with tool calls, and one that times out or is rate-limited every time (checked 2026-12-09).
+      .filter((m: any) => typeof m?.id === 'string' && m.isFree === true && !/contributor|^stealth\/|\/toolcall|^particle-ai\/particle-1:/i.test(m.id) && isChatModel(m.id))
       .map((m: any) => ({ ...model(provider, m.id, m.name, true), coding: m.supported_parameters?.includes('tools') === true }));
     return free.sort((a, b) => Number(b.id === 'kilo-auto/free') - Number(a.id === 'kilo-auto/free'));
   }
@@ -454,7 +454,7 @@ export async function listModels(from: Connection): Promise<LlmModel[]> {
     const body = await getJson(from, `${base}/models`);
     const rank = (id: string) => (/deepseek/i.test(id) ? 0 : /qwen3\.8/i.test(id) ? 1 : 2);
     return (body?.data ?? [])
-      .filter((m: any) => typeof m?.id === 'string' && m.max_completion_tokens > 0 && !/guard|translat|summari/i.test(m.id) && isChatModel(m.id))
+      .filter((m: any) => typeof m?.id === 'string' && m.max_completion_tokens > 0 && !/guard|translat|summari|^laguna-xs-2\.1$/i.test(m.id) && isChatModel(m.id))
       .map((m: any) => model(provider, m.id, m.id, true))
       .sort((a: LlmModel, b: LlmModel) => rank(a.id) - rank(b.id));
   }

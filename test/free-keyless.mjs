@@ -22,6 +22,7 @@ const kilo = await listModels({ provider: 'kilo', fetch: json({ data: [
   { id: 'stealth/glyph-cluster', isFree: true },
   { id: 'scaledown/toolcall:free', isFree: true },
   { id: 'paid/model', isFree: false },
+  { id: 'particle-ai/particle-1:free', isFree: true },
 ] }) });
 assert.deepEqual(kilo.map((m) => [m.id, m.free, m.local]), [['kilo-auto/free', true, false], ['nvidia/n:free', true, false]]);
 
@@ -34,6 +35,7 @@ const ovh = await listModels({ provider: 'ovh', fetch: json({ data: [
   { id: 'Qwen3Guard-Gen-8B', max_completion_tokens: 100 },
   { id: 'Olala-v1.0-translate', max_completion_tokens: 100 },
   { id: 'Olala-v1.0-summarise', max_completion_tokens: 100 },
+  { id: 'laguna-xs-2.1', max_completion_tokens: 100 },
 ] }) });
 assert.deepEqual(ovh.map((m) => m.id), ['Qwen3.8-27B', 'gpt-oss-120b']);
 
@@ -71,7 +73,7 @@ console.log('free-keyless: ok');
 
 // OpenCode's free models refuse a request that lists no tool, so `read` is listed but never runs unasked:
 // every request for it is rejected, and a model that keeps asking is given up on.
-const { OpenCodeBackend, CHAT_PERMISSIONS } = await import('../dist-electron/electron/backend/opencode.js');
+const { OpenCodeBackend, CHAT_PERMISSIONS, connectedModels } = await import('../dist-electron/electron/backend/opencode.js');
 assert.deepEqual(CHAT_PERMISSIONS, [{ action: '*', resource: '*', effect: 'deny' }, { action: 'read', resource: '*', effect: 'ask' }]);
 const frames = (...events) => new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('')).body;
 const ev = (type, data = {}) => ({ type, data: { sessionID: 's1', ...data } });
@@ -86,3 +88,10 @@ assert.deepEqual(replies, [['http://127.0.0.1:4096/api/session/s1/permission/per
 await assert.rejects(backend.readEvents(frames(...[1, 2, 3, 4].map((n) => ev('permission.asked', { id: `per_${n}` }))), 's1', () => {}, { input: 0, output: 0 }), /kept asking/);
 globalThis.fetch = realFetch;
 console.log('opencode chat permissions: ok');
+
+// Models their provider has retired are not offered.
+assert.deepEqual(
+  connectedModels(['gemini-2.5-flash-lite', 'gemini-3.6-flash', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.1-pro-preview-customtools', 'gemini-pro-latest'].map((id) => ({ id, providerID: 'google' })), [{ integrationID: 'google', active: true }]).map((m) => m.id),
+  ['google/gemini-3.6-flash'],
+);
+console.log('retired models: ok');

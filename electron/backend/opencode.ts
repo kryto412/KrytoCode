@@ -93,6 +93,10 @@ export function modelRef(id: string): { providerID: string; id: string } {
 
 /** KrytoCode reaches these itself, or they are OpenCode's own list. */
 const SKIP_PROVIDERS = new Set(['opencode', 'lmstudio', 'ollama']);
+/** Models their own provider says are gone: OpenCode still lists them, but every request fails (checked 2026-12-09). */
+const RETIRED = /^(tinsel-alpha-free|tidepool-alpha-free|gemini-2\.5-flash-lite)$/;
+/** Google's free tier has no quota for these, so every request fails on a free key (checked 2026-12-09). */
+const NO_FREE_QUOTA = /(^|-)pro(-|$)|neon|carbon/;
 const NOT_FOR_CHAT = /deep-research|robotics|embed|tts|image|audio|live|veo|imagen|lyria|computer-use/i;
 
 /**
@@ -110,7 +114,7 @@ export function connectedModels(all: OcModel[], credentials: { integrationID?: s
   };
   return all
     .filter((m) => m.providerID && signedIn.has(m.providerID) && !SKIP_PROVIDERS.has(m.providerID))
-    .filter((m) => m.enabled !== false && (!m.type || m.type === 'chat') && !NOT_FOR_CHAT.test(m.id))
+    .filter((m) => m.enabled !== false && (!m.type || m.type === 'chat') && !NOT_FOR_CHAT.test(m.id) && !RETIRED.test(m.id) && !(m.providerID === 'google' && NO_FREE_QUOTA.test(m.id)))
     // Models resting after recent failures go last, so they are neither the default nor an early fallback.
     .sort((a, b) => Number(isDown(`${a.providerID}/${a.id}`)) - Number(isDown(`${b.providerID}/${b.id}`)) || rank(a.id) - rank(b.id) || version(b.id) - version(a.id))
     .map((m) => ({
@@ -246,7 +250,7 @@ export class OpenCodeBackend {
     await this.start();
     // Right after boot the server answers from a small bundled snapshot whose zero-cost entries are not routable;
     // the live catalog (with the real `-free` models) lands a few seconds later, so wait for it.
-    const isFree = (m: OcModel) => m.enabled !== false && (/-free$/.test(m.id) || m.id === 'big-pickle');
+    const isFree = (m: OcModel) => m.enabled !== false && !RETIRED.test(m.id) && (/-free$/.test(m.id) || m.id === 'big-pickle');
     let free: OcModel[] = [];
     for (let attempt = 0; attempt < 60 && !free.length; attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 250));
