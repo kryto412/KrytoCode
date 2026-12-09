@@ -9,6 +9,7 @@ import Menu from './Menu';
 import { BrandMark, TierTag } from '../Brand';
 import { brandOf, cleanName } from '../../lib/brand';
 import ModelList, { HealthDot } from './ModelList';
+import AgentContextMenu from './AgentContextMenu';
 import CheckCommandField from './CheckCommandField';
 import QuotaRing, { type ContextXRay } from './QuotaRing';
 
@@ -48,6 +49,8 @@ interface Props {
   onAgent: (id: string) => void;
   onNewAgent: () => void;
   onModel: (id: string) => void;
+  /** Right-click an agent to change the model it uses (empty id = auto). */
+  onAgentModel?: (agentId: string, modelId: string) => void;
   onSend: (text: string) => void;
   onStop?: () => void;
   workspaceDir?: string | null;
@@ -101,6 +104,7 @@ export default function Composer(props: Props) {
   const [caret, setCaret] = useState(0);
   const [pick, setPick] = useState(0);
   const [popClosed, setPopClosed] = useState(false);
+  const [agentMenu, setAgentMenu] = useState<{ agent: Agent; x: number; y: number } | null>(null);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -613,6 +617,12 @@ export default function Composer(props: Props) {
                       props.onAgent(a.id);
                       close();
                     }}
+                    onContextMenu={(e) => {
+                      if (!props.onAgentModel) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setAgentMenu({ agent: a, x: e.clientX, y: e.clientY });
+                    }}
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{a.name}</span>
@@ -756,6 +766,9 @@ export default function Composer(props: Props) {
       </div>
     </div>
     </div>
+    {agentMenu && props.onAgentModel && (
+      <AgentContextMenu agent={agentMenu.agent} x={agentMenu.x} y={agentMenu.y} models={models} onModel={props.onAgentModel} onClose={() => setAgentMenu(null)} />
+    )}
     </>
   );
 }

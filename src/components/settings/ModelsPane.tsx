@@ -58,6 +58,58 @@ export default function ModelsPane({ prefs, onPrefs, catalog, onCatalog }: Props
         </button>
       </header>
 
+      <section className="grid gap-3 rounded-xl border border-[var(--border)] bg-surface p-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h4 className="text-xs font-medium text-ink">Model roles</h4>
+            <p className="text-xs text-muted">Thinker handles Plan, Architect and Conductor. Coder handles everything else. An agent pinned to its own model keeps it.</p>
+          </div>
+          <button
+            type="button"
+            className="btn min-h-7 px-2.5 text-xs"
+            onClick={() => onPrefs({ ...prefs, hardModelId: '', easyModelId: '', hardName: '', easyName: '' })}
+          >
+            Reset
+          </button>
+        </div>
+        {(
+          [
+            ['hard', 'Thinker', 'Hard jobs: thinking and planning', 'hardModelId', 'hardName'],
+            ['easy', 'Coder', 'Easy jobs: writing code and quick questions', 'easyModelId', 'easyName'],
+          ] as const
+        ).map(([role, fallback, about, modelKey, nameKey]) => (
+          <div key={role} className="grid gap-1.5">
+            <div className="flex items-center gap-2">
+              <input
+                className="field w-32 text-xs"
+                aria-label={`Name for the ${role} role`}
+                placeholder={fallback}
+                maxLength={24}
+                value={prefs[nameKey] ?? ''}
+                onChange={(e) => onPrefs({ ...prefs, [nameKey]: e.target.value })}
+              />
+              <select
+                className="field min-w-0 flex-1 text-xs"
+                aria-label={`Model for ${prefs[nameKey] || fallback}`}
+                value={prefs[modelKey] ?? ''}
+                onChange={(e) => onPrefs({ ...prefs, [modelKey]: e.target.value })}
+              >
+                <option value="">Auto: {role === 'hard' ? 'best free model' : 'fast free model'}</option>
+                {catalog.models
+                  .filter((m) => !prefs.disabledProviders.includes(m.provider))
+                  .map((m) => (
+                    <option key={`${m.provider}:${m.id}`} value={`${m.provider}:${m.id}`}>
+                      {m.name} · {PROVIDER_NAMES[m.provider]}
+                      {m.free ? ' (free)' : m.local ? ' (local)' : ''}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <p className="text-[11px] text-muted">{about}</p>
+          </div>
+        ))}
+      </section>
+
       <div className="grid gap-2">
         <input
           type="search"

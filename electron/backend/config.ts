@@ -11,7 +11,7 @@ const agent = (name: string, about: string, permission: AgentConfig['permission'
 // No preset models: the router only uses what the user has connected.
 const DEFAULT_AGENTS: Record<string, AgentConfig> = {
   default: agent('Default', 'General help.', 'edit'),
-  orchestrator: agent('Orchestrator', 'Route work to the other agents.', 'read'),
+  orchestrator: agent('Conductor', 'Route work to the other agents.', 'read'),
   build: agent('Build', 'Write and edit code.', 'edit'),
   plan: agent('Plan', 'Break goals into ordered steps.', 'read'),
   architect: agent('Architect', 'Design system shape and review structure.', 'read'),

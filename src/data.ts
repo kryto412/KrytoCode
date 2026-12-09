@@ -5,7 +5,7 @@ const agent = (id: string, name: string, about: string): Agent => ({ id, name, a
 
 export const AGENTS: Agent[] = [
   agent('default', 'Default', 'General help'),
-  agent('orchestrator', 'Orchestrator', 'Routes work to the others'),
+  agent('orchestrator', 'Conductor', 'Routes work to the others'),
   agent('build', 'Build', 'Writes and edits code'),
   agent('plan', 'Plan', 'Breaks goals into steps'),
   agent('architect', 'Architect', 'Designs system shape'),

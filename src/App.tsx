@@ -540,6 +540,7 @@ function MainApp() {
               onAgent={setAgentId}
               onNewAgent={() => setModal('agent')}
               onModel={(id) => setAgents(agents.map((a) => (a.id === agent.id ? { ...a, modelId: id } : a)))}
+              onAgentModel={(agentId, id) => setAgents(agents.map((a) => (a.id === agentId ? { ...a, modelId: id } : a)))}
               onSend={send}
               workspaceDir={wsDir}
               symbols={symbols}

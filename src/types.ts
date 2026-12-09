@@ -84,6 +84,13 @@ export interface Prefs {
   flags: Record<string, boolean>;
   disabledProviders: LlmProvider[];
   hiddenModelIds: string[];
+  /** Full `provider:id` of the model for thinking and planning; empty means the best free one. */
+  hardModelId?: string;
+  /** Full `provider:id` of the model for coding and quick jobs; empty means a fast free one. */
+  easyModelId?: string;
+  /** Names the user gave the two roles; empty uses "Thinker" and "Coder". */
+  hardName?: string;
+  easyName?: string;
   /** Hex colour, or '' to use the theme's own accent. */
   accent: string;
   density: 'comfortable' | 'compact';

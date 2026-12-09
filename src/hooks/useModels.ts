@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { AGENTS } from '../data';
 import type { Catalog } from '../lib/platform';
+import { modelForRole, roleOf } from '../lib/roles';
 import { useStored } from '../storage';
 import type { Agent, Model, Prefs } from '../types';
 import type { ToastState } from './useToast';
@@ -36,8 +37,11 @@ export function useModels({ catalog, prefs, setPrefs, setToast }: Deps) {
   const agent = agents.find((a) => a.id === agentId) ?? agents[0];
   // With no pick of the user's, a model resting after failures is not the default.
   const up = models.filter((m) => m.health?.status !== 'down');
+  // An agent the user pinned to a model keeps it; otherwise its role (hard or easy) decides.
   const model: Model | undefined =
-    models.find((m) => m.id === agent.modelId) ?? up.find((m) => m.id === 'kilo:kilo-auto/free') ?? up.find((m) => m.tier === 'local') ?? up.find((m) => m.tier === 'free') ?? up[0] ?? models[0];
+    models.find((m) => m.id === agent.modelId) ??
+    modelForRole(roleOf(agent.id), models, roleOf(agent.id) === 'hard' ? prefs.hardModelId : prefs.easyModelId) ??
+    up.find((m) => m.id === 'kilo:kilo-auto/free') ?? up.find((m) => m.tier === 'local') ?? up.find((m) => m.tier === 'free') ?? up[0] ?? models[0];
   const compareModel: Model | undefined = models.find((m) => m.id === compareModelId) ?? models.find((m) => m.id !== model?.id) ?? model;
 
   const hideModel = (id: string) => {
