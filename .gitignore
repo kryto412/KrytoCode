@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-electron/
+bug-watch-report.md
 release*/
 .env
 .env.*

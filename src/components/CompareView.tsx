@@ -1,4 +1,7 @@
+import { useEffect, useRef, useState } from 'react';
+import { brandOf, cleanName } from '../lib/brand';
 import { PROVIDER_NAMES } from '../lib/platform';
+import { BrandMark } from './Brand';
 import type { Model } from '../types';
 import { Reply } from './Message';
 
@@ -14,6 +17,51 @@ interface Props {
   right: CompareSlot;
   onKeep: (side: 'left' | 'right') => void;
   onDiscard: () => void;
+}
+
+/** Two lanes, one per model: each mark runs toward the flag as its reply grows, and the first to finish wins. */
+function Race({ left, right }: { left: CompareSlot; right: CompareSlot }) {
+  const start = useRef(Date.now());
+  const [finish, setFinish] = useState<{ left?: number; right?: number }>({});
+  // A fresh run (both sides empty again) restarts the clock.
+  const fresh = !left.text && !right.text && !left.done && !right.done;
+  useEffect(() => {
+    if (fresh) {
+      start.current = Date.now();
+      setFinish({});
+    }
+  }, [fresh]);
+  useEffect(() => {
+    if (left.done && finish.left === undefined) setFinish((f) => ({ ...f, left: Date.now() - start.current }));
+    if (right.done && finish.right === undefined) setFinish((f) => ({ ...f, right: Date.now() - start.current }));
+  }, [left.done, right.done, finish.left, finish.right]);
+
+  const longest = Math.max(left.text.length, right.text.length, 400);
+  const lane = (slot: CompareSlot, side: 'left' | 'right') => {
+    const brand = brandOf(slot.model.provider, slot.model.modelId);
+    const at = slot.done ? 100 : Math.min(92, Math.round((slot.text.length / longest) * 92));
+    const time = finish[side];
+    const other = finish[side === 'left' ? 'right' : 'left'];
+    const won = time !== undefined && !slot.error && (other === undefined || time <= other);
+    return (
+      <div className={`race-lane brand-${brand.id}`} data-won={won} data-error={Boolean(slot.error)}>
+        <span className="race-name">{cleanName(slot.model.name)}</span>
+        <span className="race-track">
+          <span className="race-trail" style={{ width: `${at}%` }} />
+          <span className="race-runner" style={{ left: `${at}%` }}>
+            <BrandMark brand={brand.mark} size={14} />
+          </span>
+        </span>
+        <span className="race-time">{slot.error ? 'out' : time !== undefined ? `${(time / 1000).toFixed(1)}s${won ? ' 🏁' : ''}` : '…'}</span>
+      </div>
+    );
+  };
+  return (
+    <div className="race" aria-hidden="true">
+      {lane(left, 'left')}
+      {lane(right, 'right')}
+    </div>
+  );
 }
 
 export default function CompareView({ left, right, onKeep, onDiscard }: Props) {
@@ -60,6 +108,7 @@ export default function CompareView({ left, right, onKeep, onDiscard }: Props) {
           Dismiss
         </button>
       </div>
+      <Race left={left} right={right} />
       <div className="grid gap-3 md:grid-cols-2">
         {renderCard(left, 'left')}
         {renderCard(right, 'right')}

@@ -70,6 +70,13 @@ export class ModelHealth {
     this.persist(true);
   }
 
+  /** A failed model check: rests for hours (fails counted as at least 4), until a later success clears it. */
+  failedCheck(provider: string, modelId: string, message: string): void {
+    const key = healthKey(provider, modelId);
+    this.models[key] = { ...this.models[key], fails: Math.max(3, this.models[key]?.fails ?? 0) };
+    this.failed(provider, modelId, message);
+  }
+
   view(): Record<string, ModelHealthEntry> {
     const out: Record<string, ModelHealthEntry> = {};
     for (const [key, r] of Object.entries(this.models)) {

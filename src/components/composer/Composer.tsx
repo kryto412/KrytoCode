@@ -6,7 +6,8 @@ import type { SymbolInfo } from '../../types/ipc';
 import Switch from '../Switch';
 import Icon, { type IconName } from '../Icon';
 import Menu from './Menu';
-import { BrandMark, TierTag } from '../Brand';
+import { BrandMark } from '../Brand';
+import { Ambient, FuelRing, SparkleBurst, useFreeBurst, useFuel } from '../Flair';
 import { brandOf, cleanName } from '../../lib/brand';
 import ModelList, { HealthDot } from './ModelList';
 import CheckCommandField from './CheckCommandField';
@@ -19,6 +20,8 @@ interface Props {
   docked: boolean;
   queued: number;
   streaming?: boolean;
+  /** True once the reply in progress has its first words. */
+  replyStarted?: boolean;
   agents: Agent[];
   agent: Agent;
   models: Model[];
@@ -76,10 +79,10 @@ function fuzzyScore(name: string, query: string): number | null {
   return gaps + (n.startsWith(q) ? -5 : 0) + n.length * 0.01;
 }
 
-const PERMISSIONS: { id: Prefs['permission']; name: string; about: string }[] = [
-  { id: 'edit', name: 'Auto', about: 'Edits apply without asking; commands still ask' },
-  { id: 'ask', name: 'Ask', about: 'Approve each edit and command' },
-  { id: 'read', name: 'Read-Only', about: 'Read and search only; no edits or commands' },
+const PERMISSIONS: { id: Prefs['permission']; name: string; about: string; icon: IconName }[] = [
+  { id: 'edit', name: 'Auto', about: 'Edits apply without asking; commands still ask', icon: 'autopilot' },
+  { id: 'ask', name: 'Ask', about: 'Approve each edit and command', icon: 'ask' },
+  { id: 'read', name: 'Read-Only', about: 'Read and search only; no edits or commands', icon: 'eye' },
 ];
 
 const VOICE_LANGS = ['en-US', 'ru-RU', 'uz-UZ'] as const;
@@ -94,6 +97,8 @@ function defaultVoiceLang(): (typeof VOICE_LANGS)[number] {
 export default function Composer(props: Props) {
   const { text, onText, docked, agent, agents, model, models, effortByModel } = props;
   const modelName = model?.name ?? (props.loading ? 'Loading models…' : 'No model');
+  const fuel = useFuel(model);
+  const burst = useFreeBurst(model, Boolean(props.streaming), Boolean(props.replyStarted));
   const activeEffort = model ? effortLabel(model.provider, model.modelId, effortByModel[model.id]) : null;
   const permission = PERMISSIONS.find((p) => p.id === props.permission) ?? PERMISSIONS[1];
   const [attached, setAttached] = useState<string[]>([]);
@@ -317,6 +322,7 @@ export default function Composer(props: Props) {
 
   return (
     <>
+      <Ambient model={model} />
       {props.compare && props.onCompareModel && (
         <div className="animate-pop mb-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-raised px-3 py-1 text-xs">
           <div className="flex min-w-0 items-center gap-2">
@@ -639,16 +645,22 @@ export default function Composer(props: Props) {
             label={`Model: ${modelName}`}
             up={docked}
             width="w-96"
-            triggerClass={model ? `chip brand-chip brand-${brandOf(model.provider, model.modelId).id}` : 'chip'}
+            triggerClass={model ? `chip brand-chip brand-${brandOf(model.provider, model.modelId).id} wx wx-${model.health?.status ?? 'ok'}` : 'chip'}
             trigger={
               <>
+                {/* The tier rides on the mark as a small badge, so nothing inside the chip needs its own border. */}
                 {model && (
-                  <span className="grid shrink-0 place-items-center text-[var(--b)]">
+                  <span className={`chip-mark chip-mark-${model.tier}`} title={model.tier === 'free' ? 'Free model' : model.tier === 'local' ? 'Runs on this PC' : undefined}>
                     <BrandMark brand={brandOf(model.provider, model.modelId).mark} size={15} />
                   </span>
                 )}
                 <span className="max-w-[130px] truncate sm:max-w-[190px]">{model ? cleanName(modelName) : modelName}</span>
-                {model && <TierTag tier={model.tier} className="hidden sm:inline-flex" />}
+                {model?.tier === 'free' && (
+                  <span className="chip-free relative hidden sm:inline">
+                    free
+                    <SparkleBurst burst={burst} />
+                  </span>
+                )}
                 {model?.health && model.health.status !== 'ok' && <HealthDot health={model.health} />}
                 {activeEffort && (
                   <span className="hidden shrink-0 rounded bg-raised px-1.5 py-0.5 text-[11px] text-muted sm:inline">{activeEffort}</span>
@@ -681,7 +693,7 @@ export default function Composer(props: Props) {
             width="w-64"
             trigger={
               <>
-                <Icon name="shield" size={14} />
+                <Icon name={permission.icon} size={14} />
                 <span className="hidden sm:inline">{permission.name}</span>
               </>
             }
@@ -698,6 +710,7 @@ export default function Composer(props: Props) {
                     close();
                   }}
                 >
+                  <Icon name={p.icon} size={15} />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{p.name}</span>
                     <span className="block text-xs text-muted">{p.about}</span>
@@ -736,6 +749,7 @@ export default function Composer(props: Props) {
               up={docked}
             />
           )}
+          <FuelRing fuel={fuel}>
           {props.streaming ? (
             <div className="flex shrink-0 items-center gap-1">
               {text.trim() && (
@@ -752,6 +766,7 @@ export default function Composer(props: Props) {
               <Icon name="send" />
             </button>
           )}
+          </FuelRing>
         </div>
       </div>
     </div>

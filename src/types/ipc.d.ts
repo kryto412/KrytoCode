@@ -72,6 +72,32 @@ export interface ChatRequest extends ModelRef {
   strict?: boolean;
   /** Set to let the model use tools in this workspace. */
   agent?: AgentRun;
+  /** Set to run the Orchestrator: plan, advisor check, work, final check. */
+  orchestrate?: OrchestratePlan;
+}
+
+/** Models for each Orchestrator role, best first. `workers` are fallbacks after the request's own model. */
+export interface OrchestratePlan {
+  planner: ModelRef[];
+  advisor: ModelRef[];
+  reader: ModelRef[];
+  workers: ModelRef[];
+}
+
+export interface ModelCheckResult {
+  provider: ProviderId;
+  modelId: string;
+  ok: boolean;
+  ms: number;
+  error?: string;
+  /** Rate-limited or overloaded: it may work later, so it rests minutes, not hours. */
+  busy?: boolean;
+}
+
+export interface ModelCheckProgress {
+  done: number;
+  total: number;
+  result: ModelCheckResult;
 }
 
 /** 'edit' applies edits without asking (commands still ask); 'ask' asks for both; 'read' refuses both. */
@@ -419,6 +445,10 @@ export interface KrytoCodeApi {
     syncFree(): Promise<ModelInfo[]>;
     detectOllama(): Promise<{ running: boolean; models: ModelInfo[] }>;
     onChange(listener: (models: ModelsView) => void): () => void;
+    /** Sends one tiny prompt to each model; failures rest for hours and drop out of the picker. */
+    check(items: ModelRef[]): Promise<ModelCheckResult[]>;
+    cancelCheck(): Promise<void>;
+    onCheckProgress(listener: (progress: ModelCheckProgress) => void): () => void;
   };
   keys: {
     set(provider: ProviderId, key: string): Promise<ConfigView>;

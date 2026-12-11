@@ -53,12 +53,31 @@ app.whenReady().then(async () => {
           off();
         }
       };
+      // Project rules can make the instructions long; they must not be refused.
+      const long = crypto.randomUUID();
+      await window.krytocode.chat.send(long, { provider: 'lmstudio', modelId: 'm', system: 'r'.repeat(60000), messages: [{ role: 'user', content: 'a' }] });
+      // The Orchestrator runs through the same channel: header, plan, work and the advisor's review.
+      const orchestrated = await (async () => {
+        const id = crypto.randomUUID();
+        let text = '';
+        const off = window.krytocode.chat.onDelta((from, delta) => { if (from === id) text += delta; });
+        const m = { provider: 'lmstudio', modelId: 'm' };
+        const err = await window.krytocode.chat.send(id, { ...m, system: 's', messages: [{ role: 'user', content: 'a' }], orchestrate: { planner: [m], advisor: [{ provider: 'lmstudio', modelId: 'adv' }], reader: [], workers: [] } });
+        off();
+        return { text, err };
+      })();
       const replies = [];
       for (let i = 0; i < 10; i++) replies.push(...(await Promise.all([ask('a'), ask('b'), ask('fail')])));
-      return replies;
+      return { replies, orchestrated };
     })()`);
 
-    result.forEach((text, i) => assert.equal(text, i % 3 === 2 ? 'first last | model crashed' : 'first last', `reply ${i}`));
+    const { orchestrated } = result;
+    // Four calls (plan, advisor check, work, review) at one token in and out each.
+    assert.deepEqual(orchestrated.err, { input: 4, output: 4 });
+    assert.match(orchestrated.text, /^<tool>Orchestrator: planner m, advisor adv, worker m<\/tool>/);
+    assert.match(orchestrated.text, /<think>Plan \(m\):\nfirst last\n\nAdvisor \(adv\):\nfirst last<\/think>/);
+    assert.match(orchestrated.text, /\*\*Advisor review\*\* \(adv\):\nfirst last$/);
+    result.replies.forEach((text, i) => assert.equal(text, i % 3 === 2 ? 'first last | model crashed' : 'first last', `reply ${i}`));
     console.log('chat stream: every reply arrived whole OK');
     app.exit(0);
   } catch (error) {

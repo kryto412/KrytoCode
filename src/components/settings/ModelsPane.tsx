@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import type { LlmProvider } from '../../lib/llm';
 import { platform, PROVIDER_NAMES, type Catalog } from '../../lib/platform';
+import type { ModelCheckResult } from '../../types/ipc';
+import { HealthDot } from '../composer/ModelList';
+import Switch from '../Switch';
 import type { PaneProps } from './SettingsModal';
 
 interface Props extends PaneProps {
@@ -12,6 +15,12 @@ export default function ModelsPane({ prefs, onPrefs, catalog, onCatalog }: Props
   const [query, setQuery] = useState('');
   const [filterProvider, setFilterProvider] = useState<LlmProvider | 'all'>('all');
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [results, setResults] = useState<Record<string, ModelCheckResult>>({});
+  const [includePaid, setIncludePaid] = useState(false);
+  const [checkError, setCheckError] = useState('');
+  const api = window.krytocode?.models;
 
   const hiddenSet = new Set(prefs.hiddenModelIds ?? []);
   const connectedProviders = [...new Set(catalog.models.map((m) => m.provider))].filter(
@@ -37,6 +46,37 @@ export default function ModelsPane({ prefs, onPrefs, catalog, onCatalog }: Props
     onPrefs({ ...prefs, hiddenModelIds: next });
   };
 
+  // Every model the user has switched on; paid ones only when asked, since each check uses a few tokens.
+  const toCheck = catalog.models.filter(
+    (m) => !prefs.disabledProviders.includes(m.provider) && !hiddenSet.has(`${m.provider}:${m.id}`) && (m.free || m.local || includePaid),
+  );
+
+  const checkAll = async () => {
+    if (!api?.check || checking) return;
+    setChecking(true);
+    setCheckError('');
+    setResults({});
+    setProgress({ done: 0, total: toCheck.length });
+    const off = api.onCheckProgress(({ done, total, result }) => {
+      setProgress({ done, total });
+      setResults((all) => ({ ...all, [`${result.provider}:${result.modelId}`]: result }));
+    });
+    try {
+      const list = await api.check(toCheck.map((m) => ({ provider: m.provider, modelId: m.id })));
+      setResults(Object.fromEntries(list.map((r) => [`${r.provider}:${r.modelId}`, r])));
+    } catch (error) {
+      setCheckError(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error));
+    } finally {
+      off();
+      setChecking(false);
+    }
+  };
+
+  const checked = Object.values(results);
+  const working = checked.filter((r) => r.ok).length;
+  const failed = checked.filter((r) => !r.ok && !r.busy && r.error !== 'Cancelled').length;
+  const busyCount = checked.filter((r) => !r.ok && r.busy).length;
+
   const syncModels = async () => {
     setBusy(true);
     try {
@@ -57,6 +97,48 @@ export default function ModelsPane({ prefs, onPrefs, catalog, onCatalog }: Props
           {busy ? 'Syncing…' : 'Sync models'}
         </button>
       </header>
+
+      {api?.check && (
+        <section className="grid gap-3 rounded-xl border border-[var(--border)] bg-surface p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h4 className="text-xs font-medium text-ink">Check which models work</h4>
+              <p className="text-xs text-muted">
+                Sends one short message to each model. The ones that fail leave the picker and are tried again after a few hours.
+              </p>
+            </div>
+            {checking ? (
+              <button type="button" className="chip min-h-7 shrink-0 px-2.5 text-xs" onClick={() => void api.cancelCheck()}>
+                Stop
+              </button>
+            ) : (
+              <button type="button" className="btn min-h-7 shrink-0 px-2.5 text-xs" onClick={() => void checkAll()} disabled={!toCheck.length}>
+                Check {toCheck.length} models
+              </button>
+            )}
+          </div>
+          {progress && (
+            <div className="grid gap-1.5">
+              <div className="h-1 overflow-hidden rounded-full bg-raised" role="progressbar" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
+                <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
+              </div>
+              <p role="status" className="text-xs text-muted tabular-nums">
+                {checking ? `Checked ${progress.done} of ${progress.total}` : `${working} work, ${failed} failed${busyCount ? `, ${busyCount} busy (rate-limited; back in a few minutes)` : ''}${failed || busyCount ? '. Those left the picker for now' : ''}`}
+              </p>
+            </div>
+          )}
+          {checkError && <p className="text-xs text-bad">{checkError}</p>}
+          <div className="grid gap-1 divide-y divide-[var(--border)]">
+            <Switch label="Include paid models" about="Each check uses a few tokens on your own key." checked={includePaid} onChange={setIncludePaid} />
+            <Switch
+              label="Show resting models in the picker"
+              about="Models that failed a check or recent replies stay hidden until their rest ends."
+              checked={prefs.showRestingModels}
+              onChange={(v) => onPrefs({ ...prefs, showRestingModels: v })}
+            />
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-2">
         <input
@@ -123,13 +205,20 @@ export default function ModelsPane({ prefs, onPrefs, catalog, onCatalog }: Props
               {filtered.map((m) => {
                 const fullId = `${provider}:${m.id}`;
                 const visible = !hiddenSet.has(fullId);
+                const result = results[fullId];
                 return (
                   <li key={fullId} className="flex items-center justify-between gap-3 px-3.5 py-2 transition-colors hover:bg-raised/40">
                     <div className="flex min-w-0 items-center gap-2">
+                      <HealthDot health={catalog.health?.[fullId]} />
                       <span className={`truncate text-xs font-medium ${visible ? 'text-ink' : 'text-muted line-through'}`}>{m.name}</span>
                       {(m.free || m.local) && (
                         <span className="shrink-0 rounded bg-good/15 px-1.5 py-0.5 text-[11px] font-medium text-good">
                           {m.local ? 'Local' : 'Free'}
+                        </span>
+                      )}
+                      {result && (
+                        <span title={result.error} className={`truncate text-[11px] tabular-nums ${result.ok ? 'text-good' : result.busy ? 'text-warn' : 'text-bad'}`}>
+                          {result.ok ? `Works · ${(result.ms / 1000).toFixed(1)}s` : result.busy ? 'Busy, try later' : result.error}
                         </span>
                       )}
                     </div>

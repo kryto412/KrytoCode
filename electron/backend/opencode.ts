@@ -12,8 +12,25 @@ import { retellIdentity } from '../../src/lib/failover.js';
 export const OPENCODE_PORT = 4096;
 const START_TIMEOUT_MS = 10_000;
 
-/** Order of preference when the user has not picked a model. */
-export const PREFERRED_FREE = ['big-pickle', 'flint-40b-free', 'mimo-v2.6-flash-free', 'deepseek-v4.1-flash-free', 'seaglass-alpha-free'];
+/**
+ * Order of preference when the user has not picked a model, and the fallback order.
+ * The first five are the proven defaults; the rest are ordered by reply speed in a live check on 2026-12-07
+ * (opencode v2.4.3). Tidepool answered "Model is unavailable" then, so it goes last. New free models still appear, after these.
+ */
+export const PREFERRED_FREE = [
+  'big-pickle',
+  'flint-40b-free',
+  'mimo-v2.6-flash-free',
+  'deepseek-v4.1-flash-free',
+  'seaglass-alpha-free',
+  'nemotron-3.5-lightning-free',
+  'nemotron-3.5-super-vl-free',
+  'iceman-free',
+  'hy4-flash-free',
+  'subq-savant-1.4-free',
+  'tinsel-alpha-free',
+  'tidepool-alpha-free',
+];
 
 const LOG_FILE = path.join(homedir(), '.krytocode', 'backend.log');
 export function log(line: string): void {

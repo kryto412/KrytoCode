@@ -16,10 +16,13 @@ import QueuedMessagesCard from './components/composer/QueuedMessagesCard';
 import MessageItem from './components/Message';
 import ProjectBar from './components/ProjectBar';
 import { skillPrompt } from './components/settings/catalog';
+import { identityLine } from './lib/failover';
+import { effectivePermission, roleCandidates } from './lib/roles';
 import NewAgentModal from './components/NewAgentModal';
 import SettingsModal from './components/settings/SettingsModal';
 import Sidebar from './components/Sidebar';
 import TaskBoard from './components/tasks/TaskBoard';
+import Thinking from './components/Thinking';
 import { DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS } from './data';
 import { platform } from './lib/platform';
 import { useStored } from './storage';
@@ -41,7 +44,7 @@ import { useUpdateNotice } from './hooks/useUpdateNotice';
 import { useWorktrees } from './hooks/useWorktrees';
 import { contextXray } from './lib/contextXray';
 import type { SymbolInfo } from './types/ipc';
-import type { EffortLevel, Message, Mode, Playbook, Thread } from './types';
+import type { EffortLevel, Message, Mode, Model, Playbook, Thread } from './types';
 
 export default function App() {
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('quickAsk') === '1') {
@@ -72,7 +75,7 @@ function MainApp() {
   const { questions, answerQuestion } = useQuestions();
   const [toast, setToast] = useToast();
   useUpdateNotice(setToast);
-  const { agents, setAgents, agentId, setAgentId, agent, models, model, compareModel, setCompareModelId, hideModel } = useModels({ catalog, prefs, setPrefs, setToast });
+  const { agents, setAgents, agentId, setAgentId, agent, enabled, models, model, compareModel, setCompareModelId, hideModel } = useModels({ catalog, prefs, setPrefs, setToast });
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
   const { diffModal, setDiffModal, openCheckpointDiff, revertCheckpoint } = useCheckpoints({ activeId, setStatus, setToast });
   const [verifyOn, setVerifyOn] = useStored('kryto.verify', false);
@@ -142,7 +145,7 @@ function MainApp() {
 
   useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
 
-  const { compareMode, setCompareMode, compareRun, setCompareRun, keepCompareReply } = useCompare({ prefs, effortByModel, setMessagesByThread, nextId });
+  const { compareMode, setCompareMode, compareRun, setCompareRun, keepCompareReply } = useCompare({ prefs, threads, workspaceDir, effortByModel, setMessagesByThread, nextId });
 
   /** `keep` replaces the thread's messages first: used by edit and regenerate. */
   const dispatch = (threadId: string, text: string, keep?: Message[]) => {
@@ -155,8 +158,8 @@ function MainApp() {
       ? '\n\nAt the end of substantive replies, append 1 to 3 concise follow-up suggestions inside <next_steps>[{"label":"Short 5-8 word card label","prompt":"Full self-contained follow-up prompt"}]</next_steps>. Do not mention these tags in your prose.'
       : '';
     const builtIn = skillPrompt(prefs, text);
-    const identity = model ? ` The model answering is ${model.name}. If earlier replies in this chat name a different model, they came from another model; do not repeat that claim.` : '';
-    const system = `You are the ${agent.name} agent. ${agent.about}.${identity}${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : prefs.permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
+    const permission = effectivePermission(prefs.permission, agent.permission);
+    const system = `You are the ${agent.name} agent. ${agent.about.replace(/\.\s*$/, '')}.${permission === 'read' ? ' You are read-only: do not propose applying edits.' : permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
     const turns = [...history.slice(-40), { role: 'user' as const, content: text }];
 
     if (compareMode && model && compareModel) {
@@ -179,10 +182,26 @@ function MainApp() {
       return;
     }
 
+    // The Orchestrator runs on the desktop backend: planner, advisor, worker and reader, each Auto or the user's pick.
+    const allowPaid = prefs.allowPaidAuto;
+    const roles = prefs.roles ?? {};
+    const orchestrating = agent.id === 'orchestrator' && Boolean(window.krytocode);
+    const worker = (orchestrating && roles.worker && enabled.find((m) => m.id === roles.worker)) || model;
+    const ref = (m: Model) => ({ provider: m.provider, modelId: m.modelId });
+    const orchestrate =
+      orchestrating && worker
+        ? {
+            planner: roleCandidates('planner', enabled, { pinned: roles.planner, allowPaid }).map(ref),
+            advisor: roleCandidates('advisor', enabled, { pinned: roles.advisor, allowPaid, avoid: worker.id }).map(ref),
+            reader: roleCandidates('reader', enabled, { pinned: roles.reader, allowPaid }).map(ref),
+            workers: roleCandidates('worker', enabled, { allowPaid, avoid: worker.id }).filter((m) => m.id !== worker.id).slice(0, 2).map(ref),
+          }
+        : undefined;
+
     const replyId = nextId.current++;
     const added: Message[] = [
       { id: userId, from: 'user', text },
-      { id: replyId, from: 'agent', agent: agent.name, tier: model?.tier, provider: model?.provider, modelId: model?.modelId, modelName: model?.name, text: '', skills: builtIn.names },
+      { id: replyId, from: 'agent', agent: agent.name, tier: worker?.tier, provider: worker?.provider, modelId: worker?.modelId, modelName: worker?.name, text: '', skills: builtIn.names },
     ];
     setMessagesByThread((all) => ({
       ...all,
@@ -191,14 +210,15 @@ function MainApp() {
     setThreads((all) =>
       all.map((t) => (t.id === threadId && t.title === 'New conversation' ? { ...t, title: text.slice(0, 48) } : t)),
     );
-    const request = model
+    const request = worker
       ? {
-          provider: model.provider,
-          modelId: model.modelId,
-          system,
+          provider: worker.provider,
+          modelId: worker.modelId,
+          system: `${system}${identityLine(worker.name)}`,
           messages: turns,
-          effort: effortByModel[model.id],
+          effort: effortByModel[worker.id],
           strict: !prefs.freeFailover,
+          orchestrate,
         }
       : null;
     setPending({ threadId, replyId, text, request });
@@ -469,7 +489,7 @@ function MainApp() {
                 onDiscard={() => setCompareRun(null)}
               />
             )}
-            {pending && pending.threadId === activeId && <p className="text-muted">Working…</p>}
+            {pending && pending.threadId === activeId && <Thinking reply={messages.find((m) => m.id === pending.replyId)} />}
           </ConversationStream>
 
           <div className="mx-auto w-full max-w-2xl shrink-0 pb-3">
@@ -516,6 +536,7 @@ function MainApp() {
               docked={docked}
               queued={threadQueue.length}
               streaming={Boolean((pending && pending.threadId === activeId) || (compareRun && compareRun.threadId === activeId && (!compareRun.left.done || !compareRun.right.done)))}
+              replyStarted={Boolean(pending && messages.find((m) => m.id === pending.replyId)?.text)}
               agents={agents}
               agent={agent}
               models={models}
@@ -592,6 +613,10 @@ function MainApp() {
           onPrefs={setPrefs}
           catalog={catalog}
           onCatalog={setCatalog}
+          agents={agents}
+          onAgents={setAgents}
+          models={enabled}
+          pickerModel={model}
           initialTab={settingsTab}
           onClose={() => {
             setModal(null);
