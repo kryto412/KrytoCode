@@ -111,16 +111,18 @@ export function useReplyRunner({
       }
     };
 
+    // Files the agent changed get a review and revert card, also when the reply ends in an error after some edits.
+    const finalizeCheckpoint = async (): Promise<boolean> => {
+      if (!ws || !window.krytocode?.checkpoints || controller.signal.aborted) return false;
+      const res = await window.krytocode.checkpoints.finalize(ws, replyId).catch(() => ({ filesCount: 0 }));
+      if (res.filesCount <= 0) return false;
+      patch(threadId, replyId, (m) => ({ ...m, checkpoint: { workspaceDir: ws, filesCount: res.filesCount } }));
+      return true;
+    };
+
     runWithFallback()
       .then(async () => {
-        let review = false;
-        if (ws && window.krytocode?.checkpoints && !controller.signal.aborted) {
-          const res = await window.krytocode.checkpoints.finalize(ws, replyId).catch(() => ({ filesCount: 0 }));
-          if (res.filesCount > 0) {
-            review = true;
-            patch(threadId, replyId, (m) => ({ ...m, checkpoint: { workspaceDir: ws, filesCount: res.filesCount } }));
-          }
-        }
+        const review = await finalizeCheckpoint();
         if (controller.signal.aborted) return;
         setStatus(threadId, review ? 'review' : 'done');
         if (verifyRef.current && ws && window.krytocode?.verify && (agent.id === 'build' || agent.id === 'debugger')) {
@@ -144,9 +146,11 @@ export function useReplyRunner({
           }
         }
       })
-      .catch((error) => {
+      .catch(async (error) => {
         if (controller.signal.aborted) return;
-        setStatus(threadId, 'done');
+        const review = await finalizeCheckpoint();
+        if (controller.signal.aborted) return;
+        setStatus(threadId, review ? 'review' : 'done');
         const reason = error instanceof Error ? error.message : String(error);
         const needsSetup = /No model|No API key|Cannot reach|HTTP 401|HTTP 403/i.test(reason);
         patch(threadId, replyId, (m) => ({

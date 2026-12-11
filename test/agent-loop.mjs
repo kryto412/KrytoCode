@@ -1,11 +1,11 @@
 // Deterministic test of the agent tool loop with a scripted model that streams in tiny chunks.
 // Run after `tsc -p tsconfig.electron.json`: node test/agent-loop.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Orchestrator } from '../dist-electron/electron/backend/orchestrator.js';
-import { parseToolCalls } from '../dist-electron/electron/backend/agent.js';
+import { parseToolCalls, runTool } from '../dist-electron/electron/backend/agent.js';
 
 const ws = mkdtempSync(path.join(tmpdir(), 'kc-agent-'));
 writeFileSync(path.join(ws, 'hello.txt'), 'hello world\nsecond line\n');
@@ -75,5 +75,28 @@ assert.equal(readFileSync(path.join(ws, 'b.txt'), 'utf8'), 'b\n');
 assert.equal(asked.length, 0);
 
 assert.equal(parseToolCalls('no tools here').length, 0);
+
+// A link inside the project must not reach files outside it, and .git is off limits in any letter case.
+const outside = mkdtempSync(path.join(tmpdir(), 'kc-outside-'));
+writeFileSync(path.join(outside, 'secret.txt'), 'secret\n');
+let linked = true;
+try {
+  symlinkSync(outside, path.join(ws, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
+} catch {
+  linked = false; // Windows without the right to create links
+}
+const editCtx = { workspaceDir: ws, permission: 'edit', approve: async () => true, beforeWrite: () => {} };
+const tool = (name, args) => runTool({ name, args }, editCtx);
+if (linked) {
+  await assert.rejects(tool('read_file', { path: 'linked/secret.txt' }), /outside the project/);
+  await assert.rejects(tool('write_file', { path: 'linked/new.txt', content: 'x' }), /outside the project/);
+  await assert.rejects(tool('write_file', { path: 'linked/deeper/new.txt', content: 'x' }), /outside the project/);
+  assert.ok(!existsSync(path.join(outside, 'new.txt')));
+}
+mkdirSync(path.join(ws, '.git'), { recursive: true });
+await assert.rejects(tool('write_file', { path: '.GIT/hooks/pre-commit', content: 'x' }), /\.git folder is off limits/);
+await assert.rejects(tool('read_file', { path: '.git/config' }), /\.git folder is off limits/);
+// Ordinary files, including new folders, still work.
+assert.match((await tool('write_file', { path: 'src/new/file.txt', content: 'ok' })).result, /Created src\/new\/file\.txt/);
 console.log('agent loop: all assertions passed');
 console.log('--- streamed transcript ---\n' + streamed);
