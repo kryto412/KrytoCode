@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { killTree } from './proc.js';
 import type { CheckCommand, VerifyResult } from '../../src/types/ipc.js';
 
 /** Used only when nothing better is found and the project has a tsconfig.json. */
@@ -183,7 +184,7 @@ export function runCheck(workspaceDir: string, command?: string | null, timeoutM
     };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
-    const timer = setTimeout(() => child.kill(), timeoutMs);
+    const timer = setTimeout(() => killTree(child), timeoutMs);
     child.on('error', (error) => {
       clearTimeout(timer);
       resolve({ ok: false, exitCode: -1, errors: [error.message], command: cmd });
