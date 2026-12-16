@@ -42,7 +42,13 @@ export interface Message {
   fallbackFrom?: { name: string; reason: string };
   error?: boolean;
   setup?: boolean;
-  checkpoint?: { workspaceDir: string; filesCount: number };
+  checkpoint?: {
+    workspaceDir: string;
+    filesCount: number;
+    /** Absent on older replies whose checkpoint count included unchanged files. */
+    check?: { state: 'idle' | 'running' | 'passed' | 'failed' | 'unavailable'; command?: string };
+    reverted?: boolean;
+  };
   /** Names of the skills added to the request behind this reply. */
   skills?: string[];
   /** Tokens the provider reported for this reply, across every tool round. */

@@ -40,7 +40,8 @@ type Props = {
   runPlaybook: (pb: Playbook) => void;
   diffModal: DiffModalState | null;
   setDiffModal: Dispatch<SetStateAction<DiffModalState | null>>;
-  revertCheckpoint: (cpWorkspace: string, messageId: number) => Promise<void>;
+  revertCheckpoint: (cpWorkspace: string, messageId: number, threadId: string | null) => Promise<void>;
+  invalidateCheck: (threadId: string, messageId: number) => void;
   setStatus: (threadId: string, status: Thread['status']) => void;
   setToast: Dispatch<SetStateAction<ToastState | null>>;
 };
@@ -76,6 +77,7 @@ export default function AppModals({
   diffModal,
   setDiffModal,
   revertCheckpoint,
+  invalidateCheck,
   setStatus,
   setToast,
 }: Props) {
@@ -148,10 +150,13 @@ export default function AppModals({
           workspaceDir={diffModal.workspaceDir}
           onApplied={(n) => {
             setDiffModal(null);
-            if (diffModal.threadId) setStatus(diffModal.threadId, 'done');
+            if (diffModal.threadId) {
+              if (n) invalidateCheck(diffModal.threadId, diffModal.diff.messageId);
+              setStatus(diffModal.threadId, 'done');
+            }
             setToast({ text: n ? `Reverted ${n} rejected hunk${n === 1 ? '' : 's'}` : 'All changes accepted' });
           }}
-          onRevert={() => void revertCheckpoint(diffModal.workspaceDir, diffModal.diff.messageId)}
+          onRevert={() => void revertCheckpoint(diffModal.workspaceDir, diffModal.diff.messageId, diffModal.threadId)}
           onClose={() => setDiffModal(null)}
         />
       )}

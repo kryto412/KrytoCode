@@ -2,7 +2,8 @@
 // Run: npm run build && electron test/project-rules-ui.mjs
 import { app, BrowserWindow } from 'electron';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -14,13 +15,31 @@ app.setPath('userData', dataDir);
 process.env.USERPROFILE = dataDir;
 process.env.LOCALAPPDATA = dataDir;
 process.env.APPDATA = dataDir;
-const project = mkdtempSync(path.join(tmpdir(), 'kc-rules-project-'));
+const repo = mkdtempSync(path.join(tmpdir(), 'kc-rules-project-'));
+const project = path.join(repo, 'cart');
+mkdirSync(project);
 writeFileSync(path.join(project, 'AGENTS.md'), 'Always answer in haiku. RULES-BODY\n');
+for (const name of ['cart.mjs', 'cart.test.mjs']) {
+  copyFileSync(path.join(root, 'samples', 'broken-cart', name), path.join(project, name));
+}
+const notes = path.join(project, 'notes.txt');
+writeFileSync(notes, 'Original note\n');
+const git = (...args) => execFileSync('git', args, { cwd: repo, windowsHide: true });
+git('init', '-q');
+git('add', '.');
+git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'Sample baseline');
+writeFileSync(notes, 'Unrelated user edit\n');
+const outside = path.join(repo, 'outside.txt');
+writeFileSync(outside, 'Outside the selected workspace\n');
+const cartPath = path.join(project, 'cart.mjs');
+const originalCart = readFileSync(cartPath);
+const cartCheck = () => spawnSync('node', ['--test', 'cart.test.mjs'], { cwd: project, encoding: 'utf8' });
 
 app.whenReady().then(async () => {
   try {
     const indexHtml = path.join(root, 'dist/index.html');
     const systems = [];
+    const cartEdit = '<tool_call name="edit_file">\n<path>cart.mjs</path>\n<old>return totalCents;</old>\n<new>return items.reduce((sum, item) => sum + item.priceCents * item.quantity, 0);</new>\n</tool_call>';
     const { refresh } = registerIpc({
       dataDir,
       appUrl: pathToFileURL(indexHtml).href,
@@ -28,10 +47,11 @@ app.whenReady().then(async () => {
         if (url === 'http://127.0.0.1:1234/api/v0/models') return new Response(JSON.stringify({ data: [{ id: 'local/llm', type: 'llm' }] }));
         throw new Error('offline');
       },
-      complete: async ({ system, onDelta }) => {
+      complete: async ({ system, prompt, onDelta }) => {
         systems.push(system);
-        onDelta?.('DONE');
-        return { text: 'DONE', usage: { input: 1, output: 1 } };
+        const text = prompt === 'Fix the cart total' ? cartEdit : 'DONE';
+        onDelta?.(text);
+        return { text, usage: { input: 1, output: 1 } };
       },
     });
     const win = new BrowserWindow({
@@ -77,6 +97,45 @@ app.whenReady().then(async () => {
     }
     assert.deepEqual(errors, []);
     console.log('project rules UI OK');
+
+    assert.match(cartCheck().stdout, /700 !== 1600/);
+    await run(`window.krytocode.verify.setCommand(${JSON.stringify(project)}, 'node --test cart.test.mjs')`);
+    await run("localStorage.setItem('kryto.verify', 'true')");
+    await win.loadFile(indexHtml);
+    await wait(`() => Boolean(document.querySelector('[aria-label="Agent: Default"]'))`);
+    await run(`document.querySelector('[aria-label="Agent: Default"]').click()`);
+    await run(`[...document.querySelectorAll('button.menu-item')].find((b) => b.firstElementChild?.firstElementChild?.textContent === 'Build').click()`);
+    await wait(`() => Boolean(document.querySelector('[aria-label="Agent: Build"]'))`);
+    await run(`(() => {
+      const box = document.querySelector('textarea');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, 'Fix the cart total');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await pause();
+    await run(`document.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+    const click = async (label, selector = 'button') => {
+      const target = `[...document.querySelectorAll(${JSON.stringify(selector)})].find((b) => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled)`;
+      await wait(`() => Boolean(${target})`);
+      await run(`${target}.click()`);
+    };
+    await click('Allow');
+    const summary = '[aria-label="Edit summary"]';
+    await wait(`() => /1 file changed.*Project check passed/s.test(document.querySelector('${summary}')?.innerText ?? '')`);
+    assert.equal(cartCheck().status, 0);
+    await click('Review changes', `${summary} button`);
+    await wait(`() => document.body.innerText.includes('Checkpoint Diff (1 file)') && document.body.innerText.includes('return items.reduce')`);
+    await click('Close', 'dialog[open] button');
+    await click('Undo this edit', `${summary} button`);
+    await wait(`() => document.querySelector('${summary}')?.innerText.trim() === 'Reverted'`);
+    assert.deepEqual(readFileSync(cartPath), originalCart);
+    assert.equal(readFileSync(notes, 'utf8'), 'Unrelated user edit\n');
+    assert.equal(readFileSync(outside, 'utf8'), 'Outside the selected workspace\n');
+    assert.match(cartCheck().stdout, /700 !== 1600/);
+    await pause(800);
+    await win.loadFile(indexHtml);
+    await wait(`() => document.querySelector('${summary}')?.innerText.trim() === 'Reverted'`);
+    assert.deepEqual(errors, []);
+    console.log('broken cart desktop: failed before edit, passed in the strip, reviewed one file, and failed again after undo');
     app.exit(0);
   } catch (error) {
     console.error(error);

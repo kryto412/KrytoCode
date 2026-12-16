@@ -199,6 +199,14 @@ interface Props {
 
 const tokens = (n: number) => (n >= 10_000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : n.toLocaleString('en-US'));
 
+const CHECK_LABEL = {
+  idle: 'Project check not run',
+  running: 'Running project check…',
+  passed: 'Project check passed',
+  failed: 'Project check failed',
+  unavailable: 'Project check unavailable',
+};
+
 /** Footer text for a reply: the tokens the provider reported and what they cost at the model's list price. */
 function usageLabel(message: Message, text: string): { label: string; detail: string } {
   const model = message.modelName ? `${message.modelName} · ` : '';
@@ -260,6 +268,38 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
       )}
       {!mine && Boolean(message.skills?.length) && <p className="mt-1 text-xs text-muted">Skills used: {message.skills!.join(', ')}</p>}
       {!mine && Boolean(message.rules?.length) && <p className="mt-1 text-xs text-muted">Project rules: {message.rules!.join(', ')}</p>}
+      {message.checkpoint && (
+        <div aria-label="Edit summary" role="group" className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-3 py-2 text-xs">
+          <div role="status" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {message.checkpoint.reverted ? (
+              <span className="font-medium text-ink">Reverted</span>
+            ) : (
+              <>
+                <span className="font-medium text-ink">
+                  {message.checkpoint.check
+                    ? `${message.checkpoint.filesCount} file${message.checkpoint.filesCount === 1 ? '' : 's'} changed`
+                    : 'Changes to review'}
+                </span>
+                <span aria-hidden="true" className="text-muted">·</span>
+                <span
+                  title={message.checkpoint.check?.command}
+                  className={message.checkpoint.check?.state === 'passed' ? 'text-good' : message.checkpoint.check?.state === 'failed' ? 'text-bad' : 'text-muted'}
+                >
+                  {message.checkpoint.check?.state === 'running' && !busy
+                    ? 'Project check interrupted'
+                    : message.checkpoint.check ? CHECK_LABEL[message.checkpoint.check.state] : 'Project check status unknown'}
+                </span>
+              </>
+            )}
+          </div>
+          {!message.checkpoint.reverted && (
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" className="btn bg-raised text-xs" disabled={!onViewDiff} onClick={onViewDiff}>Review changes</button>
+              <button type="button" className="btn text-xs" disabled={!onRevert} onClick={onRevert}>Undo this edit</button>
+            </div>
+          )}
+        </div>
+      )}
       <div
         className={`flex min-h-8 items-center gap-1 transition-opacity duration-[180ms] ${
           busy ? 'invisible' : mine ? 'opacity-0 group-hover:opacity-100 focus-within:opacity-100' : 'opacity-80 group-hover:opacity-100 focus-within:opacity-100'
@@ -287,22 +327,6 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
           <button type="button" className="chip text-xs" onClick={onRegenerate}>
             Regenerate
           </button>
-        )}
-        {message.checkpoint && (onViewDiff || onRevert) && (
-          <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-sidebar px-1.5 py-0.5 text-[11px] text-muted">
-            <span>Checkpoint ({message.checkpoint.filesCount})</span>
-            {onViewDiff && (
-              <button type="button" className="underline-offset-2 hover:text-ink hover:underline" onClick={onViewDiff}>
-                View Diff
-              </button>
-            )}
-            <span>/</span>
-            {onRevert && (
-              <button type="button" className="underline-offset-2 hover:text-ink hover:underline" onClick={onRevert}>
-                Revert
-              </button>
-            )}
-          </span>
         )}
         {costLabel && (
           <span className="ml-1 rounded-md border border-line bg-sidebar px-1.5 py-0.5 text-[11px] text-muted" title={costDetail}>

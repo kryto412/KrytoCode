@@ -117,19 +117,32 @@ export function useReplyRunner({
 
     runWithFallback()
       .then(async () => {
+        const verifier = verifyRef.current && (agent.id === 'build' || agent.id === 'debugger')
+          ? window.krytocode?.verify
+          : undefined;
         let review = false;
         if (ws && window.krytocode?.checkpoints && !controller.signal.aborted) {
           const res = await window.krytocode.checkpoints.finalize(ws, replyId).catch(() => ({ filesCount: 0 }));
           if (res.filesCount > 0) {
             review = true;
-            patch(threadId, replyId, (m) => ({ ...m, checkpoint: { workspaceDir: ws, filesCount: res.filesCount } }));
+            patch(threadId, replyId, (m) => ({
+              ...m,
+              checkpoint: { workspaceDir: ws, filesCount: res.filesCount, check: { state: verifier ? 'running' : 'idle' } },
+            }));
           }
         }
         if (controller.signal.aborted) return;
         setStatus(threadId, review ? 'review' : 'done');
-        if (verifyRef.current && ws && window.krytocode?.verify && (agent.id === 'build' || agent.id === 'debugger')) {
-          const result = await window.krytocode.verify.run(ws).catch(() => null);
-          if (controller.signal.aborted || !result) return;
+        if (verifier && ws) {
+          const result = await verifier.run(ws).catch(() => null);
+          if (controller.signal.aborted) return;
+          const state = !result ? 'unavailable' : result.skipped ? 'idle' : result.ok ? 'passed' : 'failed';
+          if (review) {
+            patch(threadId, replyId, (m) => m.checkpoint && !m.checkpoint.reverted
+              ? { ...m, checkpoint: { ...m.checkpoint, check: { state, command: result?.command } } }
+              : m);
+          }
+          if (!result) return;
           if (result.skipped) {
             verifyAttempts.current = 0;
             setToast({ text: 'No check command found for this project. Set one under Verify until green.' });
@@ -165,7 +178,12 @@ export function useReplyRunner({
       });
     return () => {
       controller.abort();
-      patch(threadId, replyId, (m) => (m.text ? m : { ...m, error: true, text: 'Stopped.' }));
+      patch(threadId, replyId, (m) => {
+        if (m.checkpoint?.check?.state === 'running') {
+          return { ...m, checkpoint: { ...m.checkpoint, check: { state: 'unavailable' } } };
+        }
+        return m.text ? m : { ...m, error: true, text: 'Stopped.' };
+      });
     };
   }, [pending]);
 }

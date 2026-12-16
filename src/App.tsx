@@ -69,7 +69,7 @@ function MainApp() {
   useUpdateNotice(setToast);
   const { agents, setAgents, agentId, setAgentId, agent, models, model, compareModel, setCompareModelId, hideModel } = useModels({ catalog, prefs, setPrefs, setToast });
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
-  const { diffModal, setDiffModal, openCheckpointDiff, revertCheckpoint } = useCheckpoints({ activeId, setStatus, setToast });
+  const { diffModal, setDiffModal, openCheckpointDiff, revertCheckpoint, invalidateCheck } = useCheckpoints({ activeId, setStatus, setToast, patch });
   const [verifyOn, setVerifyOn] = useStored('kryto.verify', false);
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [visibleCount, setVisibleCount] = useState(60);
@@ -81,7 +81,8 @@ function MainApp() {
   const [sideChatTab, setSideChatTab] = useState<'chat' | 'scratchpad'>('chat');
   const input = useRef<HTMLTextAreaElement>(null);
   const stream = useRef<HTMLDivElement>(null);
-  const nextId = useRef(100);
+  // Checkpoints use message IDs on disk, so a new session must not reuse the old counter.
+  const nextId = useRef(Date.now());
 
   const { queue, setQueue, queuePaused, setQueuePaused, threadQueue, editQueued, deleteQueued } = useQueue({ activeId, setDraft, input });
   const contextTokens = messages.reduce((sum, m) => sum + Math.ceil(m.text.length / 4), 0) + Math.ceil(draft.length / 4);
@@ -130,10 +131,11 @@ function MainApp() {
     };
   }, [wsDir, pending === null]);
 
+  const latestEditId = messages.filter((message) => message.checkpoint).at(-1)?.id;
   useEffect(() => {
     const el = stream.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, activeId]);
+  }, [messages.length, activeId, latestEditId]);
 
   useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
 
@@ -447,8 +449,8 @@ function MainApp() {
                 onFork={!pending ? () => forkThread(m.id) : undefined}
                 onPin={pinToScratchpad}
                 onRegenerate={m.from === 'agent' && !pending && i === messages.length - 1 ? regenerate : undefined}
-                onViewDiff={m.checkpoint ? () => void openCheckpointDiff(m.checkpoint!, m.id) : undefined}
-                onRevert={m.checkpoint ? () => void revertCheckpoint(m.checkpoint!.workspaceDir, m.id) : undefined}
+                onViewDiff={m.checkpoint && !m.checkpoint.reverted && !pending ? () => void openCheckpointDiff(m.checkpoint!, m.id) : undefined}
+                onRevert={m.checkpoint && !m.checkpoint.reverted && !pending ? () => void revertCheckpoint(m.checkpoint!.workspaceDir, m.id) : undefined}
                 onOpenModels={() => {
                   setSettingsTab('Providers');
                   setModal('settings');
@@ -612,6 +614,7 @@ function MainApp() {
         diffModal={diffModal}
         setDiffModal={setDiffModal}
         revertCheckpoint={revertCheckpoint}
+        invalidateCheck={invalidateCheck}
         setStatus={setStatus}
         setToast={setToast}
       />

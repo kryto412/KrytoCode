@@ -17,6 +17,7 @@ interface Manifest {
   createdAt: string;
   workspaceDir: string;
   files: FileEntry[];
+  gitBaseline?: boolean;
 }
 
 function safeResolve(workspaceDir: string, relPath: string): string {
@@ -28,20 +29,21 @@ function safeResolve(workspaceDir: string, relPath: string): string {
   return full;
 }
 
-function gitChangedFiles(workspaceDir: string): string[] {
+function gitChanges(workspaceDir: string): { path: string; untracked: boolean }[] | undefined {
   try {
-    const out = execFileSync('git', ['status', '--porcelain'], {
-      cwd: workspaceDir,
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 3000,
+    const options = { cwd: workspaceDir, encoding: 'utf8', windowsHide: true, timeout: 3000 } as const;
+    const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], options).replace(/\r?\n$/, '');
+    const records = execFileSync('git', ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', '.'], options);
+    return records.split('\0').filter(Boolean).flatMap((record) => {
+      const repoPath = record.slice(3);
+      if (!repoPath.startsWith(prefix)) return [];
+      const relPath = repoPath.slice(prefix.length);
+      return relPath && !relPath.startsWith('.krytocode/')
+        ? [{ path: relPath, untracked: record.startsWith('??') }]
+        : [];
     });
-    return out
-      .split(/\r?\n/)
-      .map((line) => line.slice(3).trim())
-      .filter((p) => p && !p.startsWith('.krytocode/'));
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -72,7 +74,8 @@ export class CheckpointManager {
   capture(workspaceDir: string, messageId: number, relPaths?: string[]): { filesCount: number } {
     const root = path.resolve(workspaceDir);
     if (!existsSync(root)) throw new Error('Workspace folder does not exist');
-    const targets = [...new Set((relPaths && relPaths.length ? relPaths : gitChangedFiles(root)).map((p) => p.replace(/\\/g, '/')))];
+    const gitBaseline = relPaths?.length ? undefined : gitChanges(root);
+    const targets = [...new Set((relPaths?.length ? relPaths : gitBaseline?.map((change) => change.path) ?? []).map((p) => p.replace(/\\/g, '/')))];
     const cpDir = this.dirFor(root, messageId);
     const filesDir = path.join(cpDir, 'files');
     mkdirSync(filesDir, { recursive: true });
@@ -93,6 +96,7 @@ export class CheckpointManager {
       createdAt: new Date().toISOString(),
       workspaceDir: root,
       files: entries,
+      gitBaseline: gitBaseline !== undefined,
     };
     atomicWriteFileSync(path.join(cpDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 0o644);
     return { filesCount: entries.length };
@@ -118,7 +122,7 @@ export class CheckpointManager {
     atomicWriteFileSync(manifestPath, JSON.stringify(manifest, null, 2), 0o644);
   }
 
-  /** Finalizes a turn: records any newly modified files since turn start; removes empty checkpoint. */
+  /** Keep only changes with a known pre-edit state. */
   finalize(workspaceDir: string, messageId: number): { filesCount: number } {
     const root = path.resolve(workspaceDir);
     const cpDir = this.dirFor(root, messageId);
@@ -126,13 +130,21 @@ export class CheckpointManager {
     if (!existsSync(manifestPath)) return { filesCount: 0 };
 
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest;
-    const nowDirty = gitChangedFiles(root);
     const known = new Set(manifest.files.map((f) => f.relPath));
-    for (const relPath of nowDirty) {
-      if (!known.has(relPath)) {
-        manifest.files.push({ relPath, existed: false });
+    if (manifest.gitBaseline) {
+      for (const change of gitChanges(root) ?? []) {
+        if (change.untracked && !known.has(change.path)) {
+          manifest.files.push({ relPath: change.path, existed: false });
+        }
       }
     }
+    manifest.files = manifest.files.filter((entry) => {
+      const full = safeResolve(root, entry.relPath);
+      const exists = existsSync(full);
+      if (entry.existed !== exists) return true;
+      if (!exists || !entry.backupRel) return false;
+      return !readFileSync(full).equals(readFileSync(path.join(cpDir, 'files', entry.backupRel)));
+    });
     if (!manifest.files.length) {
       rmSync(cpDir, { recursive: true, force: true });
       return { filesCount: 0 };
