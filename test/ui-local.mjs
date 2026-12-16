@@ -1,8 +1,8 @@
 // The real window: a fresh profile must pick LM Studio first, and fall back when it fails.
 // Run: npm run build && electron test/ui-local.mjs
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, dialog } from 'electron';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -47,9 +47,79 @@ app.whenReady().then(async () => {
       webPreferences: { sandbox: true, contextIsolation: true, preload: path.join(root, 'dist-electron/electron/preload.cjs') },
     });
     await win.loadFile(indexHtml);
+    const run = (code) => win.webContents.executeJavaScript(code);
+    const waitFor = async (code) => {
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const value = await run(code);
+        if (value) return value;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      assert.fail(`Timed out: ${code}\n${await run('document.body.innerText')}`);
+    };
+    const click = async (label, selector = 'button') => {
+      const button = `[...document.querySelectorAll(${JSON.stringify(selector)})].find((b) => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled)`;
+      await waitFor(`Boolean(${button})`);
+      await run(`${button}.click()`);
+    };
+    const hasStatus = (label) => `document.querySelector('[aria-label="Get started"] [role="status"]')?.textContent.includes(${JSON.stringify(label)})`;
+    await waitFor(hasStatus('No model ready'));
+    await click('Set up a model');
+    await waitFor(`document.querySelector('dialog[open] [role="tab"][aria-selected="true"]')?.textContent.trim() === 'Providers'`);
+    await run(`document.querySelector('dialog[open] button[aria-label="Close Settings"]').click()`);
+
+    const workspace = `JSON.parse(localStorage.getItem('kryto.workspace') ?? 'null')`;
+    await click('Try the sample');
+    const firstSample = await waitFor(workspace);
+    assert.equal(path.dirname(firstSample), path.join(dataDir, 'samples'));
+    const source = readFileSync(path.join(root, 'samples/broken-cart/cart.mjs'));
+    assert.deepEqual(readFileSync(path.join(firstSample, 'cart.mjs')), source);
+    assert.deepEqual(readFileSync(path.join(firstSample, 'cart.test.mjs')), readFileSync(path.join(root, 'samples/broken-cart/cart.test.mjs')));
+    await waitFor(`document.querySelector('textarea')?.value.includes('Fix the cart total')`);
+    assert.equal(calls.length, 0, 'opening a sample does not send the prompt');
+    appendFileSync(path.join(firstSample, 'cart.mjs'), '\n// My practice edit\n');
+    await click('Try the sample');
+    const secondSample = await waitFor(`(() => { const selected = ${workspace}; return selected && selected !== ${JSON.stringify(firstSample)} && selected; })()`);
+    assert.deepEqual(readFileSync(path.join(secondSample, 'cart.mjs')), source);
+    assert.match(readFileSync(path.join(firstSample, 'cart.mjs'), 'utf8'), /My practice edit/);
+
+    const ownFolder = mkdtempSync(path.join(tmpdir(), 'kc-welcome-folder-'));
+    const showOpenDialog = dialog.showOpenDialog;
+    let pickerCalls = 0;
+    try {
+      dialog.showOpenDialog = async (options) => {
+        assert.deepEqual(options.properties, ['openDirectory']);
+        pickerCalls++;
+        return pickerCalls === 1 ? { canceled: false, filePaths: [ownFolder] } : { canceled: true, filePaths: [] };
+      };
+      await click('Open a folder');
+      await waitFor(`${workspace} === ${JSON.stringify(ownFolder)}`);
+      await click('Open a folder');
+      await waitFor(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Open a folder' && !b.disabled)`);
+      assert.equal(pickerCalls, 2);
+      assert.equal(await run(workspace), ownFolder);
+      assert.ok((await run(`JSON.parse(localStorage.getItem('kryto.recentProjects'))`)).includes(ownFolder));
+    } finally {
+      dialog.showOpenDialog = showOpenDialog;
+    }
+    await run(`localStorage.removeItem('kryto.workspace')`);
     await win.webContents.executeJavaScript(`window.krytocode.keys.set('openrouter', 'test-key-not-real-0000')`);
     await refresh();
     await win.loadFile(indexHtml);
+    await waitFor(hasStatus('Local model'));
+    const openModelPicker = () => run(`document.querySelector('button[aria-label^="Model:"]').click()`);
+    await openModelPicker();
+    await waitFor(`Boolean([...document.querySelectorAll('button.brand-row')].find(b => /Free \\(auto\\)/i.test(b.textContent)))`);
+    await run(`[...document.querySelectorAll('button.brand-row')].find(b => /Free \\(auto\\)/i.test(b.textContent)).click()`);
+    await waitFor(hasStatus('Cloud model'));
+    if (process.env.SHOTS) {
+      const { writeFileSync } = await import('node:fs');
+      writeFileSync(path.join(process.env.SHOTS, 'welcome-week2.png'), (await win.webContents.capturePage()).toPNG());
+    }
+    await openModelPicker();
+    await waitFor(`Boolean([...document.querySelectorAll('button.brand-row')].find(b => /qwen3\\.5.9b/i.test(b.textContent)))`);
+    await run(`[...document.querySelectorAll('button.brand-row')].find(b => /qwen3\\.5.9b/i.test(b.textContent)).click()`);
+    await waitFor(hasStatus('Local model'));
+    console.log('Welcome UI: model setup, isolated sample copies, folder selection and cancellation, local and cloud labels OK');
 
     const body = await win.webContents.executeJavaScript(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));

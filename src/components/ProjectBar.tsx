@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { projectRules } from '../lib/rules';
-import { useStored } from '../storage';
 import type { RuleFile } from '../types/ipc';
 import Icon from './Icon';
 import Menu from './composer/Menu';
@@ -8,6 +7,8 @@ import Menu from './composer/Menu';
 interface Props {
   workspaceDir: string | null;
   onWorkspace: (dir: string | null) => void;
+  recent: string[];
+  onPickWorkspace?: () => void;
   /** Open menus above the bar (docked composer) or below it. */
   up: boolean;
   /** A worktree thread is bound to its own branch, so switching is off. */
@@ -18,8 +19,7 @@ const nameOf = (dir: string) => dir.split(/[/\\]/).filter(Boolean).pop() ?? dir;
 const trigger = 'chip max-w-48 text-xs';
 
 /** Where the work runs: this computer, the project folder, and its git branch. */
-export default function ProjectBar({ workspaceDir, onWorkspace, up, branchLocked }: Props) {
-  const [recent, setRecent] = useStored<string[]>('kryto.recentProjects', []);
+export default function ProjectBar({ workspaceDir, onWorkspace, recent, onPickWorkspace, up, branchLocked }: Props) {
   const [git, setGit] = useState<{ current: string | null; branches: string[] }>({ current: null, branches: [] });
   const [error, setError] = useState('');
   const api = window.krytocode;
@@ -39,11 +39,6 @@ export default function ProjectBar({ workspaceDir, onWorkspace, up, branchLocked
     };
   };
   useEffect(loadRules, [workspaceDir]);
-
-  const choose = (dir: string | null) => {
-    onWorkspace(dir);
-    if (dir) setRecent([dir, ...recent.filter((r) => r !== dir)].slice(0, 6));
-  };
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-1.5">
@@ -71,23 +66,22 @@ export default function ProjectBar({ workspaceDir, onWorkspace, up, branchLocked
       >
         {(close) => (
           <>
-            <button type="button" className={`menu-item justify-between ${workspaceDir ? 'text-muted' : 'font-medium'}`} onClick={() => (choose(null), close())}>
+            <button type="button" className={`menu-item justify-between ${workspaceDir ? 'text-muted' : 'font-medium'}`} onClick={() => (onWorkspace(null), close())}>
               No Project {!workspaceDir && <Icon name="check" size={14} />}
             </button>
             {[...new Set([...(workspaceDir ? [workspaceDir] : []), ...recent])].map((dir) => (
-              <button key={dir} type="button" title={dir} className={`menu-item justify-between ${dir === workspaceDir ? 'font-medium' : 'text-muted'}`} onClick={() => (choose(dir), close())}>
+              <button key={dir} type="button" title={dir} className={`menu-item justify-between ${dir === workspaceDir ? 'font-medium' : 'text-muted'}`} onClick={() => (onWorkspace(dir), close())}>
                 <span className="flex min-w-0 items-center gap-2"><Icon name="folder" size={14} /><span className="truncate">{nameOf(dir)}</span></span>
                 {dir === workspaceDir && <Icon name="check" size={14} />}
               </button>
             ))}
-            {api?.checkpoints && (
+            {onPickWorkspace && (
               <button
                 type="button"
                 className="menu-item mt-1 border-t border-line text-muted"
-                onClick={async () => {
+                onClick={() => {
                   close();
-                  const picked = await api.checkpoints.pickWorkspace();
-                  if (picked) choose(picked);
+                  onPickWorkspace();
                 }}
               >
                 <Icon name="plus" size={14} /> Choose folder…

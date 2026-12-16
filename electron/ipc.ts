@@ -1,5 +1,6 @@
 // Registers every IPC handler. Each one checks the sender and validates its arguments.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, McpServerSpec, ModelsView, NewTask, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
@@ -480,6 +481,17 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   handle('checkpoints:pick-workspace', async () => {
     const picked = await dialog.showOpenDialog({ title: 'Select Project Workspace', properties: ['openDirectory'] });
     return picked.canceled ? null : picked.filePaths[0] ?? null;
+  });
+  handle('checkpoints:open-sample', () => {
+    const contents = ['cart.mjs', 'cart.test.mjs'].map((name) => ({
+      name,
+      bytes: readFileSync(new URL(`../../samples/broken-cart/${name}`, import.meta.url)),
+    }));
+    const samplesDir = path.join(dataDir, 'samples');
+    mkdirSync(samplesDir, { recursive: true });
+    const sample = mkdtempSync(path.join(samplesDir, 'Broken Cart '));
+    for (const { name, bytes } of contents) writeFileSync(path.join(sample, name), bytes, { flag: 'wx' });
+    return sample;
   });
   handle('checkpoints:capture', (workspaceDir, messageId, files) =>
     checkpoints.capture(

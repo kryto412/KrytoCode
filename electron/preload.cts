@@ -117,6 +117,7 @@ const api: KrytoCodeApi = {
   },
   checkpoints: {
     pickWorkspace: () => call('checkpoints:pick-workspace'),
+    openSample: () => call('checkpoints:open-sample'),
     capture: (workspaceDir, messageId, files) => call('checkpoints:capture', workspaceDir, messageId, files),
     finalize: (workspaceDir, messageId) => call('checkpoints:finalize', workspaceDir, messageId),
     diff: (workspaceDir, messageId) => call('checkpoints:diff', workspaceDir, messageId),

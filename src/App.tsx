@@ -6,6 +6,7 @@ import AppModals from './components/app/AppModals';
 import ClipboardErrorBanner from './components/app/ClipboardErrorBanner';
 import ConversationStream from './components/app/ConversationStream';
 import HomeSuggestions from './components/app/HomeSuggestions';
+import WelcomeActions from './components/app/WelcomeActions';
 import QuestionCard from './components/QuestionCard';
 import QuickAsk from './components/QuickAsk';
 import SideChatDrawer from './components/SideChatDrawer';
@@ -16,7 +17,7 @@ import ProjectBar from './components/ProjectBar';
 import { skillPrompt } from './components/settings/catalog';
 import Sidebar from './components/Sidebar';
 import { DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS } from './data';
-import { platform } from './lib/platform';
+import { errorMessage, platform } from './lib/platform';
 import { useStored } from './storage';
 import { useAppearance } from './hooks/useAppearance';
 import { useApprovals } from './hooks/useApprovals';
@@ -69,6 +70,8 @@ function MainApp() {
   useUpdateNotice(setToast);
   const { agents, setAgents, agentId, setAgentId, agent, models, model, compareModel, setCompareModelId, hideModel } = useModels({ catalog, prefs, setPrefs, setToast });
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
+  const [recentProjects, setRecentProjects] = useStored<string[]>('kryto.recentProjects', []);
+  const [openingProject, setOpeningProject] = useState<'sample' | 'folder' | null>(null);
   const { diffModal, setDiffModal, openCheckpointDiff, revertCheckpoint, invalidateCheck } = useCheckpoints({ activeId, setStatus, setToast, patch });
   const [verifyOn, setVerifyOn] = useStored('kryto.verify', false);
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
@@ -99,6 +102,36 @@ function MainApp() {
   const home = MODES[mode];
   // The composer stays centred until something has actually been sent.
   const docked = messages.length > 0;
+
+  const selectWorkspace = (dir: string | null) => {
+    setWorkspaceDir(dir);
+    if (dir) setRecentProjects((recent) => [dir, ...recent.filter((path) => path !== dir)].slice(0, 6));
+  };
+
+  const workspaceApi = window.krytocode?.checkpoints;
+  const openWelcomeProject = async (kind: 'sample' | 'folder') => {
+    if (!workspaceApi || openingProject) return;
+    setOpeningProject(kind);
+    try {
+      const dir = kind === 'sample' ? await workspaceApi.openSample() : await workspaceApi.pickWorkspace();
+      if (!dir) return;
+      selectWorkspace(dir);
+      if (kind === 'sample') {
+        setMode('project');
+        setDraft((current) => current.trim() ? current : 'Fix the cart total so it updates when the quantity changes. Keep the existing tests and verify the fix with node --test cart.test.mjs if Node.js is available.');
+      }
+      input.current?.focus();
+    } catch (error) {
+      setToast({ text: `Could not open the ${kind}. ${errorMessage(error)}` });
+    } finally {
+      setOpeningProject(null);
+    }
+  };
+
+  const openModelSetup = () => {
+    setSettingsTab('Providers');
+    setModal('settings');
+  };
 
   useEffect(() => {
     const offQuick = window.krytocode?.quickAsk?.onContinue(({ prompt, reply, modelName }) => {
@@ -428,6 +461,16 @@ function MainApp() {
             hiddenCount={hiddenCount}
             onShowEarlier={() => setVisibleCount((n) => n + 60)}
           >
+            {!docked && (
+              <WelcomeActions
+                model={model}
+                loading={loading}
+                opening={openingProject}
+                onSample={workspaceApi?.openSample ? () => void openWelcomeProject('sample') : undefined}
+                onOpenFolder={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
+                onSetUpModel={openModelSetup}
+              />
+            )}
             {shownMessages.map((m, ix) => {
               const i = ix + hiddenCount;
               return (
@@ -451,10 +494,7 @@ function MainApp() {
                 onRegenerate={m.from === 'agent' && !pending && i === messages.length - 1 ? regenerate : undefined}
                 onViewDiff={m.checkpoint && !m.checkpoint.reverted && !pending ? () => void openCheckpointDiff(m.checkpoint!, m.id) : undefined}
                 onRevert={m.checkpoint && !m.checkpoint.reverted && !pending ? () => void revertCheckpoint(m.checkpoint!.workspaceDir, m.id) : undefined}
-                onOpenModels={() => {
-                  setSettingsTab('Providers');
-                  setModal('settings');
-                }}
+                onOpenModels={openModelSetup}
               />
               );
             })}
@@ -557,7 +597,14 @@ function MainApp() {
               }}
             />
             <div className="pt-2">
-              <ProjectBar workspaceDir={workspaceDir} onWorkspace={setWorkspaceDir} up={docked} branchLocked={Boolean(thread?.worktree)} />
+              <ProjectBar
+                workspaceDir={workspaceDir}
+                onWorkspace={selectWorkspace}
+                recent={recentProjects}
+                onPickWorkspace={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
+                up={docked}
+                branchLocked={Boolean(thread?.worktree)}
+              />
             </div>
           </div>
 

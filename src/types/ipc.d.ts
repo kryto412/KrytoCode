@@ -475,6 +475,7 @@ export interface KrytoCodeApi {
   };
   checkpoints: {
     pickWorkspace(): Promise<string | null>;
+    openSample(): Promise<string>;
     capture(workspaceDir: string, messageId: number, files?: string[]): Promise<{ filesCount: number }>;
     finalize(workspaceDir: string, messageId: number): Promise<{ filesCount: number }>;
     diff(workspaceDir: string, messageId: number): Promise<CheckpointDiff>;
