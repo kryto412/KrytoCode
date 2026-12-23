@@ -40,7 +40,7 @@ const TEST_SCRIPTS = ['test', 'test:unit'];
 // A test script that never ends, or npm's placeholder that always fails.
 const UNUSABLE_TEST = /no test specified|--watch/i;
 
-function packageManager(dir: string): string {
+export function packageManager(dir: string): string {
   if (existsSync(path.join(dir, 'pnpm-lock.yaml'))) return 'pnpm';
   if (existsSync(path.join(dir, 'yarn.lock'))) return 'yarn';
   if (existsSync(path.join(dir, 'bun.lockb')) || existsSync(path.join(dir, 'bun.lock'))) return 'bun';

@@ -1,9 +1,15 @@
+import { EXPLAIN_SYSTEM, explainRequest, partKey, readExplanations } from '../lib/explain';
+import { errorMessage, platform } from '../lib/platform';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import type { CheckpointDiff, FileHunks, VerifyResult } from '../types/ipc';
-import type { Message, Thread } from '../types';
+import type { CheckpointDiff, DiffHunk, FileHunks, VerifyResult } from '../types/ipc';
+import type { Message, Model, Thread } from '../types';
 import type { ToastState } from './useToast';
 
 export type ReviewState = { workspaceDir: string; diff: CheckpointDiff; hunks?: FileHunks[]; threadId: string | null };
+
+/** The files of an open review, each with its changed parts. */
+export const reviewFiles = (review: ReviewState): { path: string; hunks: (Omit<DiffHunk, 'id'> & { id?: number })[] }[] =>
+  review.hunks ?? review.diff.files.map((f) => ({ path: f.path, hunks: [{ oldStart: 1, newStart: 1, lines: f.lines }] }));
 
 type Deps = {
   activeId: string | null;
@@ -27,6 +33,7 @@ export function projectCheckStatus(result: VerifyResult | null): CheckpointCheck
 /** The file-checkpoint diff viewer and revert, for replies that edited the workspace. */
 export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
   const [review, setReview] = useState<ReviewState | null>(null);
+  const [explaining, setExplaining] = useState(false);
   const [checkingId, setCheckingId] = useState<number | null>(null);
   const checking = useRef(false);
   const reverting = useRef(false);
@@ -87,6 +94,30 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
     }
   };
 
+  /** Asks the model in use what each part of the open review does. The answers are kept with the reply. */
+  const explainReview = async (model: Model) => {
+    if (!review?.threadId || explaining) return;
+    const { threadId, diff: { messageId } } = review;
+    const parts = reviewFiles(review).flatMap((f) => f.hunks.map((h) => ({ path: f.path, lines: h.lines })));
+    setExplaining(true);
+    try {
+      let answer = '';
+      await platform.chat(
+        { provider: model.provider, modelId: model.modelId, system: EXPLAIN_SYSTEM, messages: [{ role: 'user', content: explainRequest(parts) }] },
+        (text) => (answer += text),
+        AbortSignal.timeout(180_000),
+      );
+      const words = readExplanations(answer, parts.length);
+      const found = Object.fromEntries(parts.flatMap((part, i) => (words[i] ? [[partKey(part), words[i]]] : [])));
+      if (!Object.keys(found).length) throw new Error(`${model.name} did not explain the change. Try again, or choose another model.`);
+      patch(threadId, messageId, (m) => (m.checkpoint ? { ...m, checkpoint: { ...m.checkpoint, explained: { ...m.checkpoint.explained, ...found } } } : m));
+    } catch (error) {
+      setToast({ text: errorMessage(error) });
+    } finally {
+      setExplaining(false);
+    }
+  };
+
   const runProjectCheck = async (threadId: string, messageId: number, workspaceDir: string) => {
     const verifier = window.krytocode?.verify;
     if (!verifier || checking.current || reverting.current) return;
@@ -109,5 +140,5 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
     }
   };
 
-  return { review, setReview, openReview, keepReview, revertCheckpoint, checkingId, runProjectCheck };
+  return { explaining, explainReview, review, setReview, openReview, keepReview, revertCheckpoint, checkingId, runProjectCheck };
 }

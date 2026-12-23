@@ -37,18 +37,20 @@ export default function HomePanel({ docked, model, loading, localMissing, openin
   return (
     <div inert={docked} className={`min-h-0 basis-0 overflow-y-auto transition-[flex-grow,opacity] duration-[180ms] ease-out ${docked ? 'grow-0 opacity-0' : 'grow opacity-100'}`}>
       <div className="mx-auto w-full max-w-[47.5rem] pb-8">
-        <section aria-label="Get started" className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-sm text-muted">
-          <Icon name={ready && model.tier !== 'local' ? 'globe' : 'monitor'} size={15} />
-          <span role="status">{ready ? modelLine(model) : loading ? 'Checking models…' : localMissing ? 'Your local model is not running. Start it, or choose another model.' : model ? `${cleanName(model.name)} did not answer last time. Try again, or choose another model.` : 'No model ready'}</span>
+        <section aria-label="Get started" className="flex items-start gap-2 px-1 text-sm text-muted">
+          <span className="mt-[3px]"><Icon name={ready && model.tier !== 'local' ? 'globe' : 'monitor'} size={15} /></span>
+          <div className="min-w-0">
+          <span role="status">{ready ? modelLine(model) : loading ? 'Checking models…' : localMissing ? 'Your local model is not running. Start it, or choose another model.' : model ? `${cleanName(model.name)} did not answer last time. Try again, or choose another model.` : 'No model ready'}</span>{' '}
           {model || (localMissing && !loading) ? (
-            <button type="button" className="text-mid underline underline-offset-[3px] hover:text-ink" onClick={onChangeModel}>
+            <button type="button" className="ml-1 text-mid underline underline-offset-[3px] hover:text-ink" onClick={onChangeModel}>
               {model ? 'Change model' : 'Choose a model'}
             </button>
           ) : (
-            <button type="button" className="btn" onClick={onSetUpModel}>
+            <button type="button" className="btn ml-1" onClick={onSetUpModel}>
               Set up a model
             </button>
           )}
+          </div>
         </section>
 
         {tasks.length > 0 ? (

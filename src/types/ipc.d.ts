@@ -382,6 +382,26 @@ export interface FileHunks {
   hunks: DiffHunk[];
 }
 
+/** How a project's site can be shown: its pages as they are, or by running its own command. */
+export type PreviewPlan =
+  | { kind: 'static'; root: string; page: string }
+  | { kind: 'command'; command: string; installs: boolean; reloadsItself: boolean };
+
+export interface PreviewState {
+  state: 'off' | 'starting' | 'running' | 'failed';
+  /** Goes up with every change; a new number while running means the page should load again. */
+  version: number;
+  dir?: string;
+  url?: string;
+  command?: string;
+  /** The last line the command printed while starting. */
+  line?: string;
+  errors?: string[];
+}
+
+/** Something that went wrong inside the shown page; null once it loads again. */
+export type PreviewProblem = { kind: 'error' | 'blocked'; text: string } | null;
+
 export interface QuickAskPayload {
   prompt: string;
   reply: string;
@@ -497,6 +517,16 @@ export interface KrytoCodeApi {
     command(workspaceDir: string): Promise<CheckCommand | null>;
     /** Sets this project's check command; an empty string goes back to detection. */
     setCommand(workspaceDir: string, command: string): Promise<CheckCommand | null>;
+  };
+  preview: {
+    /** What a start would do, or null when the project has no page. Runs nothing. */
+    plan(workspaceDir: string): Promise<PreviewPlan | null>;
+    state(): Promise<PreviewState>;
+    start(workspaceDir: string): Promise<PreviewState>;
+    stop(): Promise<void>;
+    openInBrowser(): Promise<void>;
+    onChange(listener: (state: PreviewState) => void): () => void;
+    onProblem(listener: (problem: PreviewProblem) => void): () => void;
   };
   rules: {
     /** AGENTS.md, CLAUDE.md, .cursorrules and always-on .cursor/rules of the open project. */

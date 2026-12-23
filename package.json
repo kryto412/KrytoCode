@@ -32,6 +32,7 @@
       "dist-electron/**/*",
       "samples/broken-cart/cart.mjs",
       "samples/broken-cart/cart.test.mjs",
+      "samples/broken-cart/index.html",
       "package.json",
       "!node_modules/@vscode/tree-sitter-wasm/wasm/tree-sitter-{bash,cpp,css,ini,javascript,php,powershell,python,regex,ruby,tsx,typescript}.wasm"
     ],

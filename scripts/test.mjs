@@ -14,8 +14,8 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Each test belongs to one group; a new test file must be listed here (the run fails if one is not).
 const groups = {
-  node: ['agent-loop', 'agent-native', 'basics', 'check-command', 'cost-allow', 'design', 'failover-identity', 'free-keyless', 'local-failover', 'mcp-tools', 'model-health', 'model-roles', 'project-rules', 'stay-local', 'symbols', 'tasks'],
-  electron: ['basics-ui', 'catalog-ui', 'chat-storage', 'chat-stream', 'design-ui', 'ipc-roundtrip', 'oauth-page', 'oauth-providers', 'plugins-skills', 'project-rules-ui', 'providers-harden', 'stay-local-ui', 'tasks-ui', 'ui-local'],
+  node: ['agent-loop', 'agent-native', 'basics', 'check-command', 'cost-allow', 'design', 'explain', 'failover-identity', 'free-keyless', 'local-failover', 'mcp-tools', 'model-health', 'model-roles', 'preview', 'project-rules', 'stay-local', 'symbols', 'tasks'],
+  electron: ['basics-ui', 'catalog-ui', 'chat-storage', 'chat-stream', 'design-ui', 'ipc-roundtrip', 'oauth-page', 'oauth-providers', 'plugins-skills', 'preview-ui', 'project-rules-ui', 'providers-harden', 'stay-local-ui', 'tasks-ui', 'ui-local'],
   live: ['agent-live', 'each-model-strict', 'opencode-backend-live'],
   exe: ['exe-close', 'exe-single'],
   // Need a server or app you start by hand; run these directly with node (see each file's header).

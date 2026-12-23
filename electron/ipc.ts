@@ -1,5 +1,5 @@
 // Registers every IPC handler. Each one checks the sender and validates its arguments.
-import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -21,6 +21,7 @@ import { ModelHealth, withHealth } from './backend/health.js';
 import { log, OpenCodeBackend, openCodeLogin } from './backend/opencode.js';
 import { openRouterQuota, QuotaTracker } from './backend/quota.js';
 import { waitForOAuthCode } from './backend/oauth.js';
+import { detectPreview, PreviewServer } from './backend/preview.js';
 import { SymbolIndexer } from './backend/symbols.js';
 import { TaskRunner } from './backend/tasks.js';
 import { assertCheckCommand, resolveCheck, runCheck } from './backend/verify.js';
@@ -486,7 +487,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     return picked.canceled ? null : picked.filePaths[0] ?? null;
   });
   handle('checkpoints:open-sample', () => {
-    const contents = ['cart.mjs', 'cart.test.mjs'].map((name) => ({
+    const contents = ['cart.mjs', 'cart.test.mjs', 'index.html'].map((name) => ({
       name,
       bytes: readFileSync(new URL(`../../samples/broken-cart/${name}`, import.meta.url)),
     }));
@@ -556,6 +557,31 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     config.setCheckCommand(dir, command.trim() ? assertCheckCommand(command) : '');
     return resolveCheck(dir, config.checkCommand(dir));
   });
+
+  const preview = new PreviewServer((state) => broadcast('preview:changed', state));
+  const shown = (url: string) => preview.state.state === 'running' && URL.canParse(url) && new URL(url).origin === new URL(preview.state.url!).origin;
+  // The shown page runs in a frame that cannot call the app, so its errors are read from outside.
+  app?.on?.('web-contents-created', (_event, contents) => {
+    contents.on('did-frame-navigate', (_e, url, _code, _status, isMainFrame) => {
+      if (!isMainFrame && shown(url)) broadcast('preview:problem', null);
+    });
+    contents.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
+      if (isMainFrame || code === -3 || !shown(url)) return; // -3: replaced by a newer load
+      broadcast('preview:problem', { kind: 'blocked', text: description });
+    });
+    contents.on('console-message', (event) => {
+      if (event.level === 'error' && event.frame && event.frame !== contents.mainFrame && shown(event.frame.url)) broadcast('preview:problem', { kind: 'error', text: event.message.slice(0, 600) });
+    });
+  });
+  app?.on?.('will-quit', () => preview.stop());
+  handle('preview:plan', (workspaceDir) => detectPreview(assertText(workspaceDir, 'workspace path', 500)));
+  handle('preview:state', () => preview.state);
+  handle('preview:start', async (workspaceDir) => {
+    await preview.start(assertText(workspaceDir, 'workspace path', 500));
+    return preview.state;
+  });
+  handle('preview:stop', () => preview.stop());
+  handle('preview:open-in-browser', () => (preview.state.url ? shell.openExternal(preview.state.url) : undefined));
 
   handle('rules:read', (workspaceDir) => readProjectRules(assertText(workspaceDir, 'workspace path', 500)));
   handle('git:branches', (workspaceDir) => listBranches(assertText(workspaceDir, 'workspace path', 500)));

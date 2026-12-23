@@ -19,13 +19,16 @@ type Props = {
   onMerge: () => void;
   toast: ToastState | null;
   onToastDone: () => void;
+  /** Absent when no project is open. */
+  onTogglePreview?: () => void;
+  previewOpen: boolean;
   sideChat: boolean;
   onToggleSideChat: () => void;
   onOpenTasks: () => void;
 };
 
 /** The draggable title bar above the conversation. Collapses in Zen mode. */
-export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children, mergeBranch, onMerge, toast, onToastDone, sideChat, onToggleSideChat, onOpenTasks }: Props) {
+export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children, mergeBranch, onMerge, toast, onToastDone, onTogglePreview, previewOpen, sideChat, onToggleSideChat, onOpenTasks }: Props) {
   return (
     <header
       className={`app-drag relative z-20 flex shrink-0 items-center gap-1.5 pl-4 transition-[height,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -63,6 +66,19 @@ export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children
       <span className={toast ? '' : 'ml-auto'}>
         <TasksButton onOpen={onOpenTasks} />
       </span>
+      {onTogglePreview && (
+        <button
+          type="button"
+          aria-label="Toggle preview"
+          aria-pressed={previewOpen}
+          title={previewOpen ? 'Close the preview' : 'See your site beside the chat'}
+          onClick={onTogglePreview}
+          className={`chip text-xs whitespace-nowrap ${previewOpen ? 'bg-raised text-ink' : ''}`}
+        >
+          <Icon name="monitor" size={14} />
+          <span className="hidden sm:inline">Preview</span>
+        </button>
+      )}
       <button
         type="button"
         aria-label="Toggle Side Chat"

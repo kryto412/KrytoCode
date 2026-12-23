@@ -56,6 +56,8 @@ export interface Message {
     reverted?: boolean;
     /** The user reviewed the change and kept it. */
     kept?: boolean;
+    /** What each part does in plain words, by `partKey` (lib/explain.ts). */
+    explained?: Record<string, string>;
   };
   /** Names of the skills added to the request behind this reply. */
   skills?: string[];

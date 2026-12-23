@@ -306,6 +306,7 @@
 
 /* The review sits beside the chat, and covers it only when there is no room for both. */
 .review-panel { display: flex; flex-direction: column; flex: 0 0 clamp(26rem, 57%, 50rem); min-width: 0; margin: 0 .625rem .625rem 0; overflow: hidden; border-radius: 1rem; background: var(--surface); }
+.review-panel[hidden] { display: none; }
 .review-panel .bg-canvas { overflow-x: auto; }
 @media (max-width: 1080px) { .review-panel { position: absolute; inset: 3rem .625rem .625rem; z-index: 30; margin: 0; border: 1px solid var(--border-strong); } }
 :root .glass-panel.lg-glass {

@@ -12,6 +12,7 @@ import SideChatDrawer from './components/SideChatDrawer';
 import Composer from './components/composer/Composer';
 import QueuedMessagesCard from './components/composer/QueuedMessagesCard';
 import MessageItem from './components/Message';
+import PreviewPanel from './components/PreviewPanel';
 import ProjectBar from './components/ProjectBar';
 import ReviewPanel from './components/ReviewPanel';
 import { skillPrompt } from './components/settings/catalog';
@@ -19,7 +20,7 @@ import Sidebar from './components/Sidebar';
 import { DEFAULT_PREFS, STARTER_PLAYBOOKS } from './data';
 import { needsReview, pickups } from './lib/reply';
 import { errorMessage, platform } from './lib/platform';
-import { helperModel } from './lib/roles';
+import { helperModel, onThisComputer } from './lib/roles';
 import { shortTitle } from './lib/title';
 import { projectOf, workspaceOf } from './lib/workspace';
 import { useStored } from './storage';
@@ -34,6 +35,7 @@ import { useFollowScroll } from './hooks/useFollowScroll';
 import { useGlobalShortcuts, type AppModal } from './hooks/useGlobalShortcuts';
 import { useModels } from './hooks/useModels';
 import { useNotifications } from './hooks/useNotifications';
+import { usePreview } from './hooks/usePreview';
 import { useQuestions } from './hooks/useQuestions';
 import { useQueue, useQueueDrain } from './hooks/useQueue';
 import { useReplyRunner, type PendingReply } from './hooks/useReplyRunner';
@@ -80,7 +82,7 @@ function MainApp() {
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
   const [recentProjects, setRecentProjects] = useStored<string[]>('kryto.recentProjects', []);
   const [openingProject, setOpeningProject] = useState<'sample' | 'folder' | null>(null);
-  const { review, setReview, openReview, keepReview, revertCheckpoint, checkingId, runProjectCheck } = useCheckpoints({ activeId, setStatus, setToast, patch });
+  const { explaining, explainReview, review, setReview, openReview, keepReview, revertCheckpoint, checkingId, runProjectCheck } = useCheckpoints({ activeId, setStatus, setToast, patch });
   const checkRunning = checkingId !== null;
   const [verifyOn, setVerifyOn] = useStored('kryto.verify', false);
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
@@ -103,6 +105,7 @@ function MainApp() {
   const contextTokens = messages.reduce((sum, m) => sum + Math.ceil(messageContent(m).length / 4), 0) + Math.ceil(withAttachments(draft, attached).length / 4);
   const wsDir = workspaceOf(thread, workspaceDir);
   const projectKey = wsDir || 'default';
+  const preview = usePreview(wsDir, Boolean(pending));
   const customPlaybooks = Array.isArray(playbooksByProject[projectKey]) ? playbooksByProject[projectKey] : [];
   const playbooks = [...STARTER_PLAYBOOKS, ...customPlaybooks];
   const { scratchItems, pinToScratchpad, removeScratchItem } = useScratchpad({ projectKey, nextId, setSideChatTab, setSideChat, setToast });
@@ -140,6 +143,8 @@ function MainApp() {
       if (!dir) return;
       selectWorkspace(dir);
       if (kind === 'sample') {
+        // See the fault before fixing it, where there is room for the page beside the message box.
+        if (window.innerWidth > 1080) preview.show();
         setDraft((current) => current.trim() ? current : 'Fix the cart total so it updates when the quantity changes. Keep the existing tests.');
       }
       input.current?.focus();
@@ -514,6 +519,17 @@ function MainApp() {
           onMerge={() => void mergeWorktree()}
           toast={toast}
           onToastDone={() => setToast(null)}
+          previewOpen={preview.open}
+          onTogglePreview={
+            preview.available
+              ? () => {
+                  if (preview.open && !review) return preview.close();
+                  setReview(null);
+                  setSideChat(false);
+                  preview.show();
+                }
+              : undefined
+          }
           sideChat={sideChat}
           onToggleSideChat={() => setSideChat((open) => !open)}
           onOpenTasks={() => setModal('tasks')}
@@ -696,9 +712,22 @@ function MainApp() {
             message={reviewed}
             checking={checkRunning}
             onCheck={activeId && window.krytocode?.verify ? () => void runProjectCheck(activeId, reviewed.id, review.workspaceDir) : undefined}
+            onExplain={model && review.threadId ? () => void explainReview(model) : undefined}
+            explaining={explaining}
+            explainHint={model && `${model.name} explains it. ${onThisComputer(model) ? 'The code stays on this computer.' : 'These lines are sent to its online service.'}`}
             onKeep={(leftOut) => void keepReview(leftOut)}
             onUndo={() => void revertCheckpoint(review.workspaceDir, reviewed.id, review.threadId)}
             onClose={() => setReview(null)}
+          />
+        )}
+        {preview.open && !zen && (
+          <PreviewPanel
+            preview={preview}
+            hidden={Boolean(review && reviewed)}
+            onAskFix={(text) => {
+              setDraft((current) => (current.trim() ? `${current}\n\n${text}` : text));
+              input.current?.focus();
+            }}
           />
         )}
         </div>

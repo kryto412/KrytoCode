@@ -1,5 +1,5 @@
 // Sandboxed preload: exposes a fixed API, never ipcRenderer itself.
-import type { KrytoCodeApi, ApprovalRequest, DownloadProgress, ModelsView, ProviderQuota, QuestionRequest, QuickAskPayload, Usage } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
+import type { KrytoCodeApi, ApprovalRequest, DownloadProgress, ModelsView, PreviewProblem, PreviewState, ProviderQuota, QuestionRequest, QuickAskPayload, Usage } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
 import electron = require('electron');
 
 const { contextBridge, ipcRenderer } = electron;
@@ -133,6 +133,23 @@ const api: KrytoCodeApi = {
     run: (workspaceDir, command) => call('verify:run', workspaceDir, command),
     command: (workspaceDir) => call('verify:command', workspaceDir),
     setCommand: (workspaceDir, command) => call('verify:set-command', workspaceDir, command),
+  },
+  preview: {
+    plan: (workspaceDir) => call('preview:plan', workspaceDir),
+    state: () => call('preview:state'),
+    start: (workspaceDir) => call('preview:start', workspaceDir),
+    stop: () => call('preview:stop'),
+    openInBrowser: () => call('preview:open-in-browser'),
+    onChange: (listener) => {
+      const forward = (_event: unknown, state: PreviewState) => listener(state);
+      ipcRenderer.on('preview:changed', forward);
+      return () => void ipcRenderer.removeListener('preview:changed', forward);
+    },
+    onProblem: (listener) => {
+      const forward = (_event: unknown, problem: PreviewProblem) => listener(problem);
+      ipcRenderer.on('preview:problem', forward);
+      return () => void ipcRenderer.removeListener('preview:problem', forward);
+    },
   },
   rules: {
     read: (workspaceDir) => call('rules:read', workspaceDir),

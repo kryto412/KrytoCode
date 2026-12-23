@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReviewState } from '../hooks/useCheckpoints';
+import { reviewFiles, type ReviewState } from '../hooks/useCheckpoints';
+import { partKey } from '../lib/explain';
 import { langOf } from '../lib/highlight';
 import { closingWords } from '../lib/reply';
 import type { Message } from '../types';
-import type { DiffHunk, HunkLine } from '../types/ipc';
+import type { HunkLine } from '../types/ipc';
 import CodeLines from './CodeLines';
 import Icon from './Icon';
 import Markdown from './Markdown';
@@ -16,6 +17,11 @@ interface Props {
   /** The project check is running, so files must stay as they are. */
   checking: boolean;
   onCheck?: () => void;
+  /** Asks for each part in plain words. Absent when no model is ready. */
+  onExplain?: () => void;
+  explaining: boolean;
+  /** Who explains, and where the code goes. */
+  explainHint?: string;
   /** Keeps the change, except the parts in `leftOut`. */
   onKeep: (leftOut: LeftOut) => void;
   onUndo: () => void;
@@ -50,7 +56,7 @@ const CHECK_TEXT = {
 };
 
 /** Shows one reply's changes beside the chat: what changed, the code, and the choice to keep or undo it. */
-export default function ReviewPanel({ review, message, checking, onCheck, onKeep, onUndo, onClose }: Props) {
+export default function ReviewPanel({ review, message, checking, onCheck, onExplain, explaining, explainHint, onKeep, onUndo, onClose }: Props) {
   const [tab, setTab] = useState<'changes' | 'check'>('changes');
   const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
   const heading = useRef<HTMLHeadingElement>(null);
@@ -62,9 +68,10 @@ export default function ReviewPanel({ review, message, checking, onCheck, onKeep
     };
   }, []);
 
-  const files: { path: string; hunks: (Omit<DiffHunk, 'id'> & { id?: number })[] }[] =
-    review.hunks ?? review.diff.files.map((f) => ({ path: f.path, hunks: [{ oldStart: 1, newStart: 1, lines: f.lines }] }));
+  const files = reviewFiles(review);
+  const explained = message.checkpoint?.explained ?? {};
   const parts = files.flatMap((f) => f.hunks);
+  const unexplained = files.some((f) => f.hunks.some((h) => !explained[partKey({ path: f.path, lines: h.lines })]));
   const total = parts.reduce((sum, h) => sum + countLines(h.lines), 0);
   const names = files.map((f) => f.path);
   const words = closingWords(message.text);
@@ -118,6 +125,12 @@ export default function ReviewPanel({ review, message, checking, onCheck, onKeep
               <Markdown text={words} />
             </div>
           )}
+          {tab === 'changes' && onExplain && unexplained && parts.length > 0 && (
+            <button type="button" className="btn mt-3" disabled={explaining} title={explainHint} onClick={onExplain}>
+              <Icon name="wand" size={15} />
+              {explaining ? 'Explaining…' : 'Explain in plain words'}
+            </button>
+          )}
         </header>
 
         {tab === 'changes' ? (
@@ -132,8 +145,11 @@ export default function ReviewPanel({ review, message, checking, onCheck, onKeep
                 {file.hunks.map((hunk, i) => {
                   const id = hunk.id === undefined ? null : key(file.path, hunk.id);
                   const out = id !== null && leftOut.has(id);
+                  const words = explained[partKey({ path: file.path, lines: hunk.lines })];
                   return (
-                    <div key={i} className="mb-1 bg-canvas">
+                    <div key={i}>
+                    {words && <p className="max-w-[62ch] px-6 pt-1 pb-3">{words}</p>}
+                    <div className="mb-1 bg-canvas">
                       <div className={out ? 'opacity-40' : ''}>
                         <CodeLines lines={hunk.lines} lang={langOf(file.path)} oldStart={hunk.oldStart} newStart={hunk.newStart} />
                       </div>
@@ -144,6 +160,7 @@ export default function ReviewPanel({ review, message, checking, onCheck, onKeep
                           </button>
                         </div>
                       )}
+                    </div>
                     </div>
                   );
                 })}

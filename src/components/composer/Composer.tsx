@@ -524,8 +524,9 @@ export default function Composer(props: Props) {
       />
       </div>
 
-      <div className="flex items-center justify-between gap-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div className="flex items-end justify-between gap-1.5">
+        {/* Wraps when a panel beside the chat leaves little room. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           {props.lead}
           <Menu label="Add files and tools" triggerClass="chip shrink-0 px-2" up={docked} width="w-60" trigger={<><Icon name="clip" /><span className="hidden @xl:inline">Add files</span></>}>
             {(close) => (
@@ -680,7 +681,7 @@ export default function Composer(props: Props) {
                     <BrandMark brand={brandOf(model.provider, model.modelId).mark} size={15} />
                   </span>
                 )}
-                <span className="max-w-[110px] truncate @xl:max-w-[170px]">{model ? cleanName(modelName) : modelName}</span>
+                <span className="max-w-[110px] truncate @max-sm:max-w-14 @xl:max-w-[170px]">{model ? cleanName(modelName) : modelName}</span>
                 {model?.health && model.health.status !== 'ok' && <HealthDot health={model.health} />}
                 {activeEffort && (
                   <span className="hidden shrink-0 rounded bg-raised px-1.5 py-0.5 text-[11px] text-muted sm:inline">{activeEffort}</span>
