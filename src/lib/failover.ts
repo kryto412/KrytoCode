@@ -40,7 +40,10 @@ export const modelFamily = (modelId: string): string =>
     .replace(/-free$/, '')
     .replace(/-\d{4,8}$/, '');
 
-/** Free and local models to try after `current`: the same model on another provider first, then local (after the quick keyless ones if one of those failed), one per provider. */
+/** Runs on this computer. Ollama's own cloud models do not. */
+const here = (m: { provider: string; modelId: string }) => LOCAL.includes(m.provider) && !/[-:]cloud$/.test(m.modelId);
+
+/** Free and local models to try after `current`; a model on this computer hands over only to another one here, so nothing goes online unasked. Order: the same model on another provider first, then local (after the quick keyless ones if one of those failed), one per provider. */
 export function fallbackOrder<T extends Candidate>(models: T[], current: { provider: string; modelId: string }): T[] {
   const rank = (m: T) => {
     // Catalog providers go just before OpenCode's shared free models.
@@ -55,6 +58,7 @@ export function fallbackOrder<T extends Candidate>(models: T[], current: { provi
   const sameModel = (m: T) => family.length > 5 && modelFamily(m.modelId) === family;
   return models
     .filter((m) => (m.tier === 'free' || m.tier === 'local') && !(m.provider === current.provider && m.modelId === current.modelId))
+    .filter((m) => !here(current) || here(m))
     // OpenCode has already walked all of its own free models by the time it reports a failure.
     .filter((m) => !(source(current).startsWith('opencode') && source(m) === source(current)))
     .sort((a, b) => Number(sameModel(b)) - Number(sameModel(a)) || rank(a) - rank(b) || auto(b) - auto(a))

@@ -1,7 +1,7 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { AGENTS } from '../data';
 import type { Catalog } from '../lib/platform';
-import { modelForRole, roleOf } from '../lib/roles';
+import { modelForRole, onThisComputer, roleOf } from '../lib/roles';
 import { useStored } from '../storage';
 import type { Agent, Model, Prefs } from '../types';
 import type { ToastState } from './useToast';
@@ -35,14 +35,18 @@ export function useModels({ catalog, prefs, setPrefs, setToast }: Deps) {
   }));
   const models = allModels.filter((m) => !prefs.disabledProviders.includes(m.provider) && !(prefs.hiddenModelIds ?? []).includes(m.id));
   const agent = agents.find((a) => a.id === agentId) ?? agents[0];
-  // With no pick of the user's, a model resting after failures is not the default.
-  const up = models.filter((m) => m.health?.status !== 'down');
+  // Remembers that a model on this computer was in use, so closing it does not move the user online.
+  const [stayLocal, setStayLocal] = useStored('kryto.stayLocal', false);
   // An agent the user pinned to a model keeps it; otherwise its role (hard or easy) decides.
   const model: Model | undefined =
     models.find((m) => m.id === agent.modelId) ??
-    modelForRole(roleOf(agent.id), models, roleOf(agent.id) === 'hard' ? prefs.hardModelId : prefs.easyModelId) ??
-    up.find((m) => m.id === 'kilo:kilo-auto/free') ?? up.find((m) => m.tier === 'local') ?? up.find((m) => m.tier === 'free') ?? up[0] ?? models[0];
-  const compareModel: Model | undefined = models.find((m) => m.id === compareModelId) ?? models.find((m) => m.id !== model?.id) ?? model;
+    modelForRole(roleOf(agent.id), models, roleOf(agent.id) === 'hard' ? prefs.hardModelId : prefs.easyModelId, stayLocal);
+  useEffect(() => {
+    if (model) setStayLocal(onThisComputer(model));
+  }, [model?.id]);
+  // Beside a local model, Compare starts with another local one; the user picks an online one themselves.
+  const compareModel: Model | undefined =
+    models.find((m) => m.id === compareModelId) ?? models.find((m) => m.id !== model?.id && (!model || !onThisComputer(model) || onThisComputer(m))) ?? model;
 
   const hideModel = (id: string) => {
     const target = allModels.find((m) => m.id === id);
@@ -59,5 +63,5 @@ export function useModels({ catalog, prefs, setPrefs, setToast }: Deps) {
     });
   };
 
-  return { agents, setAgents, agentId, setAgentId, agent, models, model, compareModel, setCompareModelId, hideModel };
+  return { agents, setAgents, agentId, setAgentId, agent, models, model, localMissing: !model && stayLocal, compareModel, setCompareModelId, hideModel };
 }

@@ -21,7 +21,7 @@ interface Props {
   open: boolean;
   tab: 'chat' | 'scratchpad';
   onTabChange: (tab: 'chat' | 'scratchpad') => void;
-  models: Model[];
+  fastModel: Model | undefined;
   scratchItems: ScratchItem[];
   onAddScratch: (text: string) => void;
   onRemoveScratch: (id: number) => void;
@@ -47,7 +47,7 @@ export default function SideChatDrawer({
   open,
   tab,
   onTabChange,
-  models,
+  fastModel,
   scratchItems,
   onAddScratch,
   onRemoveScratch,
@@ -63,12 +63,6 @@ export default function SideChatDrawer({
   const streamRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const nextId = useRef(1);
-
-  const fastModel =
-    models.find((m) => m.tier === 'local') ??
-    models.find((m) => m.provider === 'groq') ??
-    models.find((m) => m.tier === 'free') ??
-    models[0];
 
   useEffect(() => {
     if (open && tab === 'chat') inputRef.current?.focus();

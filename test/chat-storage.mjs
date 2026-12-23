@@ -41,6 +41,9 @@ app.whenReady().then(async () => {
     });
     await win.loadFile(indexHtml);
 
+    // The first page saves its empty task list as it starts; wait for that, or it can overwrite the one set below.
+    await waitFor(() => js(`localStorage.getItem('kryto.threads') !== null && localStorage.getItem('kryto.activeThread') !== null`), 'the first page to start');
+
     // 1. An install from before this change: history in localStorage, no files yet.
     await js(`(() => {
       localStorage.setItem('kryto.threads', JSON.stringify([{ id: 't-1', folder: 'Chats', title: 'Old chat' }, { id: 't-2', folder: 'Chats', title: 'Other' }]));

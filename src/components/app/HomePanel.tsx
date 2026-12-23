@@ -1,6 +1,7 @@
 import { cleanName } from '../../lib/brand';
 import { PROVIDER_NAMES } from '../../lib/platform';
 import type { Outcome } from '../../lib/reply';
+import { onThisComputer } from '../../lib/roles';
 import type { Model, Thread } from '../../types';
 import Icon from '../Icon';
 
@@ -9,6 +10,8 @@ interface Props {
   docked: boolean;
   model?: Model;
   loading: boolean;
+  /** The local model that was in use is not running, and no other was chosen. */
+  localMissing: boolean;
   opening: 'sample' | 'folder' | null;
   onSample?: () => void;
   onOpenFolder?: () => void;
@@ -23,25 +26,23 @@ interface Props {
 /** Where the model runs, said plainly, because it decides who sees the user's code. */
 function modelLine(model: Model): string {
   const name = cleanName(model.name);
-  // Ollama's cloud models are listed by the local app but answered on its servers.
-  if (model.tier === 'local' && /[-:]cloud$/.test(model.modelId)) return `${name} is ready. It runs online: your messages and code are sent to ${PROVIDER_NAMES[model.provider]}.`;
-  if (model.tier === 'local') return `${name} is ready. It runs on this computer, so it is free and your code stays here.`;
+  if (onThisComputer(model)) return `${name} is ready. It runs on this computer, so it is free and your code stays here.`;
   if (model.provider === 'custom') return `${name} is ready. Your messages and code go to the server you set up.`;
   return `${name} is ready. It runs online: your messages and code are sent to ${PROVIDER_NAMES[model.provider]}.`;
 }
 
 /** Under the message box on the home screen: the model in use and the work to go back to. */
-export default function HomePanel({ docked, model, loading, opening, onSample, onOpenFolder, onSetUpModel, onChangeModel, tasks, workingId, onOpen, onReview }: Props) {
+export default function HomePanel({ docked, model, loading, localMissing, opening, onSample, onOpenFolder, onSetUpModel, onChangeModel, tasks, workingId, onOpen, onReview }: Props) {
   const ready = model && model.health?.status !== 'down';
   return (
     <div inert={docked} className={`min-h-0 basis-0 overflow-y-auto transition-[flex-grow,opacity] duration-[180ms] ease-out ${docked ? 'grow-0 opacity-0' : 'grow opacity-100'}`}>
       <div className="mx-auto w-full max-w-[47.5rem] pb-8">
         <section aria-label="Get started" className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-sm text-muted">
           <Icon name={ready && model.tier !== 'local' ? 'globe' : 'monitor'} size={15} />
-          <span role="status">{ready ? modelLine(model) : loading ? 'Checking models…' : 'No model ready'}</span>
-          {ready ? (
+          <span role="status">{ready ? modelLine(model) : loading ? 'Checking models…' : localMissing ? 'Your local model is not running. Start it, or choose another model.' : model ? `${cleanName(model.name)} did not answer last time. Try again, or choose another model.` : 'No model ready'}</span>
+          {model || (localMissing && !loading) ? (
             <button type="button" className="text-mid underline underline-offset-[3px] hover:text-ink" onClick={onChangeModel}>
-              Change model
+              {model ? 'Change model' : 'Choose a model'}
             </button>
           ) : (
             <button type="button" className="btn" onClick={onSetUpModel}>

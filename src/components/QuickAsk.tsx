@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_PREFS } from '../data';
+import { defaultModel } from '../lib/roles';
 import { platform, type Catalog } from '../lib/platform';
 import { useStored } from '../storage';
 import type { Model } from '../types';
@@ -44,7 +45,9 @@ export default function QuickAsk() {
       tier: m.local ? 'local' : m.free ? 'free' : 'paid',
       health: catalog.health?.[`${m.provider}:${m.id}`],
     }));
-  const model = models.find((m) => m.tier === 'free' && m.health?.status !== 'down') ?? models.find((m) => m.tier === 'free') ?? models[0];
+  // The main window writes this mark, so read it fresh: this window stays open in the background.
+  const stayLocal = localStorage.getItem('kryto.stayLocal') === 'true';
+  const model = defaultModel('easy', models, stayLocal);
 
   const ask = async () => {
     const q = prompt.trim();
@@ -53,7 +56,7 @@ export default function QuickAsk() {
     setReply('');
     setSubmittedPrompt(q);
     if (!model) {
-      setError('No model connected. Open KrytoCode Settings → Models to add a free key.');
+      setError(stayLocal ? 'Your local model is not running. Start it, or choose another model in KrytoCode.' : 'No model connected. Open KrytoCode Settings → Models to add a free key.');
       return;
     }
     const ctrl = new AbortController();

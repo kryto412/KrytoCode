@@ -34,7 +34,8 @@ assert.ok(!shouldFailover('Monthly budget for anthropic is used up'));
 const m = (provider, modelId, tier = 'free') => ({ id: `${provider}:${modelId}`, provider, modelId, tier });
 const all = [m('opencode', 'a'), m('opencode', 'b'), m('opencode', 'c'), m('openrouter', 'openrouter/free'), m('anthropic', 'x', 'paid'), m('lmstudio', 'qwen', 'local')];
 assert.deepEqual(fallbackOrder(all, { provider: 'opencode', modelId: 'a' }).map((x) => x.id), ['lmstudio:qwen', 'openrouter:openrouter/free']);
-assert.deepEqual(fallbackOrder(all, { provider: 'lmstudio', modelId: 'qwen' }).map((x) => x.id), ['openrouter:openrouter/free', 'opencode:a']);
+// A local model never hands over to an online one.
+assert.deepEqual(fallbackOrder(all, { provider: 'lmstudio', modelId: 'qwen' }), []);
 
 // The same model on another provider is tried before a different model.
 assert.equal(modelFamily('DeepSeek-V4.1-Flash-1017'), 'deepseek-v4.1-flash');

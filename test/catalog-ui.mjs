@@ -65,7 +65,7 @@ app.whenReady().then(async () => {
         { provider: 'md:zai', modelId: 'glm-paid', tier: 'paid' },
         { provider: 'md:zai', modelId: 'glm-flash', tier: 'free' },
       ],
-      { provider: 'lmstudio', modelId: 'x' },
+      { provider: 'groq', modelId: 'x' },
     );
     assert.deepEqual(order.map((m) => m.modelId), ['glm-flash', 'big-pickle']);
 

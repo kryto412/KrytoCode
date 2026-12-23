@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type Dispatch, type Reac
 import { MAX_ATTACHED_CHARS, readAttachments } from '../../lib/attachments';
 import { effortLabel } from '../../lib/effort';
 import { platform } from '../../lib/platform';
+import { helperModel } from '../../lib/roles';
 import type { Agent, Attachment, EffortLevel, Model, Playbook, Prefs } from '../../types';
 import type { SymbolInfo } from '../../types/ipc';
 import Switch from '../Switch';
@@ -214,11 +215,7 @@ export default function Composer(props: Props) {
   const enhancePrompt = async () => {
     const raw = text.trim();
     if (!raw || enhancing) return;
-    const fastModel =
-      models.find((m) => m.tier === 'local') ??
-      models.find((m) => m.provider === 'groq') ??
-      models.find((m) => m.tier === 'free') ??
-      model;
+    const fastModel = helperModel(models, model);
     if (!fastModel) {
       setVoiceError('No model connected to enhance prompt.');
       return;

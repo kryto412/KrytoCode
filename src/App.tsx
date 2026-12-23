@@ -19,6 +19,8 @@ import Sidebar from './components/Sidebar';
 import { DEFAULT_PREFS, STARTER_PLAYBOOKS } from './data';
 import { needsReview, pickups } from './lib/reply';
 import { errorMessage, platform } from './lib/platform';
+import { helperModel } from './lib/roles';
+import { shortTitle } from './lib/title';
 import { projectOf, workspaceOf } from './lib/workspace';
 import { useStored } from './storage';
 import { useAppearance } from './hooks/useAppearance';
@@ -74,7 +76,7 @@ function MainApp() {
   const { questions, answerQuestion } = useQuestions();
   const [toast, setToast] = useToast();
   useUpdateNotice(setToast);
-  const { agents, setAgents, agentId, setAgentId, agent, models, model, compareModel, setCompareModelId, hideModel } = useModels({ catalog, prefs, setPrefs, setToast });
+  const { agents, setAgents, agentId, setAgentId, agent, models, model, localMissing, compareModel, setCompareModelId, hideModel } = useModels({ catalog, prefs, setPrefs, setToast });
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
   const [recentProjects, setRecentProjects] = useStored<string[]>('kryto.recentProjects', []);
   const [openingProject, setOpeningProject] = useState<'sample' | 'folder' | null>(null);
@@ -157,7 +159,7 @@ function MainApp() {
     const offQuick = window.krytocode?.quickAsk?.onContinue(({ prompt, reply, modelName }) => {
       if (!prompt && !reply) return;
       const id = `t-${Date.now()}`;
-      const title = prompt ? prompt.slice(0, 48) : 'Quick-Ask';
+      const title = prompt ? shortTitle(prompt) : 'Quick-Ask';
       const msgs: Message[] = [];
       if (prompt) msgs.push({ id: nextId.current++, from: 'user', text: prompt });
       if (reply) msgs.push({ id: nextId.current++, from: 'agent', agent: modelName || 'Quick-Ask', text: reply });
@@ -201,7 +203,7 @@ function MainApp() {
   const workingTitle = threads.find((t) => t.id === pending?.threadId)?.title ?? '';
   useNotifications({ flags: prefs.flags, working: Boolean(pending) || (queue.length > 0 && !queuePaused), title: workingTitle, approvals: waiting, questions });
 
-  useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
+  useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, localMissing, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
 
   const { compareMode, setCompareMode, compareRun, setCompareRun, keepCompareReply } = useCompare({ prefs, effortByModel, setMessagesByThread, nextId });
 
@@ -227,7 +229,7 @@ function MainApp() {
         [threadId]: [...(keep ?? all[threadId] ?? []), { id: userId, from: 'user', text, ...files }],
       }));
       setThreads((all) =>
-        all.map((t) => (t.id === threadId && t.title === 'New conversation' ? { ...t, title: text.slice(0, 48) } : t)),
+        all.map((t) => (t.id === threadId && t.title === 'New conversation' ? { ...t, title: shortTitle(text) } : t)),
       );
       setCompareRun({
         id: nextId.current++,
@@ -251,7 +253,7 @@ function MainApp() {
       [threadId]: [...(keep ?? all[threadId] ?? []), ...added],
     }));
     setThreads((all) =>
-      all.map((t) => (t.id === threadId && t.title === 'New conversation' ? { ...t, title: text.slice(0, 48) } : t)),
+      all.map((t) => (t.id === threadId && t.title === 'New conversation' ? { ...t, title: shortTitle(text) } : t)),
     );
     const request = model
       ? {
@@ -279,7 +281,7 @@ function MainApp() {
     let threadId = thread?.id;
     if (!threadId) {
       threadId = `t-${Date.now()}`;
-      const created: Thread = { id: threadId, folder: 'Chats', title: text.slice(0, 48), workspace: workspaceDir };
+      const created: Thread = { id: threadId, folder: 'Chats', title: shortTitle(text), workspace: workspaceDir };
       setThreads((all) => [created, ...all]);
       setMessagesByThread((all) => ({ ...all, [threadId!]: [] }));
       setActiveId(threadId);
@@ -349,11 +351,7 @@ function MainApp() {
 
   const compactHistory = async () => {
     if (!activeId || messages.length < 4 || compacting) return;
-    const fastModel =
-      models.find((m) => m.tier === 'local') ??
-      models.find((m) => m.provider === 'groq') ??
-      models.find((m) => m.tier === 'free') ??
-      model;
+    const fastModel = helperModel(models, model);
     if (!fastModel) return;
     setCompacting(true);
     const older = messages.slice(0, -2);
@@ -675,6 +673,7 @@ function MainApp() {
             docked={docked}
             model={model}
             loading={loading}
+            localMissing={localMissing}
             opening={openingProject}
             onSample={workspaceApi?.openSample ? () => void openWelcomeProject('sample') : undefined}
             onOpenFolder={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
@@ -709,7 +708,7 @@ function MainApp() {
         open={sideChat && !zen}
         tab={sideChatTab}
         onTabChange={setSideChatTab}
-        models={models}
+        fastModel={helperModel(models, model)}
         scratchItems={scratchItems}
         onAddScratch={pinToScratchpad}
         onRemoveScratch={removeScratchItem}

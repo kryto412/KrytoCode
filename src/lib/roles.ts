@@ -28,10 +28,27 @@ export function defaultFor(role: Role, models: Model[]): Model | undefined {
   return best(pool, role === 'hard' ? hardScore : easyScore);
 }
 
+/** True when the model runs here, so nothing the user writes leaves this computer. Ollama lists its cloud models as local too. */
+export const onThisComputer = (m: Model): boolean => m.tier === 'local' && !/[-:]cloud$/.test(m.modelId);
+
 /**
- * The user's choice for a role (a full `provider:id`). With none, Hard gets the strongest free model;
- * Easy returns nothing so the app's existing default (kilo-auto, then local, then free) applies.
+ * The model used when the user has not picked one. A model on this computer always comes first, even while it
+ * rests after an error. `stayLocal` means one was in use before: then no model is returned rather than an online one,
+ * because going online is the user's decision.
  */
-export function modelForRole(role: Role, models: Model[], chosen?: string): Model | undefined {
-  return (chosen ? models.find((m) => m.id === chosen) : undefined) ?? (role === 'hard' ? defaultFor('hard', models) : undefined);
+export function defaultModel(role: Role, models: Model[], stayLocal = false): Model | undefined {
+  const up = models.filter((m) => m.health?.status !== 'down');
+  const here = up.some(onThisComputer) ? up.filter(onThisComputer) : models.filter(onThisComputer);
+  if (here.length) return role === 'hard' ? best(here, hardScore) : here[0];
+  if (stayLocal) return undefined;
+  if (role === 'hard') return defaultFor('hard', models);
+  return up.find((m) => m.id === 'kilo:kilo-auto/free') ?? up.find((m) => m.tier === 'local') ?? up.find((m) => m.tier === 'free') ?? up[0] ?? models[0];
 }
+
+/** The model for small side jobs, such as Side Chat and compacting. With no model in use, nothing is sent anywhere. */
+export const helperModel = (models: Model[], inUse: Model | undefined): Model | undefined =>
+  models.find(onThisComputer) ?? (inUse && (models.find((m) => m.provider === 'groq') ?? models.find((m) => m.tier === 'free') ?? inUse));
+
+/** The user's choice for a role (a full `provider:id`), or the default when there is none or it no longer exists. */
+export const modelForRole = (role: Role, models: Model[], chosen?: string, stayLocal = false): Model | undefined =>
+  (chosen ? models.find((m) => m.id === chosen) : undefined) ?? defaultModel(role, models, stayLocal);

@@ -18,6 +18,8 @@ type Deps = {
   workspaceDir: string | null;
   prefs: Prefs;
   models: Model[];
+  /** The local model that was in use is not running. */
+  localMissing: boolean;
   agent: Agent;
   setStatus: (threadId: string, status: Thread['status']) => void;
   patch: (threadId: string, messageId: number, change: (m: Message) => Message) => void;
@@ -40,6 +42,7 @@ export function useReplyRunner({
   workspaceDir,
   prefs,
   models,
+  localMissing,
   agent,
   setStatus,
   patch,
@@ -58,7 +61,11 @@ export function useReplyRunner({
 
     const runWithFallback = async () => {
       if (!request) {
-        throw new Error('No model is available yet. Open Settings → Models to add a free key or connect Ollama.');
+        throw new Error(
+          localMissing
+            ? 'No model is ready: your local model is not running. Start it, or choose another model. Nothing was sent.'
+            : 'No model is available yet. Open Settings → Models to add a free key or connect Ollama.',
+        );
       }
       if (ws && window.krytocode?.checkpoints) {
         await window.krytocode.checkpoints.capture(ws, replyId).catch(() => {});

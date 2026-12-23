@@ -7,7 +7,7 @@ import { roleOf, hardScore, easyScore, defaultFor, modelForRole } from '../src/l
 for (const id of ['orchestrator', 'plan', 'architect']) assert.equal(roleOf(id), 'hard', id);
 for (const id of ['code', 'ask', 'debug', 'unknown-agent']) assert.equal(roleOf(id), 'easy', id);
 
-const m = (id, tier = 'free', status) => ({ id, tier, ...(status ? { health: { status } } : {}) });
+const m = (id, tier = 'free', status) => ({ id, modelId: id, tier, ...(status ? { health: { status } } : {}) });
 
 // Names drive the scores: big/reasoning models rank high for Thinker, small/fast ones for Coder.
 assert.ok(hardScore(m('meta/llama-3.3-70b')) > hardScore(m('google/gemini-flash')));
@@ -33,8 +33,8 @@ assert.equal(defaultFor('hard', []), undefined);
 assert.equal(modelForRole('hard', free, 'y/opus')?.id, 'y/opus');
 assert.equal(modelForRole('easy', free, 'x/deepseek-r1')?.id, 'x/deepseek-r1');
 assert.equal(modelForRole('hard', free, 'gone/model')?.id, 'meta/llama-3.3-70b');
-// Coder with no choice returns nothing, so the app's own default applies.
-assert.equal(modelForRole('easy', free), undefined);
-assert.equal(modelForRole('easy', free, 'gone/model'), undefined);
+// Coder with no choice takes the first free model that is up (see stay-local.mjs for local ones).
+assert.equal(modelForRole('easy', free)?.id, 'google/gemini-flash');
+assert.equal(modelForRole('easy', free, 'gone/model')?.id, 'google/gemini-flash');
 
 console.log('model-roles: ok');

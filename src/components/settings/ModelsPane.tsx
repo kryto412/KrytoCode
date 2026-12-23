@@ -94,7 +94,7 @@ export default function ModelsPane({ prefs, onPrefs, catalog, onCatalog }: Props
                 value={prefs[modelKey] ?? ''}
                 onChange={(e) => onPrefs({ ...prefs, [modelKey]: e.target.value })}
               >
-                <option value="">Auto: {role === 'hard' ? 'best free model' : 'fast free model'}</option>
+                <option value="">Auto: local model if you have one, else {role === 'hard' ? 'the best free one' : 'a fast free one'}</option>
                 {catalog.models
                   .filter((m) => !prefs.disabledProviders.includes(m.provider))
                   .map((m) => (

@@ -36,6 +36,7 @@ app.whenReady().then(async () => {
       complete: async ({ provider, modelId, baseUrl, onDelta }) => {
         calls.push([provider, modelId, baseUrl]);
         if (provider === 'lmstudio') throw new Error('LM Studio returned HTTP 500. model crashed');
+        if (provider === 'openrouter') throw new Error('OpenRouter returned HTTP 500. model crashed');
         onDelta?.('ANSWER FROM FALLBACK');
         return { text: 'ANSWER FROM FALLBACK', usage: { input: 1, output: 1 } };
       },
@@ -124,12 +125,12 @@ app.whenReady().then(async () => {
     await waitFor(hasStatus('It runs on this computer'));
     console.log('Welcome UI: model setup, isolated sample copies, folder selection and cancellation, local and cloud labels OK');
 
-    const body = await win.webContents.executeJavaScript(`(async () => {
+    const say = (text) => win.webContents.executeJavaScript(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       await wait(2000);
       const box = document.querySelector('textarea');
       if (!box) return 'NO TEXTAREA: ' + document.body.innerText;
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, 'hello there');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, ${JSON.stringify(text)});
       box.dispatchEvent(new Event('input', { bubbles: true }));
       await wait(200);
       box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -137,11 +138,24 @@ app.whenReady().then(async () => {
       return document.body.innerText;
     })()`);
 
-    assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['lmstudio', 'qwen/qwen3.5-9b'], ['openrouter', 'openrouter/free']], body);
+    // A local model that fails shows its error. The message does not go to an online model on its own.
+    const localBody = await say('hello there');
+    assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['lmstudio', 'qwen/qwen3.5-9b']], localBody);
     assert.equal(calls[0][2], 'http://127.0.0.1:1234/v1');
+    assert.match(localBody, /LM Studio returned HTTP 500/);
+
+    // Once the user picks an online model, a failure hands over to another free one.
+    calls.length = 0;
+    replies['https://api.kilo.ai/api/gateway/models'] = { data: [{ id: 'kilo-auto/free', isFree: true, supported_parameters: ['tools'] }] };
+    await refresh();
+    await openModelPicker();
+    await waitFor(`Boolean([...document.querySelectorAll('button.brand-row')].find(b => /Free \\(auto\\)/i.test(b.textContent)))`);
+    await run(`[...document.querySelectorAll('button.brand-row')].find(b => /Free \\(auto\\)/i.test(b.textContent)).click()`);
+    const body = await say('hello again');
+    assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['openrouter', 'openrouter/free'], ['openrouter', 'a/one:free'], ['kilo', 'kilo-auto/free']], body);
     assert.match(body, /ANSWER FROM FALLBACK/);
     // The reply says which model was picked, why it failed and who answered instead.
-    assert.match(body, /You picked .*LM Studio.*, but it is overloaded or down, so .+ answered instead\./, body);
+    assert.match(body, /You picked .*OpenRouter.*, but it is overloaded or down, so .+ answered instead\./, body);
     // The conversation is saved as a file in the data folder, not in localStorage.
     const chatsDir = path.join(dataDir, 'chats');
     const saved = readdirSync(chatsDir).filter((f) => f.endsWith('.json')).map((f) => readFileSync(path.join(chatsDir, f), 'utf8')).join('\n');
@@ -152,7 +166,8 @@ app.whenReady().then(async () => {
     const health = (await win.webContents.executeJavaScript(`window.krytocode.models.list()`)).health;
     assert.equal(health['lmstudio:qwen/qwen3.5-9b'].status, 'down');
     assert.match(health['lmstudio:qwen/qwen3.5-9b'].lastError, /HTTP 500/);
-    assert.equal(health['openrouter:openrouter/free'].status, 'ok');
+    assert.equal(health['openrouter:openrouter/free'].status, 'down');
+    assert.equal(health['kilo:kilo-auto/free'].status, 'ok');
     // The picker shows it as a dot with the reason in its tooltip.
     const dots = await win.webContents.executeJavaScript(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -163,7 +178,7 @@ app.whenReady().then(async () => {
     })()`);
     assert.ok(dots.some(([status, title]) => status === 'down' && /Failed once/.test(title)), JSON.stringify(dots));
     assert.ok(dots.some(([status, title]) => status === 'ok' && /Answered/.test(title)), JSON.stringify(dots));
-    console.log('UI: local first, then fallback OK');
+    console.log('UI: a local model stays local, online ones fall back OK');
     app.exit(0);
   } catch (error) {
     console.error(error);
