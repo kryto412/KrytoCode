@@ -90,7 +90,7 @@ export default function Avatar({ auth, className = 'size-8 text-sm' }: { auth: A
   const initial = ([...(auth.displayName ?? 'Local Guest').trim()][0] ?? '?').toUpperCase();
 
   return (
-    <span aria-hidden="true" className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#f5ae1b] font-medium text-[#3d2800] ${className}`}>
+    <span aria-hidden="true" className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-raised font-medium text-ink ${className}`}>
       {src ? <img src={src} alt="" className="size-full object-cover" onError={() => setBroken((all) => [...all, src])} /> : initial}
     </span>
   );

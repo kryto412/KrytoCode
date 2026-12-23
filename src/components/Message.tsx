@@ -1,7 +1,12 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Message } from '../types';
 import Icon from './Icon';
+import { Code } from './CodeLines';
 import Markdown from './Markdown';
+import StepList from './StepList';
+import { langOf } from '../lib/highlight';
+import { replyParts } from '../lib/reply';
+import { describeSteps } from '../lib/steps';
 import { costOf, formatUsd, priceOf } from '../lib/pricing';
 
 /** Some embedded browsers refuse the Clipboard API, so fall back to a hidden selection. */
@@ -37,8 +42,6 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-/** Splits a reply into reasoning/tool blocks, fenced code and plain text. Unclosed blocks run to the end, so streaming renders correctly. */
-const BLOCK = /<(think|thinking|tool|tool_call)>([\s\S]*?)(?:<\/\1>|$)|```([^\n`]*)\n([\s\S]*?)(?:```|$)/g;
 const NEXT_STEPS_RE = /<next_steps>([\s\S]*?)(?:<\/next_steps>|$)/g;
 
 export interface NextStep {
@@ -136,7 +139,7 @@ function CodeBlock({ language, code, onPin }: { language: string; code: string; 
         />
       ) : (
         <pre className="overflow-x-auto p-3 font-mono text-xs leading-relaxed">
-          <code>{code}</code>
+          <code><Code text={code} lang={langOf(lang)} /></code>
         </pre>
       )}
     </figure>
@@ -144,37 +147,32 @@ function CodeBlock({ language, code, onPin }: { language: string; code: string; 
 }
 
 function Body({ text, onPin }: { text: string; onPin?: (snippet: string) => void }) {
-  const parts = [];
-  let end = 0;
-  const plain = (to: number) => {
-    // Only blank lines are cut from the front: the first line's indent can matter in a nested list.
-    const chunk = text.slice(end, to).replace(/^(?:[ \t]*\n)+/, '').trimEnd();
-    if (chunk) parts.push(<Markdown key={end} text={chunk} />);
+  const blocks: ReactNode[] = [];
+  // Steps that follow each other share one timeline.
+  let tools: { at: number; lines: string[] } | null = null;
+  const flush = () => {
+    if (tools) blocks.push(<StepList key={tools.at} steps={describeSteps(tools.lines)} />);
+    tools = null;
   };
-  for (const match of text.matchAll(BLOCK)) {
-    const [whole, tag, inner, language, code] = match;
-    plain(match.index);
-    const cleanCode = code ? code.replace(/\n$/, '') : '';
-    parts.push(
-      tag ? (
-        <details key={match.index} className="rounded-xl border border-line bg-sidebar px-3 py-1.5">
-          <summary className="font-medium text-muted">
-            {tag.startsWith('tool') ? <span className="font-mono text-xs">{inner.trim().split('\n')[0]}</span> : 'Thinking'}
-          </summary>
-          {(tag.startsWith('tool') ? inner.trim().split('\n').slice(1).join('\n').trim() : inner.trim()) && (
-            <p className="pt-1 break-words whitespace-pre-wrap text-muted">
-              {tag.startsWith('tool') ? inner.trim().split('\n').slice(1).join('\n').trim() : inner.trim()}
-            </p>
-          )}
-        </details>
-      ) : (
-        <CodeBlock key={match.index} language={language} code={cleanCode} onPin={onPin} />
-      ),
-    );
-    end = match.index + whole.length;
+  for (const part of replyParts(text)) {
+    if (part.kind === 'tool') {
+      (tools ??= { at: part.at, lines: [] }).lines.push(part.text);
+      continue;
+    }
+    flush();
+    if (part.kind === 'text') blocks.push(<Markdown key={part.at} text={part.text} />);
+    else if (part.kind === 'code') blocks.push(<CodeBlock key={part.at} language={part.language} code={part.text} onPin={onPin} />);
+    else {
+      blocks.push(
+        <details key={part.at} className="text-sm text-muted">
+          <summary>Thinking</summary>
+          <p className="border-l border-line-strong py-1 pl-3 break-words whitespace-pre-wrap">{part.text}</p>
+        </details>,
+      );
+    }
   }
-  plain(text.length);
-  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">{parts}</div>;
+  flush();
+  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5">{blocks}</div>;
 }
 
 /** A model reply on its own, formatted as in the main chat. Used by Compare and Side Chat. */
@@ -191,6 +189,8 @@ interface Props {
   onFork?: () => void;
   onPin?: (snippet: string) => void;
   onRegenerate?: () => void;
+  /** This change waits for the user, so its button stands out. */
+  awaitingReview?: boolean;
   onOpenModels?: () => void;
   onViewDiff?: () => void;
   onRevert?: () => void;
@@ -230,17 +230,17 @@ function usageLabel(message: Message, text: string): { label: string; detail: st
   return { label: `${model}${used} · ${formatUsd(cost)}`, detail: `${counts}${basis}` };
 }
 
-export default function MessageItem({ message, busy, showNextSteps, onEdit, onFork, onPin, onRegenerate, onOpenModels, onViewDiff, onRevert, onRunProjectCheck, projectCheckRunning, onSelectStep }: Props) {
+export default function MessageItem({ message, busy, showNextSteps, onEdit, onFork, onPin, onRegenerate, onOpenModels, awaitingReview, onViewDiff, onRevert, onRunProjectCheck, projectCheckRunning, onSelectStep }: Props) {
   const mine = message.from === 'user';
   const { cleanText, steps } = mine ? { cleanText: message.text, steps: [] } : extractNextSteps(message.text);
   const { label: costLabel, detail: costDetail } = mine || !cleanText ? { label: '', detail: '' } : usageLabel(message, cleanText);
 
   return (
     <article className={`group flex min-w-0 flex-col ${mine ? 'max-w-[85%] self-end items-end' : ''}`}>
-      {!mine && <h3 className="font-medium">{message.agent}</h3>}
+      {!mine && <h2 className={message.agent === 'Compacted Context' ? 'font-semibold' : 'sr-only'}>{message.agent}</h2>}
       {mine ? (
         <>
-          <p className="rounded-2xl bg-surface px-4 py-2 break-words whitespace-pre-wrap">{cleanText}</p>
+          <p className="rounded-[14px] rounded-br-[4px] bg-surface px-4 py-2.5 text-base break-words whitespace-pre-wrap">{cleanText}</p>
           {Boolean(message.attachments?.length) && (
             <ul aria-label="Attached files" className="mt-1.5 flex flex-wrap justify-end gap-1.5">
               {message.attachments!.map((a) => (
@@ -284,7 +284,7 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
       {!mine && Boolean(message.skills?.length) && <p className="mt-1 text-xs text-muted">Skills used: {message.skills!.join(', ')}</p>}
       {!mine && Boolean(message.rules?.length) && <p className="mt-1 text-xs text-muted">Project rules: {message.rules!.join(', ')}</p>}
       {message.checkpoint && (
-        <div aria-label="Edit summary" role="group" className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-3 py-2 text-xs">
+        <div aria-label="Edit summary" role="group" className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl bg-surface py-2.5 pr-2.5 pl-4 text-sm">
           <div role="status" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             {message.checkpoint.reverted ? (
               <span className="font-medium text-ink">Reverted</span>
@@ -295,8 +295,7 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
                     ? `${message.checkpoint.filesCount} file${message.checkpoint.filesCount === 1 ? '' : 's'} changed`
                     : 'Changes to review'}
                 </span>
-                <span aria-hidden="true" className="text-muted">·</span>
-                <span
+                                <span
                   title={[message.checkpoint.check?.command, message.checkpoint.check?.detail].filter(Boolean).join('\n') || undefined}
                   className={message.checkpoint.check?.state === 'passed' ? 'text-good' : message.checkpoint.check?.state === 'failed' ? 'text-bad' : 'text-muted'}
                 >
@@ -304,16 +303,17 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
                     ? 'Project check interrupted'
                     : message.checkpoint.check ? CHECK_LABEL[message.checkpoint.check.state] : 'Project check status unknown'}
                 </span>
+                {message.checkpoint.kept && <span className="text-muted">Kept</span>}
               </>
             )}
           </div>
           {!message.checkpoint.reverted && (
             <div className="flex flex-wrap gap-1.5">
               {onRunProjectCheck && (
-                <button type="button" className="btn bg-raised text-xs" disabled={!onRevert} onClick={onRunProjectCheck}>Run project check</button>
+                <button type="button" className="chip" disabled={!onRevert} onClick={onRunProjectCheck}>Run project check</button>
               )}
-              <button type="button" className="btn bg-raised text-xs" disabled={!onViewDiff} onClick={onViewDiff}>Review changes</button>
-              <button type="button" className="btn text-xs" disabled={!onRevert} onClick={onRevert}>Undo this edit</button>
+              <button type="button" className={`btn ${awaitingReview ? 'order-last border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90' : ''}`} disabled={!onViewDiff} onClick={onViewDiff}>Review changes</button>
+              <button type="button" className="chip" disabled={!onRevert} onClick={onRevert}>Undo this edit</button>
             </div>
           )}
         </div>

@@ -3,7 +3,7 @@ import type { CheckpointDiff, FileHunks, VerifyResult } from '../types/ipc';
 import type { Message, Thread } from '../types';
 import type { ToastState } from './useToast';
 
-export type DiffModalState = { workspaceDir: string; diff: CheckpointDiff; hunks?: FileHunks[]; threadId: string | null };
+export type ReviewState = { workspaceDir: string; diff: CheckpointDiff; hunks?: FileHunks[]; threadId: string | null };
 
 type Deps = {
   activeId: string | null;
@@ -26,12 +26,12 @@ export function projectCheckStatus(result: VerifyResult | null): CheckpointCheck
 
 /** The file-checkpoint diff viewer and revert, for replies that edited the workspace. */
 export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
-  const [diffModal, setDiffModal] = useState<DiffModalState | null>(null);
+  const [review, setReview] = useState<ReviewState | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
   const checking = useRef(false);
   const reverting = useRef(false);
 
-  const openCheckpointDiff = async (cp: { workspaceDir: string; filesCount: number }, messageId: number) => {
+  const openReview = async (cp: { workspaceDir: string; filesCount: number }, messageId: number, threadId: string | null = activeId) => {
     if (!window.krytocode?.checkpoints || checking.current) return;
     try {
       const cps = window.krytocode.checkpoints;
@@ -40,7 +40,7 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
         ? { messageId, createdAt: '', files: [] }
         : await cps.diff(cp.workspaceDir, messageId);
       if (checking.current) return;
-      setDiffModal({ workspaceDir: cp.workspaceDir, diff, hunks: hunks?.length ? hunks : undefined, threadId: activeId });
+      setReview({ workspaceDir: cp.workspaceDir, diff, hunks: hunks?.length ? hunks : undefined, threadId });
     } catch (error) {
       setToast({ text: error instanceof Error ? error.message : String(error) });
     }
@@ -51,12 +51,12 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
     reverting.current = true;
     try {
       const res = await window.krytocode.checkpoints.revert(cpWorkspace, messageId);
-      setDiffModal(null);
+      setReview(null);
       if (threadId) {
         patch(threadId, messageId, (m) => m.checkpoint ? { ...m, checkpoint: { ...m.checkpoint, reverted: true } } : m);
         setStatus(threadId, 'done');
       }
-      setToast({ text: `Reverted ${res.restoredCount} file${res.restoredCount === 1 ? '' : 's'} to pre-edit checkpoint` });
+      setToast({ text: `Undone: ${res.restoredCount} file${res.restoredCount === 1 ? ' is' : 's are'} back to how ${res.restoredCount === 1 ? 'it was' : 'they were'}` });
     } catch (error) {
       setToast({ text: error instanceof Error ? error.message : String(error) });
     } finally {
@@ -64,14 +64,32 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
     }
   };
 
-  const invalidateCheck = (threadId: string, messageId: number) =>
-    patch(threadId, messageId, (m) => m.checkpoint?.check
-      ? { ...m, checkpoint: { ...m.checkpoint, check: { state: 'idle' } } }
-      : m);
+  /** Keeps the open review's change, first putting back the parts the user left out. */
+  const keepReview = async (leftOut: { path: string; hunkIds: number[] }[]) => {
+    if (!review || !window.krytocode?.checkpoints || reverting.current || checking.current) return;
+    reverting.current = true;
+    const { workspaceDir, threadId, diff: { messageId } } = review;
+    try {
+      const removed = leftOut.length ? (await window.krytocode.checkpoints.applyHunks(workspaceDir, messageId, leftOut)).revertedCount : 0;
+      setReview(null);
+      if (threadId) {
+        // Leaving parts out changes the files again, so an earlier check result no longer counts.
+        patch(threadId, messageId, (m) => m.checkpoint
+          ? { ...m, checkpoint: { ...m.checkpoint, kept: true, ...(removed && m.checkpoint.check ? { check: { state: 'idle' as const } } : {}) } }
+          : m);
+        setStatus(threadId, 'done');
+      }
+      setToast({ text: removed ? `Kept, without the ${removed === 1 ? 'part' : `${removed} parts`} you left out` : 'Kept the change' });
+    } catch (error) {
+      setToast({ text: error instanceof Error ? error.message : String(error) });
+    } finally {
+      reverting.current = false;
+    }
+  };
 
   const runProjectCheck = async (threadId: string, messageId: number, workspaceDir: string) => {
     const verifier = window.krytocode?.verify;
-    if (!verifier || checking.current || reverting.current || diffModal) return;
+    if (!verifier || checking.current || reverting.current) return;
     checking.current = true;
     setCheckingId(messageId);
     const update = (check: CheckpointCheck) =>
@@ -82,7 +100,7 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
     try {
       const result = await verifier.run(workspaceDir);
       update(projectCheckStatus(result));
-      if (result.skipped) setToast({ text: 'Set a check command under Attach & Tools → Verify until green.' });
+      if (result.skipped) setToast({ text: 'Set a check command under Add files, Verify until green.' });
     } catch (error) {
       update({ state: 'unavailable', detail: error instanceof Error ? error.message : String(error) });
     } finally {
@@ -91,5 +109,5 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
     }
   };
 
-  return { diffModal, setDiffModal, openCheckpointDiff, revertCheckpoint, invalidateCheck, checkingId, runProjectCheck };
+  return { review, setReview, openReview, keepReview, revertCheckpoint, checkingId, runProjectCheck };
 }

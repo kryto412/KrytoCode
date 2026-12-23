@@ -1,6 +1,7 @@
-import { Button, SearchField } from 'glisse';
+import { SearchField } from 'glisse';
 import { useEffect, useRef, useState } from 'react';
 import { searchChats } from '../lib/chatStore';
+import { projectOf } from '../lib/workspace';
 import type { Thread } from '../types';
 import AccountMenu from './AccountMenu';
 import Icon from './Icon';
@@ -9,6 +10,10 @@ interface Props {
   open: boolean;
   threads: Thread[];
   activeId: string | null;
+  /** The task whose agent is waiting for an answer. */
+  needsYouId?: string;
+  /** The task being worked on right now. */
+  workingId?: string;
   searching: boolean;
   onSearching: (on: boolean) => void;
   onClose: () => void;
@@ -17,7 +22,7 @@ interface Props {
   onSettings: (tab?: string) => void;
 }
 
-export default function Sidebar({ open, threads, activeId, searching, onSearching, onClose, onNew, onSelect, onSettings }: Props) {
+export default function Sidebar({ open, threads, activeId, needsYouId, workingId, searching, onSearching, onClose, onNew, onSelect, onSettings }: Props) {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggle = (key: string) =>
@@ -26,8 +31,6 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
       if (!next.delete(key)) next.add(key);
       return next;
     });
-  // Conversations that belong to no project are filed under "Chats"; show that as "No folder".
-  const label = (folder: string) => (folder === 'Chats' ? 'No folder' : folder);
   const input = useRef<HTMLInputElement>(null);
   const needle = searching ? query.trim().toLowerCase() : '';
   // Matches inside messages, keyed by thread id, with a snippet of the matching text.
@@ -43,8 +46,8 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
       clearTimeout(timer);
     };
   }, [needle]);
-  const shown = threads.filter((t) => `${t.folder} ${t.title}`.toLowerCase().includes(needle) || inText.has(t.id));
-  const folders = [...new Set(shown.map((t) => t.folder))];
+  const shown = threads.filter((t) => `${projectOf(t).name} ${t.title}`.toLowerCase().includes(needle) || inText.has(t.id));
+  const groups = new Map(shown.map((t) => [projectOf(t).key, projectOf(t).name]));
 
   useEffect(() => {
     if (searching && open) input.current?.focus();
@@ -65,12 +68,11 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
           open ? 'w-[256px] translate-x-0 opacity-100' : 'pointer-events-none w-[256px] -translate-x-full opacity-0 md:w-0 md:-translate-x-4'
         }`}
       >
-        <div className="h-full w-[256px] shrink-0 p-2 pr-0 max-md:bg-canvas">
+        <div className="h-full w-[256px] shrink-0">
         <div className="studio-sidebar h-full overflow-hidden">
         <div className="flex h-full flex-col">
         <div className="app-drag flex h-12 shrink-0 items-center justify-between px-3">
-          <span className="display flex items-center gap-2 text-[11px] uppercase" translate="no">
-            <span aria-hidden="true" className="kryto-mark">K</span>
+          <span className="display pl-2 text-[12.5px]" translate="no">
             KrytoCode
           </span>
           <button type="button" className="icon-btn" aria-label="Close sidebar" title="Close sidebar (Ctrl+B)" onClick={onClose}>
@@ -79,10 +81,10 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
         </div>
 
         <nav aria-label="Primary" className="grid gap-0.5 px-2">
-          <Button className="mb-1 w-full" size="md" icon={<Icon name="plus" />} onClick={onNew}>
-            New
-          </Button>
-          <button type="button" className="menu-item" aria-expanded={searching} onClick={() => onSearching(!searching)}>
+          <button type="button" className="menu-item font-medium" onClick={onNew}>
+            <Icon name="plus" /> New task
+          </button>
+          <button type="button" className="menu-item text-muted" aria-expanded={searching} onClick={() => onSearching(!searching)}>
             <Icon name="search" /> Search
           </button>
           {searching && (
@@ -100,8 +102,8 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
         </nav>
 
         <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2">
-          {folders.map((folder) => {
-            const inFolder = shown.filter((t) => t.folder === folder);
+          {[...groups].map(([folder, name]) => {
+            const inFolder = shown.filter((t) => projectOf(t).key === folder);
             const ids = new Set(inFolder.map((t) => t.id));
             // A fork sits under its parent when both are in this group; otherwise it is a top-level row.
             const childrenOf = (id: string) => inFolder.filter((t) => t.forkedFrom?.id === id);
@@ -115,7 +117,7 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
                   <div className="group/row flex items-center">
                     <button
                       type="button"
-                      className={`menu-item min-w-0 flex-1 text-muted aria-[current=page]:bg-raised aria-[current=page]:text-ink ${depth ? 'pl-6' : ''}`}
+                      className={`menu-item min-w-0 flex-1 text-mid aria-[current=page]:bg-surface aria-[current=page]:text-ink ${depth ? 'pl-6' : ''}`}
                       aria-current={t.id === activeId ? 'page' : undefined}
                       onClick={() => onSelect(t.id)}
                     >
@@ -153,12 +155,10 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
                             <span className="truncate">{t.worktree.branch.split('/').pop()}</span>
                           </span>
                         )}
-                        {t.status && (
-                          <span
-                            aria-label={`Status: ${t.status}`}
-                            title={t.status}
-                            className={`size-2 rounded-full ${t.status === 'working' ? 'bg-accent' : t.status === 'done' ? 'bg-good' : 'bg-warn'}`}
-                          />
+                        {t.id === needsYouId || (t.status === 'review' && t.id !== workingId) ? (
+                          <span role="img" aria-label="Your turn" title="Your turn" className="size-2 rounded-full bg-turn" />
+                        ) : (
+                          t.id === workingId && <span role="img" aria-label="Working" title="Working" className="spinner" />
                         )}
                       </span>
                     </button>
@@ -168,10 +168,10 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
               );
             };
             return (
-              <section key={folder} aria-label={label(folder)} className="mb-3">
-                <button type="button" aria-expanded={!closed} className="group/head flex w-full items-center gap-1 rounded-lg px-2.5 py-1 text-left text-xs font-medium text-muted hover:text-ink" onClick={() => toggle(folder)}>
-                  <span className="truncate">{label(folder)}</span>
-                  <span className={`transition-transform duration-150 ${closed ? '-rotate-90' : ''}`}>
+              <section key={folder} aria-label={name} className="mb-4">
+                <button type="button" aria-expanded={!closed} className="group/head flex w-full items-center gap-1 rounded-lg px-2.5 py-1 text-left text-sm text-muted hover:text-ink" title={folder} onClick={() => toggle(folder)}>
+                  <span className="truncate">{name}</span>
+                  <span className={`opacity-0 transition-[transform,opacity] group-hover/head:opacity-100 group-focus-visible/head:opacity-100 ${closed ? 'opacity-100' : ''} duration-150 ${closed ? '-rotate-90' : ''}`}>
                     <Icon name="chevron" size={12} />
                   </span>
                 </button>
@@ -179,10 +179,15 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
               </section>
             );
           })}
-          {!shown.length && <p className="px-2 text-muted">{threads.length ? 'No conversations match.' : 'No conversations yet.'}</p>}
+          {!shown.length && <p className="px-2 text-muted">{threads.length ? 'No tasks match.' : 'Your tasks will be listed here.'}</p>}
         </div>
 
-        <AccountMenu onSettings={onSettings} />
+        <div className="flex items-center pr-2">
+          <div className="min-w-0 flex-1"><AccountMenu onSettings={onSettings} /></div>
+          <button type="button" className="icon-btn" aria-label="Settings" title="Settings (Ctrl+,)" onClick={() => onSettings()}>
+            <Icon name="gear" />
+          </button>
+        </div>
         </div>
         </div>
         </div>

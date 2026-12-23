@@ -8,16 +8,26 @@ interface Props {
   up: boolean;
   align?: 'left' | 'right';
   width?: string;
+  /** Opens the menu from elsewhere each time this number goes up. */
+  openSignal?: number;
   children: (close: () => void) => ReactNode;
 }
 
 /** Disclosure popover: closes on Escape, an outside press, or focus leaving. */
-export default function Menu({ label, trigger, triggerClass = 'chip', up, align = 'left', width = 'w-56', children }: Props) {
+export default function Menu({ label, trigger, triggerClass = 'chip', up, align = 'left', width = 'w-56', openSignal = 0, children }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+
+  const lastSignal = useRef(openSignal);
+  useEffect(() => {
+    if (openSignal === lastSignal.current) return;
+    lastSignal.current = openSignal;
+    setOpen(true);
+    button.current?.focus();
+  }, [openSignal]);
 
   // Keep the popover inside the window: slide it sideways and cap its height to the room on its side.
   useLayoutEffect(() => {

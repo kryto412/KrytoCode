@@ -3,7 +3,6 @@ import type { EffortLevel, ModelHealthEntry, Usage } from './types/ipc';
 
 export type { EffortLevel };
 
-export type Mode = 'chat' | 'project' | 'automation';
 export type Tier = 'free' | 'local' | 'paid';
 export type ThemeId = 'obsidian' | 'light' | 'midnight' | 'sand' | 'nord' | 'rose';
 
@@ -55,6 +54,8 @@ export interface Message {
     /** Absent on older replies whose checkpoint count included unchanged files. */
     check?: { state: 'idle' | 'running' | 'passed' | 'failed' | 'unconfigured' | 'unavailable'; command?: string; detail?: string };
     reverted?: boolean;
+    /** The user reviewed the change and kept it. */
+    kept?: boolean;
   };
   /** Names of the skills added to the request behind this reply. */
   skills?: string[];
@@ -71,6 +72,8 @@ export interface Thread {
   forkedFrom?: { id: string; title: string };
   status?: 'working' | 'done' | 'review';
   worktree?: { path: string; branch: string };
+  /** The project folder this task works in; null for none. Absent on tasks from older versions. */
+  workspace?: string | null;
 }
 
 export interface Playbook {

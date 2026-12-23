@@ -34,6 +34,11 @@ app.whenReady().then(async () => {
       webPreferences: { sandbox: true, contextIsolation: true, preload: path.join(root, 'dist-electron/electron/preload.cjs') },
     });
     const js = (code) => win.webContents.executeJavaScript(code);
+    // A question asked while the page is still going away is never answered, so wait for the new page.
+    const reload = () => new Promise((resolve) => {
+      win.webContents.once('did-finish-load', resolve);
+      win.webContents.reloadIgnoringCache();
+    });
     await win.loadFile(indexHtml);
 
     // 1. An install from before this change: history in localStorage, no files yet.
@@ -45,7 +50,7 @@ app.whenReady().then(async () => {
         't-2': [{ id: 3, from: 'user', text: 'hello' }],
       }));
     })()`);
-    await win.webContents.reloadIgnoringCache();
+    await reload();
     await waitFor(() => js(`document.body.innerText.includes('remember the purple elephant')`), 'migrated chat on screen');
     assert.deepEqual(readdirSync(chatsDir).filter((f) => f.endsWith('.json')).sort(), ['t-1.json', 't-2.json']);
     assert.equal(JSON.parse(readFileSync(path.join(chatsDir, 't-1.json'), 'utf8'))[0].text, 'remember the purple elephant');
@@ -66,7 +71,7 @@ app.whenReady().then(async () => {
       return list.length;
     })()`);
     await waitFor(() => existsSync(path.join(chatsDir, 't-1.json')) && readFileSync(path.join(chatsDir, 't-1.json'), 'utf8').length > 14_000_000, 'big chat on disk');
-    await win.webContents.reloadIgnoringCache();
+    await reload();
     await waitFor(() => js(`document.body.innerText.includes('the last line survives')`), 'big chat after restart', 20_000);
     const loaded = await js(`window.krytocode.chats.load().then((r) => r.chats['t-1'].length)`);
     assert.equal(loaded, big);

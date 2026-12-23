@@ -116,7 +116,7 @@ app.whenReady().then(async () => {
       await wait(`() => Boolean(${target})`);
       await run(`${target}.click()`);
     };
-    await click('Allow');
+    await click('Allow this edit');
     const summary = '[aria-label="Edit summary"]';
     await wait(`() => /1 file changed.*Project check not run/s.test(document.querySelector('${summary}')?.innerText ?? '')`);
     const checkButton = () => click('Run project check', `${summary} button`);
@@ -135,8 +135,8 @@ app.whenReady().then(async () => {
     await wait(`() => /1 file changed.*Project check passed/s.test(document.querySelector('${summary}')?.innerText ?? '')`);
     assert.equal(cartCheck().status, 0);
     await click('Review changes', `${summary} button`);
-    await wait(`() => document.body.innerText.includes('Checkpoint Diff (1 file)') && document.body.innerText.includes('return items.reduce')`);
-    await click('Close', 'dialog[open] button');
+    await wait(`() => document.body.innerText.includes('1 line changed in cart.mjs') && document.body.innerText.includes('return items.reduce')`);
+    await run(`document.querySelector('[aria-label="Close review"]').click()`);
     await click('Undo this edit', `${summary} button`);
     await wait(`() => document.querySelector('${summary}')?.innerText.trim() === 'Reverted'`);
     assert.deepEqual(readFileSync(cartPath), originalCart);

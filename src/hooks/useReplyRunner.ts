@@ -4,6 +4,7 @@ import { folderSkills } from '../components/settings/catalog';
 import { projectRules } from '../lib/rules';
 import { failReason, fallbackOrder, retellIdentity, shouldFailover } from '../lib/failover';
 import { platform, PROVIDER_NAMES, type Request } from '../lib/platform';
+import { workspaceOf } from '../lib/workspace';
 import type { Agent, Message, Model, Prefs, Thread } from '../types';
 import type { ToastState } from './useToast';
 import { projectCheckStatus } from './useCheckpoints';
@@ -52,7 +53,7 @@ export function useReplyRunner({
     if (!pending) return;
     const { threadId, replyId, text, request } = pending;
     const controller = new AbortController();
-    const ws = threads.find((t) => t.id === threadId)?.worktree?.path ?? workspaceDir;
+    const ws = workspaceOf(threads.find((t) => t.id === threadId), workspaceDir);
     setStatus(threadId, 'working');
 
     const runWithFallback = async () => {

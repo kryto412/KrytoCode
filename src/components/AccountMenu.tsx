@@ -80,7 +80,7 @@ export default function AccountMenu({ onSettings }: { onSettings: (tab?: string)
   return (
     <div
       ref={root}
-      className="relative border-t border-line p-2"
+      className="relative p-2"
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return;
         e.stopPropagation();

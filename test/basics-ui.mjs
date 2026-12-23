@@ -101,7 +101,7 @@ app.whenReady().then(async () => {
       await wait(`!!${button}`, `button ${label}`);
       await run(`${button}.click()`);
     };
-    const newChat = () => run(`[...document.querySelectorAll('aside button')].find((b) => b.textContent.trim() === 'New').click()`);
+    const newChat = () => run(`[...document.querySelectorAll('aside button')].find((b) => b.textContent.trim() === 'New task').click()`);
     const attach = (name, text) =>
       run(`(() => { const d = new DataTransfer(); d.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)})); const i = document.querySelector('main input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     const gap = `(() => { const e = document.querySelector('[role=log]'); return Math.round(e.scrollHeight - e.scrollTop - e.clientHeight); })()`;
@@ -172,7 +172,7 @@ app.whenReady().then(async () => {
       await wait(`!!document.querySelector('dialog[open]')`);
       const text = await run(`document.querySelector('dialog[open]').innerText`);
       await run(`document.querySelector('dialog[open] button[aria-label="Close Settings"]').click()`);
-      assert.doesNotMatch(text, /Knowledge Work|not active yet/);
+      assert.doesNotMatch(text, /Knowledge Work|not active yet|Artifacts|Open at login/);
     });
 
     await test('long project rules reach the model in full, and an approval sends a notification', async () => {
@@ -181,7 +181,7 @@ app.whenReady().then(async () => {
       await load();
       await newChat();
       await start('Edit it');
-      await wait(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Allow')`, 'the approval card');
+      await wait(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Allow this edit')`, 'the approval card');
       assert.match(calls.at(-1).system, /RULES-END/);
       const notes = await run('window.__notes');
       assert.match(JSON.stringify(notes), /cart\.mjs/);

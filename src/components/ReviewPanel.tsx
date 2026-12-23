@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ReviewState } from '../hooks/useCheckpoints';
+import { langOf } from '../lib/highlight';
+import { closingWords } from '../lib/reply';
+import type { Message } from '../types';
+import type { DiffHunk, HunkLine } from '../types/ipc';
+import CodeLines from './CodeLines';
+import Icon from './Icon';
+import Markdown from './Markdown';
+
+export type LeftOut = { path: string; hunkIds: number[] }[];
+
+interface Props {
+  review: ReviewState;
+  message: Message;
+  /** The project check is running, so files must stay as they are. */
+  checking: boolean;
+  onCheck?: () => void;
+  /** Keeps the change, except the parts in `leftOut`. */
+  onKeep: (leftOut: LeftOut) => void;
+  onUndo: () => void;
+  onClose: () => void;
+}
+
+/** A replaced line counts once, so one line swapped for another reads as "1 line changed". */
+function countLines(lines: HunkLine[]): number {
+  let total = 0;
+  let del = 0;
+  let add = 0;
+  for (const line of [...lines, { type: 'ctx' as const, text: '' }]) {
+    if (line.type === 'del') del++;
+    else if (line.type === 'add') add++;
+    else {
+      total += Math.max(del, add);
+      del = add = 0;
+    }
+  }
+  return total;
+}
+
+const lineLabel = (n: number) => `${n} line${n === 1 ? '' : 's'} changed`;
+
+const CHECK_TEXT = {
+  idle: 'The project check has not run on this change yet.',
+  running: 'The project check is running…',
+  passed: 'The project check passed.',
+  failed: 'The project check failed.',
+  unconfigured: 'This project has no check yet. Set a command under Add files, Verify until green.',
+  unavailable: 'The project check could not run.',
+};
+
+/** Shows one reply's changes beside the chat: what changed, the code, and the choice to keep or undo it. */
+export default function ReviewPanel({ review, message, checking, onCheck, onKeep, onUndo, onClose }: Props) {
+  const [tab, setTab] = useState<'changes' | 'check'>('changes');
+  const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null;
+    heading.current?.focus({ preventScroll: true });
+    return () => {
+      if (from?.isConnected) from.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const files: { path: string; hunks: (Omit<DiffHunk, 'id'> & { id?: number })[] }[] =
+    review.hunks ?? review.diff.files.map((f) => ({ path: f.path, hunks: [{ oldStart: 1, newStart: 1, lines: f.lines }] }));
+  const parts = files.flatMap((f) => f.hunks);
+  const total = parts.reduce((sum, h) => sum + countLines(h.lines), 0);
+  const names = files.map((f) => f.path);
+  const words = closingWords(message.text);
+  const check = message.checkpoint?.check;
+  const kept = Boolean(message.checkpoint?.kept);
+  const key = (path: string, id: number) => `${path}\u0000${id}`;
+  const toggle = (id: string) =>
+    setLeftOut((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const keep = () => {
+    if (leftOut.size && leftOut.size === parts.length) return onUndo();
+    onKeep(
+      (review.hunks ?? [])
+        .map((f) => ({ path: f.path, hunkIds: f.hunks.filter((h) => leftOut.has(key(f.path, h.id))).map((h) => h.id) }))
+        .filter((f) => f.hunkIds.length),
+    );
+  };
+
+  return (
+    <section
+      role="region"
+      aria-label="Review changes"
+      className="review-panel"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <nav aria-label="Review" className="flex shrink-0 items-center gap-1 px-4 pt-3">
+        {(['changes', 'check'] as const).map((id) => (
+          <button key={id} type="button" aria-pressed={tab === id} className="chip aria-pressed:text-ink" onClick={() => setTab(id)}>
+            {id === 'changes' ? 'Changes' : 'Project check'}
+          </button>
+        ))}
+        <button type="button" className="icon-btn ml-auto" aria-label="Close review" title="Close (Esc)" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </nav>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <header className="px-6 pt-4 pb-5">
+          <h2 ref={heading} tabIndex={-1} className="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.02em] break-words outline-none">
+            {names.length === 1 ? `${lineLabel(total)} in ${names[0].split('/').pop()}` : `${lineLabel(total)} in ${names.length} files`}
+          </h2>
+          {tab === 'changes' && words && (
+            <div className="mt-2.5 max-w-[62ch] text-mid">
+              <Markdown text={words} />
+            </div>
+          )}
+        </header>
+
+        {tab === 'changes' ? (
+          <>
+            {files.map((file) => (
+              <figure key={file.path} className="mb-4">
+                <figcaption className="flex items-center gap-2 px-6 pb-2 text-sm text-muted">
+                  <Icon name="file" size={15} />
+                  <span className="min-w-0 truncate font-mono text-[13px] text-ink" title={file.path}>{file.path}</span>
+                  <span className="shrink-0">{lineLabel(file.hunks.reduce((sum, h) => sum + countLines(h.lines), 0))}</span>
+                </figcaption>
+                {file.hunks.map((hunk, i) => {
+                  const id = hunk.id === undefined ? null : key(file.path, hunk.id);
+                  const out = id !== null && leftOut.has(id);
+                  return (
+                    <div key={i} className="mb-1 bg-canvas">
+                      <div className={out ? 'opacity-40' : ''}>
+                        <CodeLines lines={hunk.lines} lang={langOf(file.path)} oldStart={hunk.oldStart} newStart={hunk.newStart} />
+                      </div>
+                      {id !== null && parts.length > 1 && !kept && (
+                        <div className="flex justify-end px-4 pb-2">
+                          <button type="button" className="chip text-sm" aria-pressed={out} onClick={() => toggle(id)}>
+                            {out ? 'Put this part back' : 'Leave this part out'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </figure>
+            ))}
+            {!files.length && <p className="px-6 text-muted">The files now match how they were before this reply.</p>}
+          </>
+        ) : (
+          <div className="grid gap-3 px-6 pb-5">
+            <p className={check?.state === 'passed' ? 'text-good' : check?.state === 'failed' ? 'text-bad' : 'text-mid'}>{CHECK_TEXT[check?.state ?? 'idle']}</p>
+            {check?.command && <p className="font-mono text-[13px] break-words text-muted">{check.command}</p>}
+            {check?.detail && <pre className="overflow-x-auto rounded-lg bg-canvas p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{check.detail}</pre>}
+            {onCheck && check && (
+              <button type="button" className="btn justify-self-start" disabled={checking} onClick={onCheck}>
+                {checking ? 'Running…' : 'Run the check'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-6 py-3.5">
+        {!kept && (
+          <button type="button" className="btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90" disabled={checking} onClick={keep}>
+            {leftOut.size ? 'Keep the rest' : 'Keep the change'}
+          </button>
+        )}
+        <button type="button" className="btn" disabled={checking} onClick={onUndo}>
+          Undo it
+        </button>
+        <p className="min-w-40 flex-1 text-sm text-muted">
+          {kept ? 'You kept this change. ' : ''}Undo puts {names.length === 1 ? names[0].split('/').pop() : 'these files'} back to how {names.length === 1 ? 'it was' : 'they were'} before this reply.
+        </p>
+      </footer>
+    </section>
+  );
+}

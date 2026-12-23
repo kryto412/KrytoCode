@@ -3,7 +3,7 @@ import type { ToastState } from '../../hooks/useToast';
 /** The status pill in the header, with an optional action and Undo. */
 export default function Toast({ toast, onDone }: { toast: ToastState; onDone: () => void }) {
   return (
-    <div role="status" aria-live="polite" className="animate-pop ml-auto flex items-center gap-2 rounded-full border border-line-strong bg-surface px-3 py-1 text-xs text-ink shadow-lg">
+    <div role="status" aria-live="polite" className="animate-pop ml-auto flex items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 py-1 text-xs text-ink shadow-lg">
       <span>{toast.text}</span>
       {toast.action && (
         <button
@@ -12,7 +12,7 @@ export default function Toast({ toast, onDone }: { toast: ToastState; onDone: ()
             toast.action?.run();
             onDone();
           }}
-          className="font-medium text-accent underline underline-offset-2 hover:opacity-80"
+          className="font-medium text-ink underline underline-offset-2 hover:opacity-80"
         >
           {toast.action.label}
         </button>
@@ -24,7 +24,7 @@ export default function Toast({ toast, onDone }: { toast: ToastState; onDone: ()
             toast.undo?.();
             onDone();
           }}
-          className="font-medium text-accent underline underline-offset-2 hover:opacity-80"
+          className="font-medium text-ink underline underline-offset-2 hover:opacity-80"
         >
           Undo
         </button>

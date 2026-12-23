@@ -1,11 +1,9 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { DiffModalState } from '../../hooks/useCheckpoints';
 import type { AppModal } from '../../hooks/useGlobalShortcuts';
 import type { ToastState } from '../../hooks/useToast';
 import type { Catalog } from '../../lib/platform';
-import type { Agent, Model, Playbook, Prefs, Thread } from '../../types';
+import type { Agent, Model, Playbook, Prefs } from '../../types';
 import CommandPaletteModal from '../CommandPaletteModal';
-import DiffModal from '../DiffModal';
 import NewAgentModal from '../NewAgentModal';
 import NewPlaybookModal from '../NewPlaybookModal';
 import SettingsModal from '../settings/SettingsModal';
@@ -38,11 +36,6 @@ type Props = {
   newChat: () => void;
   newWorktree: () => Promise<void>;
   runPlaybook: (pb: Playbook) => void;
-  diffModal: DiffModalState | null;
-  setDiffModal: Dispatch<SetStateAction<DiffModalState | null>>;
-  revertCheckpoint: (cpWorkspace: string, messageId: number, threadId: string | null) => Promise<void>;
-  invalidateCheck: (threadId: string, messageId: number) => void;
-  setStatus: (threadId: string, status: Thread['status']) => void;
   setToast: Dispatch<SetStateAction<ToastState | null>>;
 };
 
@@ -74,11 +67,6 @@ export default function AppModals({
   newChat,
   newWorktree,
   runPlaybook,
-  diffModal,
-  setDiffModal,
-  revertCheckpoint,
-  invalidateCheck,
-  setStatus,
   setToast,
 }: Props) {
   return (
@@ -141,23 +129,6 @@ export default function AppModals({
             setModal(null);
             setToast({ text: `Saved playbook "${created.name}"` });
           }}
-        />
-      )}
-      {diffModal && (
-        <DiffModal
-          diff={diffModal.diff}
-          hunks={diffModal.hunks}
-          workspaceDir={diffModal.workspaceDir}
-          onApplied={(n) => {
-            setDiffModal(null);
-            if (diffModal.threadId) {
-              if (n) invalidateCheck(diffModal.threadId, diffModal.diff.messageId);
-              setStatus(diffModal.threadId, 'done');
-            }
-            setToast({ text: n ? `Reverted ${n} rejected hunk${n === 1 ? '' : 's'}` : 'All changes accepted' });
-          }}
-          onRevert={() => void revertCheckpoint(diffModal.workspaceDir, diffModal.diff.messageId, diffModal.threadId)}
-          onClose={() => setDiffModal(null)}
         />
       )}
     </>

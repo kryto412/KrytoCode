@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { projectRules } from '../lib/rules';
+import { folderName as nameOf } from '../lib/workspace';
 import type { RuleFile } from '../types/ipc';
 import Icon from './Icon';
 import Menu from './composer/Menu';
 
 interface Props {
+  /** The project picker sits in the message box at home; the branch and rules stay in the title bar. */
+  part: 'project' | 'details';
   workspaceDir: string | null;
   onWorkspace: (dir: string | null) => void;
   recent: string[];
@@ -15,16 +18,16 @@ interface Props {
   branchLocked?: boolean;
 }
 
-const nameOf = (dir: string) => dir.split(/[/\\]/).filter(Boolean).pop() ?? dir;
-const trigger = 'chip max-w-48 text-xs';
+const trigger = 'chip max-w-44 px-2';
 
-/** Where the work runs: this computer, the project folder, and its git branch. */
-export default function ProjectBar({ workspaceDir, onWorkspace, recent, onPickWorkspace, up, branchLocked }: Props) {
+/** Where the work happens: the project folder, or its git branch and rule files. */
+export default function ProjectBar({ part, workspaceDir, onWorkspace, recent, onPickWorkspace, up, branchLocked }: Props) {
   const [git, setGit] = useState<{ current: string | null; branches: string[] }>({ current: null, branches: [] });
   const [error, setError] = useState('');
   const api = window.krytocode;
 
   const loadBranches = () => {
+    if (part === 'project') return;
     if (!workspaceDir || !api?.git) return setGit({ current: null, branches: [] });
     api.git.branches(workspaceDir).then(setGit).catch(() => setGit({ current: null, branches: [] }));
   };
@@ -32,6 +35,7 @@ export default function ProjectBar({ workspaceDir, onWorkspace, recent, onPickWo
 
   const [rules, setRules] = useState<RuleFile[]>([]);
   const loadRules = () => {
+    if (part === 'project') return;
     let live = true;
     void projectRules(workspaceDir).then((r) => live && setRules(r.files));
     return () => {
@@ -41,24 +45,15 @@ export default function ProjectBar({ workspaceDir, onWorkspace, recent, onPickWo
   useEffect(loadRules, [workspaceDir]);
 
   return (
-    <div className="flex flex-wrap items-center justify-center gap-1.5">
-      <Menu label="Where to run" up={up} triggerClass={trigger} width="w-52" trigger={<><Icon name="monitor" size={14} /><span className="truncate">This Computer</span><Icon name="chevron" size={12} /></>}>
-        {(close) => (
-          <button type="button" className="menu-item justify-between font-medium" onClick={close}>
-            <span className="flex items-center gap-2"><Icon name="monitor" size={14} /> This Computer</span>
-            <Icon name="check" size={14} />
-          </button>
-        )}
-      </Menu>
-
-      <Menu
+    <div className="flex min-w-0 items-center gap-0.5">
+      {part === 'project' && <Menu
         label="Project"
         up={up}
         triggerClass={trigger}
         width="w-64"
         trigger={
           <>
-            {workspaceDir && <Icon name="folder" size={14} />}
+            <Icon name="folder" size={16} />
             <span className="truncate">{workspaceDir ? nameOf(workspaceDir) : 'No Project'}</span>
             <Icon name="chevron" size={12} />
           </>
@@ -89,9 +84,9 @@ export default function ProjectBar({ workspaceDir, onWorkspace, recent, onPickWo
             )}
           </>
         )}
-      </Menu>
+      </Menu>}
 
-      {workspaceDir && git.current && (
+      {part === 'details' && workspaceDir && git.current && (
         <Menu
           label="Git branch"
           up={up}
@@ -127,7 +122,7 @@ export default function ProjectBar({ workspaceDir, onWorkspace, recent, onPickWo
           )}
         </Menu>
       )}
-      {workspaceDir && rules.length > 0 && (
+      {part === 'details' && workspaceDir && rules.length > 0 && (
         <Menu
           label="Project rules"
           up={up}
@@ -151,7 +146,7 @@ export default function ProjectBar({ workspaceDir, onWorkspace, recent, onPickWo
           )}
         </Menu>
       )}
-      {error && <p role="alert" className="w-full truncate text-center text-xs text-warn" title={error}>{error}</p>}
+      {error && <p role="alert" className="truncate text-xs text-warn" title={error}>{error}</p>}
     </div>
   );
 }

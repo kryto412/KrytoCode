@@ -1,4 +1,4 @@
-import type { Agent, Mode, Playbook, Prefs, Thread } from './types';
+import type { Agent, Playbook, Prefs, Thread } from './types';
 
 /** An empty modelId means "use the first free model". */
 const agent = (id: string, name: string, about: string): Agent => ({ id, name, about, modelId: '' });
@@ -14,36 +14,6 @@ export const AGENTS: Agent[] = [
 ];
 
 export const THREADS: Thread[] = [];
-
-export const MODES: Record<Mode, { label: string; heading: string; suggestions: { title: string; prompt: string }[] }> = {
-  chat: {
-    label: 'Chat',
-    heading: 'What are we working on?',
-    suggestions: [
-      { title: 'Explain code', prompt: 'Explain how this module works: ' },
-      { title: 'Debug an error', prompt: 'Help me debug this error: ' },
-      { title: 'Compare options', prompt: 'Compare these two approaches: ' },
-    ],
-  },
-  project: {
-    label: 'Project',
-    heading: 'What should we build?',
-    suggestions: [
-      { title: 'Plan a feature', prompt: 'Plan the steps to add ' },
-      { title: 'Review the diff', prompt: 'Review my working changes for bugs.' },
-      { title: 'Write tests', prompt: 'Write tests for ' },
-    ],
-  },
-  automation: {
-    label: 'Automation',
-    heading: 'What should run for you?',
-    suggestions: [
-      { title: 'Nightly checks', prompt: 'Every night, run the build and report failures.' },
-      { title: 'Dependency watch', prompt: 'Each week, list outdated dependencies.' },
-      { title: 'Release notes', prompt: 'On each tag, draft release notes.' },
-    ],
-  },
-};
 
 export const DEFAULT_PREFS: Prefs = {
   theme: 'obsidian',

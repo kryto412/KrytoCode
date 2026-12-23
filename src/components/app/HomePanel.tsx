@@ -1,0 +1,106 @@
+import { cleanName } from '../../lib/brand';
+import { PROVIDER_NAMES } from '../../lib/platform';
+import type { Outcome } from '../../lib/reply';
+import type { Model, Thread } from '../../types';
+import Icon from '../Icon';
+
+interface Props {
+  /** The conversation has started, so this part folds away. */
+  docked: boolean;
+  model?: Model;
+  loading: boolean;
+  opening: 'sample' | 'folder' | null;
+  onSample?: () => void;
+  onOpenFolder?: () => void;
+  onSetUpModel: () => void;
+  onChangeModel: () => void;
+  tasks: (Outcome & { thread: Thread; project: string })[];
+  workingId?: string;
+  onOpen: (thread: Thread) => void;
+  onReview: (thread: Thread, review: NonNullable<Outcome['review']>) => void;
+}
+
+/** Where the model runs, said plainly, because it decides who sees the user's code. */
+function modelLine(model: Model): string {
+  const name = cleanName(model.name);
+  // Ollama's cloud models are listed by the local app but answered on its servers.
+  if (model.tier === 'local' && /[-:]cloud$/.test(model.modelId)) return `${name} is ready. It runs online: your messages and code are sent to ${PROVIDER_NAMES[model.provider]}.`;
+  if (model.tier === 'local') return `${name} is ready. It runs on this computer, so it is free and your code stays here.`;
+  if (model.provider === 'custom') return `${name} is ready. Your messages and code go to the server you set up.`;
+  return `${name} is ready. It runs online: your messages and code are sent to ${PROVIDER_NAMES[model.provider]}.`;
+}
+
+/** Under the message box on the home screen: the model in use and the work to go back to. */
+export default function HomePanel({ docked, model, loading, opening, onSample, onOpenFolder, onSetUpModel, onChangeModel, tasks, workingId, onOpen, onReview }: Props) {
+  const ready = model && model.health?.status !== 'down';
+  return (
+    <div inert={docked} className={`min-h-0 basis-0 overflow-y-auto transition-[flex-grow,opacity] duration-[180ms] ease-out ${docked ? 'grow-0 opacity-0' : 'grow opacity-100'}`}>
+      <div className="mx-auto w-full max-w-[47.5rem] pb-8">
+        <section aria-label="Get started" className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-sm text-muted">
+          <Icon name={ready && model.tier !== 'local' ? 'globe' : 'monitor'} size={15} />
+          <span role="status">{ready ? modelLine(model) : loading ? 'Checking models…' : 'No model ready'}</span>
+          {ready ? (
+            <button type="button" className="text-mid underline underline-offset-[3px] hover:text-ink" onClick={onChangeModel}>
+              Change model
+            </button>
+          ) : (
+            <button type="button" className="btn" onClick={onSetUpModel}>
+              Set up a model
+            </button>
+          )}
+        </section>
+
+        {tasks.length > 0 ? (
+          <section aria-labelledby="pick-up" className="mt-11">
+            <h2 id="pick-up" className="mb-1.5 text-[1.0625rem] font-semibold">
+              Pick up where you stopped
+            </h2>
+            <ul>
+              {tasks.map(({ thread, project, text, review }) => (
+                <li key={thread.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line px-1 py-3 sm:grid-cols-[8.5rem_minmax(0,1fr)_auto]">
+                  <span className="truncate text-sm text-muted max-sm:hidden" title={project}>{project}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{thread.title}</span>
+                    <span className="block truncate text-sm text-muted">{thread.id === workingId ? 'Working on it now' : text}</span>
+                  </span>
+                  {review && thread.id !== workingId ? (
+                    <button type="button" aria-label={`Review change: ${thread.title}`} className="btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90" onClick={() => onReview(thread, review)}>
+                      Review change
+                    </button>
+                  ) : (
+                    <button type="button" aria-label={`Open: ${thread.title}`} className="btn" onClick={() => onOpen(thread)}>
+                      Open
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
+          (onSample || onOpenFolder) && (
+            <section aria-labelledby="first-steps" className="mt-11 border-t border-line px-1 pt-5">
+              <h2 id="first-steps" className="text-[1.0625rem] font-semibold">
+                New here? Fix a small shop first
+              </h2>
+              <p className="mt-1 max-w-[58ch] text-mid">
+                The sample is a cart that adds up wrong. You get your own copy, watch the AI fix it, and decide whether to keep the change.
+              </p>
+              <div className="mt-3.5 flex flex-wrap gap-2">
+                {onSample && (
+                  <button type="button" className="btn border-transparent bg-accent font-semibold text-accent-ink hover:not-disabled:bg-accent hover:not-disabled:opacity-90" disabled={opening !== null} onClick={onSample}>
+                    {opening === 'sample' ? 'Opening sample…' : 'Try the sample'}
+                  </button>
+                )}
+                {onOpenFolder && (
+                  <button type="button" className="btn" disabled={opening !== null} onClick={onOpenFolder}>
+                    {opening === 'folder' ? 'Opening folder…' : 'Open a folder'}
+                  </button>
+                )}
+              </div>
+            </section>
+          )
+        )}
+      </div>
+    </div>
+  );
+}

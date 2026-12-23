@@ -98,19 +98,6 @@ export function General({ prefs, onPrefs }: PaneProps) {
   );
 }
 
-export function Application(props: PaneProps) {
-  return (
-    <Flags
-      {...props}
-      items={[
-        { id: 'app.login', name: 'Open at login', about: 'Start KrytoCode when you sign in.' },
-        { id: 'app.tray', name: 'Keep running in the tray', about: 'Closing the window leaves agents running.' },
-        { id: 'app.updates', name: 'Check for updates', about: 'Look for a new version at startup.' },
-      ]}
-    />
-  );
-}
-
 export function Shortcuts({ prefs, onPrefs }: PaneProps) {
   const rows = [
     ['Toggle sidebar', 'Ctrl+B'],
@@ -165,14 +152,5 @@ export function Notifications(props: PaneProps) {
         { id: 'notify.sound', name: 'Play a sound', about: 'Add a sound to notifications.' },
       ]}
     />
-  );
-}
-
-export function Artifacts() {
-  return (
-    <div className="rounded-xl border border-dashed border-line-strong p-6 text-center">
-      <p className="font-medium">No artifacts yet</p>
-      <p className="text-muted">Files and documents your agents produce will be listed here.</p>
-    </div>
   );
 }

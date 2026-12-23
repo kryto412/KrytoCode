@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type Dispatch, type Ref, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type Dispatch, type ReactNode, type Ref, type SetStateAction } from 'react';
 import { MAX_ATTACHED_CHARS, readAttachments } from '../../lib/attachments';
 import { effortLabel } from '../../lib/effort';
 import { platform } from '../../lib/platform';
@@ -7,7 +7,7 @@ import type { SymbolInfo } from '../../types/ipc';
 import Switch from '../Switch';
 import Icon, { type IconName } from '../Icon';
 import Menu from './Menu';
-import { BrandMark, TierTag } from '../Brand';
+import { BrandMark } from '../Brand';
 import { brandOf, cleanName } from '../../lib/brand';
 import ModelList, { HealthDot } from './ModelList';
 import AgentContextMenu from './AgentContextMenu';
@@ -58,6 +58,11 @@ interface Props {
   attached: Attachment[];
   onAttached: Dispatch<SetStateAction<Attachment[]>>;
   onStop?: () => void;
+  /** Shown first in the bottom row, such as the project on the home screen. */
+  lead?: ReactNode;
+  placeholder: string;
+  /** Opens the model list each time this number goes up. */
+  modelSignal?: number;
   workspaceDir?: string | null;
   symbols?: SymbolInfo[];
   verify?: boolean;
@@ -376,7 +381,7 @@ export default function Composer(props: Props) {
       )}
 
       <div
-        className={`bezel relative z-10 backdrop-blur-xl ${dragging ? 'border-[rgba(96,165,250,0.6)] bg-[rgba(96,165,250,0.08)]' : 'bg-surface/40'}`}
+        className={`bezel @container relative z-10 ${dragging ? 'border-line-strong bg-raised' : ''}`}
         onDragEnter={(e) => {
           e.preventDefault();
           dragDepth.current += 1;
@@ -398,7 +403,7 @@ export default function Composer(props: Props) {
           void addFiles([...(e.dataTransfer?.files ?? [])]);
         }}
       >
-        <div className="rounded-[11px] bg-surface/80 p-2.5 shadow-[inset_0_1px_0_0_var(--specular)]">
+        <div className="p-3">
       <input ref={files} type="file" multiple hidden onChange={attach} />
       <input ref={folder} type="file" hidden onChange={attach} {...{ webkitdirectory: '' }} />
 
@@ -487,8 +492,8 @@ export default function Composer(props: Props) {
         rows={2}
         value={text}
         aria-label={`Message ${agent.name}`}
-        placeholder={agent.id === 'default' ? 'Ask a question or describe a task…' : `Message ${agent.name}…`}
-        className="field-sizing-content max-h-48 w-full resize-none bg-transparent px-2 py-1 text-sm outline-none"
+        placeholder={props.placeholder}
+        className={`field-sizing-content max-h-48 w-full resize-none bg-transparent px-1.5 pt-1 pb-2 text-base outline-none ${docked ? '' : 'min-h-24'}`}
         onChange={(e) => {
           onText(e.target.value);
           setCaret(e.target.selectionStart);
@@ -524,7 +529,8 @@ export default function Composer(props: Props) {
 
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <Menu label="Attach & Tools" triggerClass="icon-btn shrink-0" up={docked} width="w-52" trigger={<Icon name="plus" />}>
+          {props.lead}
+          <Menu label="Add files and tools" triggerClass="chip shrink-0 px-2" up={docked} width="w-60" trigger={<><Icon name="clip" /><span className="hidden @xl:inline">Add files</span></>}>
             {(close) => (
               <>
                 {actions.map((a) => (
@@ -615,10 +621,11 @@ export default function Composer(props: Props) {
           <Menu
             label={`Agent: ${agent.name}`}
             up={docked}
+            triggerClass="chip px-2"
             width="w-64"
             trigger={
               <>
-                <span className="max-w-20 shrink-0 truncate sm:max-w-28">{agent.name}</span>
+                <span className="max-w-20 truncate @xl:max-w-28">{agent.name}</span>
                 <Icon name="chevron" size={14} />
               </>
             }
@@ -667,16 +674,16 @@ export default function Composer(props: Props) {
             label={`Model: ${modelName}`}
             up={docked}
             width="w-96"
-            triggerClass={model ? `chip brand-chip brand-${brandOf(model.provider, model.modelId).id}` : 'chip'}
+            openSignal={props.modelSignal}
+            triggerClass={model ? `chip px-2 brand-${brandOf(model.provider, model.modelId).id}` : 'chip px-2'}
             trigger={
               <>
                 {model && (
-                  <span className="grid shrink-0 place-items-center text-[var(--b)]">
+                  <span className="grid shrink-0 place-items-center">
                     <BrandMark brand={brandOf(model.provider, model.modelId).mark} size={15} />
                   </span>
                 )}
-                <span className="max-w-[130px] truncate sm:max-w-[190px]">{model ? cleanName(modelName) : modelName}</span>
-                {model && <TierTag tier={model.tier} className="hidden sm:inline-flex" />}
+                <span className="max-w-[110px] truncate @xl:max-w-[170px]">{model ? cleanName(modelName) : modelName}</span>
                 {model?.health && model.health.status !== 'ok' && <HealthDot health={model.health} />}
                 {activeEffort && (
                   <span className="hidden shrink-0 rounded bg-raised px-1.5 py-0.5 text-[11px] text-muted sm:inline">{activeEffort}</span>
@@ -707,10 +714,11 @@ export default function Composer(props: Props) {
             up={docked}
             align="right"
             width="w-64"
+            triggerClass="chip px-2"
             trigger={
               <>
                 <Icon name="shield" size={14} />
-                <span className="hidden sm:inline">{permission.name}</span>
+                <span className="hidden @2xl:inline">{permission.name}</span>
               </>
             }
           >
@@ -767,16 +775,16 @@ export default function Composer(props: Props) {
           {props.streaming ? (
             <div className="flex shrink-0 items-center gap-1">
               {text.trim() && (
-                <button type="button" aria-label="Queue or send message" title="Queue / Send" onClick={() => void send()} className="grid size-8 shrink-0 place-items-center rounded-full border border-line-strong bg-raised text-ink hover:bg-surface">
+                <button type="button" aria-label="Queue or send message" title="Queue / Send" onClick={() => void send()} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink">
                   <Icon name="send" size={14} />
                 </button>
               )}
-              <button type="button" aria-label="Stop generating" title="Stop generating" onClick={props.onStop} className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-ink">
+              <button type="button" aria-label="Stop generating" title="Stop generating" onClick={props.onStop} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-raised text-ink">
                 <Icon name="stop" size={14} />
               </button>
             </div>
           ) : (
-            <button type="button" aria-label="Send" onClick={() => void send()} disabled={!text.trim() || props.sendBlocked} className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-ink disabled:opacity-30">
+            <button type="button" aria-label="Send" onClick={() => void send()} disabled={!text.trim() || props.sendBlocked} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink disabled:bg-raised disabled:text-muted">
               <Icon name="send" />
             </button>
           )}

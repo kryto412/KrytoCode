@@ -27,6 +27,7 @@ export function useWorktrees({ workspaceDir, thread, setThreads, setMessagesByTh
         folder: 'Worktrees',
         title: 'New worktree thread',
         worktree: { path: info.path, branch: info.branch ?? name },
+        workspace: workspaceDir,
       };
       setThreads((all) => [created, ...all]);
       setMessagesByThread((all) => ({ ...all, [id]: [] }));

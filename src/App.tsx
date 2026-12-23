@@ -5,8 +5,7 @@ import AppHeader from './components/app/AppHeader';
 import AppModals from './components/app/AppModals';
 import ClipboardErrorBanner from './components/app/ClipboardErrorBanner';
 import ConversationStream from './components/app/ConversationStream';
-import HomeSuggestions from './components/app/HomeSuggestions';
-import WelcomeActions from './components/app/WelcomeActions';
+import HomePanel from './components/app/HomePanel';
 import QuestionCard from './components/QuestionCard';
 import QuickAsk from './components/QuickAsk';
 import SideChatDrawer from './components/SideChatDrawer';
@@ -14,10 +13,13 @@ import Composer from './components/composer/Composer';
 import QueuedMessagesCard from './components/composer/QueuedMessagesCard';
 import MessageItem from './components/Message';
 import ProjectBar from './components/ProjectBar';
+import ReviewPanel from './components/ReviewPanel';
 import { skillPrompt } from './components/settings/catalog';
 import Sidebar from './components/Sidebar';
-import { DEFAULT_PREFS, MODES, STARTER_PLAYBOOKS } from './data';
+import { DEFAULT_PREFS, STARTER_PLAYBOOKS } from './data';
+import { needsReview, pickups } from './lib/reply';
 import { errorMessage, platform } from './lib/platform';
+import { projectOf, workspaceOf } from './lib/workspace';
 import { useStored } from './storage';
 import { useAppearance } from './hooks/useAppearance';
 import { useApprovals } from './hooks/useApprovals';
@@ -41,7 +43,7 @@ import { messageContent, withAttachments } from './lib/attachments';
 import { transcriptParts } from './lib/compact';
 import { contextXray } from './lib/contextXray';
 import type { SymbolInfo } from './types/ipc';
-import type { Attachment, EffortLevel, Message, Mode, Playbook, Thread } from './types';
+import type { Attachment, EffortLevel, Message, Playbook, Thread } from './types';
 
 export default function App() {
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('quickAsk') === '1') {
@@ -57,7 +59,6 @@ function MainApp() {
   const { catalog, setCatalog, loading } = useCatalog();
   useAppearance(prefs);
   const { threads, setThreads, messagesByThread, setMessagesByThread, activeId, setActiveId, thread, messages, setStatus, patch } = useConversations();
-  const [mode, setMode] = useState<Mode>('chat');
   const [editing, setEditing] = useState<{ threadId: string; messageId: number } | null>(null);
   const [draft, setDraft] = useState('');
   const [attached, setAttached] = useState<Attachment[]>([]);
@@ -77,7 +78,7 @@ function MainApp() {
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
   const [recentProjects, setRecentProjects] = useStored<string[]>('kryto.recentProjects', []);
   const [openingProject, setOpeningProject] = useState<'sample' | 'folder' | null>(null);
-  const { diffModal, setDiffModal, openCheckpointDiff, revertCheckpoint, invalidateCheck, checkingId, runProjectCheck } = useCheckpoints({ activeId, setStatus, setToast, patch });
+  const { review, setReview, openReview, keepReview, revertCheckpoint, checkingId, runProjectCheck } = useCheckpoints({ activeId, setStatus, setToast, patch });
   const checkRunning = checkingId !== null;
   const [verifyOn, setVerifyOn] = useStored('kryto.verify', false);
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
@@ -86,6 +87,9 @@ function MainApp() {
   verifyRef.current = verifyOn;
   const verifyAttempts = useRef(0);
   const [voiceSignal, setVoiceSignal] = useState(0);
+  const [modelSignal, setModelSignal] = useState(0);
+  /** The reply whose later edits the user allowed in one go. */
+  const [editsAllowedFor, setEditsAllowedFor] = useState<number | null>(null);
   const [sideChat, setSideChat] = useState(false);
   const [sideChatTab, setSideChatTab] = useState<'chat' | 'scratchpad'>('chat');
   const input = useRef<HTMLTextAreaElement>(null);
@@ -95,7 +99,7 @@ function MainApp() {
 
   const { queue, setQueue, queuePaused, setQueuePaused, threadQueue, editQueued, deleteQueued } = useQueue({ activeId, setDraft, setAttached, input });
   const contextTokens = messages.reduce((sum, m) => sum + Math.ceil(messageContent(m).length / 4), 0) + Math.ceil(withAttachments(draft, attached).length / 4);
-  const wsDir = thread?.worktree?.path ?? workspaceDir;
+  const wsDir = workspaceOf(thread, workspaceDir);
   const projectKey = wsDir || 'default';
   const customPlaybooks = Array.isArray(playbooksByProject[projectKey]) ? playbooksByProject[projectKey] : [];
   const playbooks = [...STARTER_PLAYBOOKS, ...customPlaybooks];
@@ -105,14 +109,25 @@ function MainApp() {
   const xray = contextXray(messages, agent.about);
   const hiddenCount = Math.max(0, messages.length - visibleCount);
   const shownMessages = hiddenCount ? messages.slice(hiddenCount) : messages;
-  const home = MODES[mode];
   // The composer stays centred until something has actually been sent.
   const docked = messages.length > 0;
 
   const selectWorkspace = (dir: string | null) => {
     setWorkspaceDir(dir);
+    if (activeId) setThreads((all) => all.map((t) => (t.id === activeId && !t.worktree ? { ...t, workspace: dir } : t)));
     if (dir) setRecentProjects((recent) => [dir, ...recent.filter((path) => path !== dir)].slice(0, 6));
   };
+
+  /** Opens a task together with the project it works in. */
+  const openThread = (id: string) => {
+    const next = threads.find((t) => t.id === id);
+    setActiveId(id);
+    if (next?.workspace !== undefined) setWorkspaceDir(next.workspace);
+  };
+
+  /** Ties a task from an older version to the open project, so its waiting messages cannot run in another one. */
+  const bindProject = (id: string) =>
+    setThreads((all) => all.map((t) => (t.id === id && t.workspace === undefined ? { ...t, workspace: workspaceDir } : t)));
 
   const workspaceApi = window.krytocode?.checkpoints;
   const openWelcomeProject = async (kind: 'sample' | 'folder') => {
@@ -123,7 +138,6 @@ function MainApp() {
       if (!dir) return;
       selectWorkspace(dir);
       if (kind === 'sample') {
-        setMode('project');
         setDraft((current) => current.trim() ? current : 'Fix the cart total so it updates when the quantity changes. Keep the existing tests.');
       }
       input.current?.focus();
@@ -171,8 +185,21 @@ function MainApp() {
   }, [wsDir, pending === null]);
 
   useFollowScroll(stream, messages, activeId, messages.length);
+  // Edits the user allowed for the rest of this reply are answered here; everything else waits on screen.
+  const allowed = (a: (typeof approvals)[number]) => a.tool === 'edit' && editsAllowedFor !== null && editsAllowedFor === pending?.replyId;
+  const waiting = approvals.filter((a) => !allowed(a));
+  useEffect(() => {
+    for (const a of approvals) if (allowed(a)) answerApproval(a.id, true);
+  }, [approvals, editsAllowedFor]);
+
+  // A review shows files as they were when it opened, so it closes once they can change or its reply is gone.
+  const reviewed = review && review.threadId === activeId ? messages.find((m) => m.id === review.diff.messageId) : undefined;
+  useEffect(() => {
+    if (review && (pending || sideChat || !reviewed?.checkpoint || reviewed.checkpoint.reverted)) setReview(null);
+  }, [review, pending, sideChat, reviewed]);
+
   const workingTitle = threads.find((t) => t.id === pending?.threadId)?.title ?? '';
-  useNotifications({ flags: prefs.flags, working: Boolean(pending) || (queue.length > 0 && !queuePaused), title: workingTitle, approvals, questions });
+  useNotifications({ flags: prefs.flags, working: Boolean(pending) || (queue.length > 0 && !queuePaused), title: workingTitle, approvals: waiting, questions });
 
   useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
 
@@ -252,11 +279,12 @@ function MainApp() {
     let threadId = thread?.id;
     if (!threadId) {
       threadId = `t-${Date.now()}`;
-      const created: Thread = { id: threadId, folder: mode === 'chat' ? 'Chats' : home.label, title: text.slice(0, 48) };
+      const created: Thread = { id: threadId, folder: 'Chats', title: text.slice(0, 48), workspace: workspaceDir };
       setThreads((all) => [created, ...all]);
       setMessagesByThread((all) => ({ ...all, [threadId!]: [] }));
       setActiveId(threadId);
     }
+    bindProject(threadId);
     if (editing && editing.threadId === threadId) {
       const all = messagesByThread[threadId] ?? [];
       const at = all.findIndex((m) => m.id === editing.messageId);
@@ -289,11 +317,12 @@ function MainApp() {
     let threadId = thread?.id;
     if (!threadId) {
       threadId = `t-${Date.now()}`;
-      const created: Thread = { id: threadId, folder: mode === 'chat' ? 'Chats' : home.label, title: pb.name };
+      const created: Thread = { id: threadId, folder: 'Chats', title: pb.name, workspace: workspaceDir };
       setThreads((all) => [created, ...all]);
       setMessagesByThread((all) => ({ ...all, [threadId!]: [] }));
       setActiveId(threadId);
     }
+    bindProject(threadId);
     setQueuePaused(false);
     dispatch(threadId, pb.steps[0]);
     if (pb.steps.length > 1) {
@@ -373,15 +402,13 @@ function MainApp() {
     const list = messagesByThread[thread.id] ?? [];
     let at = list.length - 1;
     while (at >= 0 && list[at].from !== 'user') at--;
+    if (at >= 0) bindProject(thread.id);
     if (at >= 0) dispatch(thread.id, list[at].text, list[at].attachments, list.slice(0, at));
   };
 
   const newChat = () => {
-    const id = `t-${Date.now()}`;
-    const created: Thread = { id, folder: mode === 'chat' ? 'Chats' : home.label, title: 'New conversation' };
-    setThreads((all) => [created, ...all]);
-    setMessagesByThread((all) => ({ ...all, [id]: [] }));
-    setActiveId(id);
+    // The task is created with its first message, so unused ones never fill the list.
+    setActiveId(null);
     setEditing(null);
     setDraft('');
     setAttached([]);
@@ -401,6 +428,7 @@ function MainApp() {
       folder: thread.folder,
       title: `${thread.title} (Fork)`,
       forkedFrom: { id: thread.id, title: thread.title },
+      workspace: thread.workspace,
     };
     setThreads((all) => [forked, ...all]);
     setMessagesByThread((all) => ({ ...all, [forkedId]: cloned }));
@@ -417,6 +445,33 @@ function MainApp() {
     setSearching(on);
     if (on) setSidebar(true);
   };
+
+  // Only the reply in flight can ask, so the task it belongs to is the one that needs the user.
+  const needsYouId = waiting.length || questions.length ? pending?.threadId : undefined;
+  const askHere = Boolean(waiting[0]) && !questions[0] && pending?.threadId === activeId;
+  const approvalCard = waiting[0] && !questions[0] && (
+    <ApprovalCard
+      key={waiting[0].id}
+      request={waiting[0]}
+      queued={waiting.length - 1}
+      onAnswer={(ok, always) => answerApproval(waiting[0].id, ok, always)}
+      onAllowEdits={() => {
+        setEditsAllowedFor(pending?.replyId ?? null);
+        answerApproval(waiting[0].id, true);
+      }}
+    />
+  );
+  const projectBar = (part: 'project' | 'details') => (
+    <ProjectBar
+      part={part}
+      workspaceDir={workspaceDir}
+      onWorkspace={selectWorkspace}
+      recent={recentProjects}
+      onPickWorkspace={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
+      up={false}
+      branchLocked={Boolean(thread?.worktree)}
+    />
+  );
 
   return (
     <div className="studio-stage flex h-full overflow-hidden" data-glisse-backdrop="">
@@ -435,12 +490,14 @@ function MainApp() {
         open={sidebar && !zen}
         threads={threads}
         activeId={activeId}
+        needsYouId={needsYouId}
+        workingId={pending?.threadId}
         searching={searching}
         onSearching={openSearch}
         onClose={() => setSidebar(false)}
         onNew={newChat}
         onSelect={(id) => {
-          setActiveId(id);
+          openThread(id);
           if (editing) cancelEdit();
         }}
         onSettings={(tab) => {
@@ -449,12 +506,12 @@ function MainApp() {
         }}
       />
 
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="relative flex min-w-0 flex-1 flex-col">
         <AppHeader
           zen={zen}
           sidebar={sidebar}
           onOpenSidebar={() => setSidebar(true)}
-          title={thread?.title ?? 'New conversation'}
+          title={docked ? thread?.title : undefined}
           mergeBranch={thread?.worktree && workspaceDir && window.krytocode?.worktrees ? thread.worktree.branch : undefined}
           onMerge={() => void mergeWorktree()}
           toast={toast}
@@ -462,32 +519,23 @@ function MainApp() {
           sideChat={sideChat}
           onToggleSideChat={() => setSideChat((open) => !open)}
           onOpenTasks={() => setModal('tasks')}
-        />
+        >
+          {docked && projectBar('project')}
+          {projectBar('details')}
+        </AppHeader>
 
         {/* The composer stays one element; the spacer below it collapses to dock it. */}
-        <div className="flex min-h-0 flex-1 flex-col px-4">
+        <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col px-4">
           <ConversationStream
             streamRef={stream}
             docked={docked}
             forkedFrom={thread?.forkedFrom}
-            onJumpToParent={setActiveId}
-            showModePicker={!messages.length && !thread}
-            mode={mode}
-            onMode={setMode}
-            heading={!messages.length ? (thread?.title ?? home.heading) : undefined}
+            onJumpToParent={openThread}
+            heading={docked ? undefined : wsDir ? 'What should change?' : 'What do you want to work on?'}
             hiddenCount={hiddenCount}
             onShowEarlier={() => setVisibleCount((n) => n + 60)}
           >
-            {!docked && (
-              <WelcomeActions
-                model={model}
-                loading={loading}
-                opening={openingProject}
-                onSample={workspaceApi?.openSample ? () => void openWelcomeProject('sample') : undefined}
-                onOpenFolder={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
-                onSetUpModel={openModelSetup}
-              />
-            )}
             {shownMessages.map((m, ix) => {
               const i = ix + hiddenCount;
               return (
@@ -510,7 +558,8 @@ function MainApp() {
                 onFork={!pending ? () => forkThread(m.id) : undefined}
                 onPin={pinToScratchpad}
                 onRegenerate={m.from === 'agent' && !pending && !checkRunning && i === messages.length - 1 ? regenerate : undefined}
-                onViewDiff={m.checkpoint && !m.checkpoint.reverted && !pending && !checkRunning ? () => void openCheckpointDiff(m.checkpoint!, m.id) : undefined}
+                awaitingReview={needsReview(m.checkpoint) && thread?.status === 'review' && i === messages.length - 1}
+                onViewDiff={m.checkpoint && !m.checkpoint.reverted && !pending && !checkRunning ? () => (setSideChat(false), void openReview(m.checkpoint!, m.id)) : undefined}
                 onRevert={m.checkpoint && !m.checkpoint.reverted && !pending && !checkRunning ? () => void revertCheckpoint(m.checkpoint!.workspaceDir, m.id) : undefined}
                 onRunProjectCheck={activeId && m.checkpoint?.check && window.krytocode?.verify
                   ? () => void runProjectCheck(activeId, m.id, m.checkpoint!.workspaceDir)
@@ -528,10 +577,13 @@ function MainApp() {
                 onDiscard={() => setCompareRun(null)}
               />
             )}
-            {pending && pending.threadId === activeId && <p className="text-muted">Working…</p>}
+            {askHere && approvalCard}
+            {pending && pending.threadId === activeId && !askHere && !questions[0] && (
+              <p className="flex items-center gap-2.5 text-muted"><span aria-hidden="true" className="spinner ml-2" /> Working…</p>
+            )}
           </ConversationStream>
 
-          <div className="mx-auto w-full max-w-2xl shrink-0 pb-3">
+          <div className={`mx-auto w-full shrink-0 ${docked ? 'max-w-[45rem] pb-5' : 'max-w-[47.5rem] pb-3'}`}>
             {editing && (
               <p className="mb-1 flex items-center justify-between px-2 text-xs text-muted">
                 Sending replaces that message and everything after it.
@@ -560,14 +612,7 @@ function MainApp() {
             {questions[0] && (
               <QuestionCard key={questions[0].id} request={questions[0]} queued={questions.length - 1} onAnswer={(a) => answerQuestion(questions[0].id, a)} />
             )}
-            {!questions[0] && approvals[0] && (
-              <ApprovalCard
-                key={approvals[0].id}
-                request={approvals[0]}
-                queued={approvals.length - 1}
-                onAnswer={(ok, always) => answerApproval(approvals[0].id, ok, always)}
-              />
-            )}
+            {!askHere && approvalCard}
             <Composer
               inputRef={input}
               text={draft}
@@ -575,6 +620,9 @@ function MainApp() {
               attached={attached}
               onAttached={setAttached}
               docked={docked}
+              lead={docked ? undefined : projectBar('project')}
+              placeholder={review ? 'Ask for a change' : docked ? 'Add something, or change direction' : wsDir ? 'Say it in your own words. For example: the total is wrong when I change the quantity.' : 'Ask a question, or pick a project to change its code.'}
+              modelSignal={modelSignal}
               queued={threadQueue.length}
               streaming={Boolean((pending && pending.threadId === activeId) || (compareRun && compareRun.threadId === activeId && (!compareRun.left.done || !compareRun.right.done)))}
               agents={agents}
@@ -621,26 +669,39 @@ function MainApp() {
                 setCompareRun(null);
               }}
             />
-            <div className="pt-2">
-              <ProjectBar
-                workspaceDir={workspaceDir}
-                onWorkspace={selectWorkspace}
-                recent={recentProjects}
-                onPickWorkspace={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
-                up={docked}
-                branchLocked={Boolean(thread?.worktree)}
-              />
-            </div>
           </div>
 
-          <HomeSuggestions
+          <HomePanel
             docked={docked}
-            suggestions={home.suggestions}
-            onPick={(prompt) => {
-              setDraft(prompt);
-              input.current?.focus();
+            model={model}
+            loading={loading}
+            opening={openingProject}
+            onSample={workspaceApi?.openSample ? () => void openWelcomeProject('sample') : undefined}
+            onOpenFolder={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
+            onSetUpModel={openModelSetup}
+            onChangeModel={() => setModelSignal((n) => n + 1)}
+            tasks={docked ? [] : pickups(threads, messagesByThread, 3).map((p) => ({ ...p, project: projectOf(p.thread).name }))}
+            workingId={pending?.threadId}
+            onOpen={(t) => openThread(t.id)}
+            onReview={(t, { checkpoint, messageId }) => {
+              openThread(t.id);
+              setSideChat(false);
+              if (!pending) void openReview(checkpoint, messageId, t.id);
             }}
           />
+        </div>
+        {review && reviewed && (
+          <ReviewPanel
+            key={reviewed.id}
+            review={review}
+            message={reviewed}
+            checking={checkRunning}
+            onCheck={activeId && window.krytocode?.verify ? () => void runProjectCheck(activeId, reviewed.id, review.workspaceDir) : undefined}
+            onKeep={(leftOut) => void keepReview(leftOut)}
+            onUndo={() => void revertCheckpoint(review.workspaceDir, reviewed.id, review.threadId)}
+            onClose={() => setReview(null)}
+          />
+        )}
         </div>
       </main>
 
@@ -683,11 +744,6 @@ function MainApp() {
         newChat={newChat}
         newWorktree={newWorktree}
         runPlaybook={runPlaybook}
-        diffModal={diffModal}
-        setDiffModal={setDiffModal}
-        revertCheckpoint={revertCheckpoint}
-        invalidateCheck={invalidateCheck}
-        setStatus={setStatus}
         setToast={setToast}
       />
     </div>

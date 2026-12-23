@@ -108,12 +108,12 @@ app.whenReady().then(async () => {
     await win.webContents.executeJavaScript(`window.krytocode.keys.set('openrouter', 'test-key-not-real-0000')`);
     await refresh();
     await win.loadFile(indexHtml);
-    await waitFor(hasStatus('Local model'));
+    await waitFor(hasStatus('It runs on this computer'));
     const openModelPicker = () => run(`document.querySelector('button[aria-label^="Model:"]').click()`);
     await openModelPicker();
     await waitFor(`Boolean([...document.querySelectorAll('button.brand-row')].find(b => /Free \\(auto\\)/i.test(b.textContent)))`);
     await run(`[...document.querySelectorAll('button.brand-row')].find(b => /Free \\(auto\\)/i.test(b.textContent)).click()`);
-    await waitFor(hasStatus('Cloud model'));
+    await waitFor(hasStatus('It runs online'));
     if (process.env.SHOTS) {
       const { writeFileSync } = await import('node:fs');
       writeFileSync(path.join(process.env.SHOTS, 'welcome-week2.png'), (await win.webContents.capturePage()).toPNG());
@@ -121,7 +121,7 @@ app.whenReady().then(async () => {
     await openModelPicker();
     await waitFor(`Boolean([...document.querySelectorAll('button.brand-row')].find(b => /qwen3\\.5.9b/i.test(b.textContent)))`);
     await run(`[...document.querySelectorAll('button.brand-row')].find(b => /qwen3\\.5.9b/i.test(b.textContent)).click()`);
-    await waitFor(hasStatus('Local model'));
+    await waitFor(hasStatus('It runs on this computer'));
     console.log('Welcome UI: model setup, isolated sample copies, folder selection and cancellation, local and cloud labels OK');
 
     const body = await win.webContents.executeJavaScript(`(async () => {

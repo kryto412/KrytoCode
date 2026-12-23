@@ -1,4 +1,5 @@
 import Icon from '../Icon';
+import type { ReactNode } from 'react';
 import type { ToastState } from '../../hooks/useToast';
 import Toast from './Toast';
 import TasksButton from '../tasks/TasksButton';
@@ -9,7 +10,10 @@ type Props = {
   zen: boolean;
   sidebar: boolean;
   onOpenSidebar: () => void;
-  title: string;
+  /** The open task; absent on the home screen, which has its own heading. */
+  title?: string;
+  /** The project controls beside the title. */
+  children?: ReactNode;
   /** Branch of the open worktree thread, when it can be merged into main. */
   mergeBranch?: string;
   onMerge: () => void;
@@ -21,11 +25,11 @@ type Props = {
 };
 
 /** The draggable title bar above the conversation. Collapses in Zen mode. */
-export default function AppHeader({ zen, sidebar, onOpenSidebar, title, mergeBranch, onMerge, toast, onToastDone, sideChat, onToggleSideChat, onOpenTasks }: Props) {
+export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children, mergeBranch, onMerge, toast, onToastDone, sideChat, onToggleSideChat, onOpenTasks }: Props) {
   return (
     <header
-      className={`app-drag flex shrink-0 items-center gap-2 overflow-hidden pl-3 transition-[height,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        zen ? 'pointer-events-none h-0 opacity-0' : 'h-12 opacity-100'
+      className={`app-drag relative z-20 flex shrink-0 items-center gap-1.5 pl-4 transition-[height,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        zen ? 'pointer-events-none invisible h-0 overflow-hidden opacity-0' : 'h-12 opacity-100'
       }`}
       style={{ paddingRight: window.krytocode?.window ? 144 : 12 }}
     >
@@ -47,7 +51,8 @@ export default function AppHeader({ zen, sidebar, onOpenSidebar, title, mergeBra
           </span>
         </button>
       )}
-      <h1 className="truncate font-medium text-muted">{title}</h1>
+      {title && <h1 className="truncate pl-1 font-semibold">{title}</h1>}
+      {children}
       {mergeBranch && (
         <button type="button" onClick={onMerge} title={`Merge ${mergeBranch} into main`} className="chip shrink-0 text-xs">
           <Icon name="branch" size={14} />
@@ -64,7 +69,7 @@ export default function AppHeader({ zen, sidebar, onOpenSidebar, title, mergeBra
         aria-pressed={sideChat}
         title="Side Chat (Ctrl+Shift+S)"
         onClick={onToggleSideChat}
-        className={`chip text-xs ${sideChat ? 'bg-raised text-ink' : ''}`}
+        className={`chip text-xs whitespace-nowrap ${sideChat ? 'bg-raised text-ink' : ''}`}
       >
         <Icon name="panelRight" size={14} />
         <span className="hidden sm:inline">Side Chat</span>
