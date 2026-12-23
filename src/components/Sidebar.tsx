@@ -20,9 +20,12 @@ interface Props {
   onNew: () => void;
   onSelect: (id: string) => void;
   onSettings: (tab?: string) => void;
+  /** Absent in the browser build, where nothing can run by itself. */
+  onAutomations?: () => void;
+  checkFailing: boolean;
 }
 
-export default function Sidebar({ open, threads, activeId, needsYouId, workingId, searching, onSearching, onClose, onNew, onSelect, onSettings }: Props) {
+export default function Sidebar({ open, threads, activeId, needsYouId, workingId, searching, onSearching, onClose, onNew, onSelect, onSettings, onAutomations, checkFailing }: Props) {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggle = (key: string) =>
@@ -98,6 +101,16 @@ export default function Sidebar({ open, threads, activeId, needsYouId, workingId
               onValueChange={setQuery}
               onKeyDown={(e) => e.key === 'Escape' && onSearching(false)}
             />
+          )}
+          {onAutomations && (
+            <button type="button" className="menu-item text-muted" onClick={onAutomations}>
+              <Icon name="clock" /> Automations
+              {checkFailing && (
+                <span className="ml-auto flex items-center gap-2 text-sm text-mid">
+                  Check failed <span aria-hidden="true" className="size-2 rounded-full bg-turn" />
+                </span>
+              )}
+            </button>
           )}
         </nav>
 

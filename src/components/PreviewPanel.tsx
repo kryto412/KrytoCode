@@ -11,7 +11,7 @@ type Props = {
 };
 
 const PRIMARY = 'btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90';
-const fixRequest = (what: string, details: string) => `${what}\n\n\`\`\`\n${details}\n\`\`\`\n\nFind the cause and fix it.`;
+export const fixRequest = (what: string, details: string) => `${what}\n\n\`\`\`\n${details}\n\`\`\`\n\nFind the cause and fix it.`;
 
 /** The user's own site beside the chat. It loads again after each change. */
 export default function PreviewPanel({ preview, hidden, onAskFix }: Props) {

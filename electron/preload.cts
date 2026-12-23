@@ -1,5 +1,5 @@
 // Sandboxed preload: exposes a fixed API, never ipcRenderer itself.
-import type { KrytoCodeApi, ApprovalRequest, DownloadProgress, ModelsView, PreviewProblem, PreviewState, ProviderQuota, QuestionRequest, QuickAskPayload, Usage } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
+import type { KrytoCodeApi, ApprovalRequest, AutomationView, DownloadProgress, ModelsView, PreviewProblem, PreviewState, ProviderQuota, QuestionRequest, QuickAskPayload, Usage } from '../src/types/ipc.js' with { 'resolution-mode': 'import' };
 import electron = require('electron');
 
 const { contextBridge, ipcRenderer } = electron;
@@ -163,6 +163,19 @@ const api: KrytoCodeApi = {
     create: (workspaceDir, name) => call('worktree:create', workspaceDir, name),
     merge: (workspaceDir, worktreePath) => call('worktree:merge', workspaceDir, worktreePath),
     remove: (workspaceDir, worktreePath) => call('worktree:remove', workspaceDir, worktreePath),
+  },
+  automations: {
+    list: () => call('automations:list'),
+    save: (input) => call('automations:save', input),
+    setOn: (id, on) => call('automations:set-on', id, on),
+    remove: (id) => call('automations:remove', id),
+    runNow: (id) => call('automations:run', id),
+    stop: (id) => call('automations:stop', id),
+    onChange: (listener) => {
+      const forward = (_event: unknown, list: AutomationView[]) => listener(list);
+      ipcRenderer.on('automations:changed', forward);
+      return () => void ipcRenderer.removeListener('automations:changed', forward);
+    },
   },
   tasks: {
     list: () => call('tasks:list'),

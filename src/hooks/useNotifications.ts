@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
-import type { ApprovalRequest, ProviderQuota, QuestionRequest } from '../types/ipc';
+import type { ApprovalRequest, AutomationView, ProviderQuota, QuestionRequest } from '../types/ipc';
 import type { Prefs } from '../types';
 import { PROVIDER_NAMES } from '../lib/platform';
+import { folderName } from '../lib/workspace';
 import { useTasks } from './useTasks';
 
 type Deps = {
@@ -11,19 +12,26 @@ type Deps = {
   title: string;
   approvals: ApprovalRequest[];
   questions: QuestionRequest[];
+  automations: AutomationView[];
+  /** A scheduled run went wrong while the user is in the app. */
+  onAutomationFailed: (text: string) => void;
+  openAutomations: () => void;
 };
 
 const LOW_QUOTA = 20;
 
 /** Windows notifications for what happens while the user is in another app. Settings > Notifications decides which. */
-export function useNotifications({ flags, working, title, approvals, questions }: Deps) {
+export function useNotifications({ flags, working, title, approvals, questions, automations, onAutomationFailed, openAutomations }: Deps) {
   const flagsRef = useRef(flags);
   flagsRef.current = flags;
 
-  const notify = (flag: string, heading: string, body: string) => {
+  const notify = (flag: string, heading: string, body: string, open?: () => void) => {
     if (!flagsRef.current[flag] || document.hasFocus() || typeof Notification === 'undefined') return;
     const note = new Notification(heading, { body: body.slice(0, 160), silent: !flagsRef.current['notify.sound'] });
-    note.onclick = () => window.focus();
+    note.onclick = () => {
+      window.focus();
+      open?.();
+    };
   };
 
   const wasWorking = useRef(false);
@@ -53,6 +61,19 @@ export function useNotifications({ flags, working, title, approvals, questions }
       else if (task.status === 'failed') notify('notify.done', 'Background task failed', task.title);
     }
   }, [tasks]);
+
+  const lastRuns = useRef(new Map<string, number>());
+  useEffect(() => {
+    for (const a of automations) {
+      const before = lastRuns.current.get(a.id);
+      const at = a.last?.at ?? 0;
+      lastRuns.current.set(a.id, at);
+      if (before === undefined || before === at || !a.last?.tell) continue;
+      const what = a.kind === 'check' ? 'Project check failed' : 'An automation could not start';
+      if (document.hasFocus()) onAutomationFailed(`${what}: ${folderName(a.workspaceDir)}`);
+      else notify('notify.done', what, folderName(a.workspaceDir), openAutomations);
+    }
+  }, [automations]);
 
   const lowProviders = useRef(new Set<string>());
   useEffect(

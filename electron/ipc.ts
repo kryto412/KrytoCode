@@ -3,12 +3,13 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell, typ
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AgentPermission, ApprovalRequest, ChatRequest, ConfigView, EffortLevel, McpServerSpec, ModelsView, NewTask, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
+import type { AgentPermission, ApprovalRequest, AutomationInput, ChatRequest, ConfigView, EffortLevel, McpServerSpec, ModelsView, NewTask, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
 
 const EFFORTS = new Set<EffortLevel>(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'standard', 'deep']);
 import { matchesAllowed } from './backend/agent.js';
 import { ProviderCatalog } from './backend/catalog.js';
 import { CheckpointManager } from './backend/checkpoints.js';
+import { Automations } from './backend/automations.js';
 import { assertProvider, assertText, Config } from './backend/config.js';
 import { ensureLmStudio } from './backend/lmstudio.js';
 import { LocalHub } from './backend/localHub.js';
@@ -34,6 +35,9 @@ import { assertThreadId, ChatStore } from './backend/chats.js';
 /** Room for project rules (up to 40,000 characters), two folder skills (24,000) and the agent's own text. */
 const MAX_SYSTEM_CHARS = 100_000;
 
+/** One name per folder: Windows paths differ only in case. */
+const folderKey = (dir: string) => (process.platform === 'win32' ? path.resolve(dir).toLowerCase() : path.resolve(dir));
+
 export interface IpcOptions {
   dataDir: string;
   /** Only frames loaded from this URL may call the handlers. */
@@ -41,6 +45,8 @@ export interface IpcOptions {
   setTitlebarTheme?(color: string, symbolColor: string): void;
   complete?: Complete;
   fetch?: Fetch;
+  /** For tests: how often automations look for due runs, and the clock they go by. */
+  automationTimer?: { everyMs?: number; now?(): number };
   quickAsk?: {
     hide(): void;
     openInMain(payload: QuickAskPayload): void;
@@ -49,7 +55,7 @@ export interface IpcOptions {
 }
 
 /** Returns `refresh`, which the app calls once at startup to detect and sync models. */
-export function registerIpc({ dataDir, appUrl, complete: completeWith = complete, fetch: fetcher = fetch, quickAsk, setTitlebarTheme }: IpcOptions) {
+export function registerIpc({ dataDir, appUrl, complete: completeWith = complete, fetch: fetcher = fetch, automationTimer, quickAsk, setTitlebarTheme }: IpcOptions) {
   const config = new Config(dataDir, [path.join(dataDir, 'skills'), path.join(homedir(), '.claude', 'skills')]);
   const vault = new Vault(dataDir, safeStorage);
   const quota = new QuotaTracker(dataDir, () => config.data.budgets);
@@ -336,11 +342,14 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     }
   });
 
+  /** Project folders the AI is working in right now, one entry per reply. */
+  const agentFolders: string[] = [];
   handle('chat:send', async (id, request, event: IpcMainInvokeEvent) => {
     const requestId = assertText(id, 'request id', 80);
     const controller = new AbortController();
     running.set(requestId, controller);
     let finalUsage: Usage | null = null;
+    let agentFolder = '';
     try {
       const { provider, modelId, system, messages, effort, strict } = request as ChatRequest;
       if (!Array.isArray(messages) || !messages.length || messages.length > 200) throw new Error('Invalid conversation');
@@ -361,6 +370,8 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
       const run = (request as ChatRequest).agent;
       if (run && typeof run === 'object') {
         const workspaceDir = assertText(run.workspaceDir, 'workspace path', 500);
+        agentFolder = folderKey(workspaceDir);
+        agentFolders.push(agentFolder);
         const messageId = Number(run.messageId);
         const permission = PERMISSIONS.has(run.permission) ? run.permission : 'ask';
         const servers = Array.isArray(run.mcpServers) ? run.mcpServers.slice(0, 20).map(mcpServer) : [];
@@ -422,6 +433,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     } catch (error) {
       return controller.signal.aborted ? null : error instanceof Error ? error.message : String(error);
     } finally {
+      if (agentFolder) agentFolders.splice(agentFolders.indexOf(agentFolder), 1);
       // End marker on the delta channel: it cannot overtake the text sent before it, as the reply to this call can.
       // The marker also carries the tokens the provider reported, so the reply can show what it cost.
       if (!event.sender.isDestroyed()) event.sender.send('chat:delta', requestId, '', true, finalUsage);
@@ -534,18 +546,19 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     symbols.read(assertText(workspaceDir, 'workspace path', 500), assertText(file, 'file path', 300), Number(start), Number(end)),
   );
   const activeChecks = new Set<string>();
-  handle('verify:run', async (workspaceDir, command) => {
-    const dir = assertText(workspaceDir, 'workspace path', 500);
-    const resolved = path.resolve(dir);
-    const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  const check = async (dir: string, command: string | undefined, signal?: AbortSignal) => {
+    const key = folderKey(dir);
     if (activeChecks.has(key)) throw new Error('A project check is already running for this folder.');
-    const cmd = typeof command === 'string' && command.trim() ? command : resolveCheck(dir, config.checkCommand(dir))?.command;
     activeChecks.add(key);
     try {
-      return await runCheck(dir, cmd);
+      return await runCheck(dir, command, undefined, signal);
     } finally {
       activeChecks.delete(key);
     }
+  };
+  handle('verify:run', (workspaceDir, command) => {
+    const dir = assertText(workspaceDir, 'workspace path', 500);
+    return check(dir, typeof command === 'string' && command.trim() ? command : resolveCheck(dir, config.checkCommand(dir))?.command);
   });
   handle('verify:command', (workspaceDir) => {
     const dir = assertText(workspaceDir, 'workspace path', 500);
@@ -607,6 +620,34 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
       autoApprove: task.autoApprove === true,
     });
   });
+  const automations = new Automations({
+    dataDir,
+    tasks,
+    check,
+    now: automationTimer?.now,
+    busy: (dir) => activeChecks.has(folderKey(dir)) || agentFolders.includes(folderKey(dir)),
+    onChange: (list) => broadcast('automations:changed', list),
+  });
+  automations.start(automationTimer?.everyMs);
+  app?.on?.('will-quit', () => automations.dispose());
+  handle('automations:list', () => automations.list());
+  handle('automations:save', (input) => {
+    const a = (input ?? {}) as AutomationInput;
+    if (a.kind !== 'check' && a.kind !== 'task') throw new Error('Invalid automation');
+    return automations.save({
+      id: a.id === undefined ? undefined : assertText(a.id, 'automation id', 80),
+      kind: a.kind,
+      workspaceDir: assertText(a.workspaceDir, 'workspace path', 500),
+      schedule: a.schedule,
+      ...(a.kind === 'check'
+        ? { command: typeof a.command === 'string' ? a.command : '' }
+        : { prompt: assertText(a.prompt, 'task', 20_000), provider: assertProvider(a.provider), modelId: assertText(a.modelId, 'model id') }),
+    });
+  });
+  handle('automations:set-on', (id, on) => automations.setOn(assertText(id, 'automation id', 80), on === true));
+  handle('automations:remove', (id) => automations.remove(assertText(id, 'automation id', 80)));
+  handle('automations:run', (id) => automations.runNow(assertText(id, 'automation id', 80)));
+  handle('automations:stop', (id) => automations.stop(assertText(id, 'automation id', 80)));
   handle('tasks:stop', (id) => tasks.stop(assertText(id, 'task id', 80)));
   handle('tasks:follow-up', (id, text) => tasks.followUp(assertText(id, 'task id', 80), assertText(text, 'message', 20_000)));
   handle('tasks:respond', (id, approvalId, approved) => tasks.respond(assertText(id, 'task id', 80), String(approvalId), approved === true));

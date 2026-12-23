@@ -543,6 +543,16 @@ export interface KrytoCodeApi {
     remove(workspaceDir: string, worktreePath: string): Promise<void>;
   };
   /** Background agents, each in its own worktree; several run at once. */
+  automations: {
+    list(): Promise<AutomationView[]>;
+    save(input: AutomationInput): Promise<AutomationView>;
+    setOn(id: string, on: boolean): Promise<void>;
+    remove(id: string): Promise<void>;
+    /** Resolves when a check has ended, or an AI task has been handed over. */
+    runNow(id: string): Promise<void>;
+    stop(id: string): Promise<void>;
+    onChange(listener: (list: AutomationView[]) => void): () => void;
+  };
   tasks: {
     list(): Promise<TaskView[]>;
     create(task: NewTask): Promise<TaskView>;
@@ -647,6 +657,46 @@ export interface NewTask {
   /** Extra instructions, such as the chosen agent's description. */
   system?: string;
   autoApprove?: boolean;
+}
+
+/** Times are HH:MM in the PC's own time zone; days count from Sunday = 0. */
+export type AutomationSchedule =
+  | { every: 'hours'; hours: number }
+  | { every: 'day' | 'weekdays'; time: string }
+  | { every: 'week'; day: number; time: string };
+
+export interface AutomationInput {
+  /** Set to change an existing automation. */
+  id?: string;
+  /** check: a command in the real folder; task: the AI works on a separate copy. */
+  kind: 'check' | 'task';
+  workspaceDir: string;
+  schedule: AutomationSchedule;
+  /** For a check: exactly this runs, even if the project's own check changes later. */
+  command?: string;
+  /** For a task: what to do, and the model that does it every time. */
+  prompt?: string;
+  provider?: ProviderId;
+  modelId?: string;
+}
+
+export interface AutomationView extends Omit<AutomationInput, 'id'> {
+  id: string;
+  on: boolean;
+  createdAt: number;
+  nextRun: number;
+  running: boolean;
+  last?: {
+    at: number;
+    /** started: an AI task was handed to the task board as `taskId`. */
+    status: 'passed' | 'failed' | 'started';
+    errors: string[];
+    /** The user should hear about this result. */
+    tell: boolean;
+    taskId?: string;
+  };
+  /** The latest planned run did not happen, and why. */
+  skipped?: { at: number; reason: string };
 }
 
 export interface TaskDiff {

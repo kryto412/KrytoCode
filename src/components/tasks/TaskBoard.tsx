@@ -14,6 +14,8 @@ interface Props {
   model: Model | undefined;
   /** Extra instructions for new tasks, such as the current agent's description. */
   agentAbout?: string;
+  /** The task to show first. */
+  initialId?: string | null;
   onClose: () => void;
 }
 
@@ -24,7 +26,7 @@ const COLUMNS: { title: string; statuses: TaskStatus[]; empty: string }[] = [
   { title: 'Done', statuses: ['merged', 'pushed'], empty: 'Merged and pushed tasks.' },
 ];
 
-const STATUS_LABEL: Record<TaskStatus, string> = {
+export const STATUS_LABEL: Record<TaskStatus, string> = {
   queued: 'Queued',
   running: 'Running',
   waiting: 'Needs you',
@@ -70,14 +72,14 @@ function elapsed(task: TaskView, now: number) {
 const projectName = (dir: string) => dir.split(/[\\/]/).filter(Boolean).at(-1) ?? dir;
 
 /** Parallel background agents: start tasks, watch them run, review and ship each one. */
-export default function TaskBoard({ workspaceDir, model, agentAbout, onClose }: Props) {
+export default function TaskBoard({ workspaceDir, model, agentAbout, initialId = null, onClose }: Props) {
   const tasks = useTasks();
   const api = window.krytocode?.tasks;
   const [prompt, setPrompt] = useState('');
   const [autoApprove, setAutoApprove] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialId);
   const [now, setNow] = useState(Date.now());
   const anyRunning = tasks.some(isActive);
 

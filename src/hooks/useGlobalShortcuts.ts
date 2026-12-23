@@ -1,6 +1,6 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
-export type AppModal = 'settings' | 'agent' | 'palette' | 'playbook' | 'tasks' | null;
+export type AppModal = 'settings' | 'agent' | 'palette' | 'playbook' | 'tasks' | 'automations' | null;
 
 type Setters = {
   setVoiceSignal: Dispatch<SetStateAction<number>>;

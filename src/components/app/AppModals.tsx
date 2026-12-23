@@ -1,8 +1,10 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { AppModal } from '../../hooks/useGlobalShortcuts';
 import type { ToastState } from '../../hooks/useToast';
 import type { Catalog } from '../../lib/platform';
 import type { Agent, Model, Playbook, Prefs } from '../../types';
+import type { AutomationView } from '../../types/ipc';
+import Automations from '../automations/Automations';
 import CommandPaletteModal from '../CommandPaletteModal';
 import NewAgentModal from '../NewAgentModal';
 import NewPlaybookModal from '../NewPlaybookModal';
@@ -37,6 +39,8 @@ type Props = {
   newWorktree: () => Promise<void>;
   runPlaybook: (pb: Playbook) => void;
   setToast: Dispatch<SetStateAction<ToastState | null>>;
+  automations: AutomationView[];
+  onFixCheck: (automation: AutomationView) => void;
 };
 
 /** Settings, custom agent, command palette, playbook and checkpoint diff dialogs. */
@@ -68,7 +72,10 @@ export default function AppModals({
   newWorktree,
   runPlaybook,
   setToast,
+  automations,
+  onFixCheck,
 }: Props) {
+  const [taskId, setTaskId] = useState<string | null>(null);
   return (
     <>
       {modal === 'settings' && (
@@ -116,7 +123,21 @@ export default function AppModals({
           onClose={() => setModal(null)}
         />
       )}
-      {modal === 'tasks' && <TaskBoard workspaceDir={workspaceDir} model={model} agentAbout={agentAbout} onClose={() => setModal(null)} />}
+      {modal === 'tasks' && <TaskBoard workspaceDir={workspaceDir} model={model} agentAbout={agentAbout} initialId={taskId} onClose={() => (setTaskId(null), setModal(null))} />}
+      {modal === 'automations' && (
+        <Automations
+          list={automations}
+          workspaceDir={workspaceDir}
+          models={models}
+          model={model}
+          onFix={onFixCheck}
+          onOpenTask={(id) => {
+            setTaskId(id);
+            setModal('tasks');
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
       {modal === 'playbook' && (
         <NewPlaybookModal
           agents={agents}

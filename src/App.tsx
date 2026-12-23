@@ -12,7 +12,7 @@ import SideChatDrawer from './components/SideChatDrawer';
 import Composer from './components/composer/Composer';
 import QueuedMessagesCard from './components/composer/QueuedMessagesCard';
 import MessageItem from './components/Message';
-import PreviewPanel from './components/PreviewPanel';
+import PreviewPanel, { fixRequest } from './components/PreviewPanel';
 import ProjectBar from './components/ProjectBar';
 import ReviewPanel from './components/ReviewPanel';
 import { skillPrompt } from './components/settings/catalog';
@@ -35,6 +35,7 @@ import { useFollowScroll } from './hooks/useFollowScroll';
 import { useGlobalShortcuts, type AppModal } from './hooks/useGlobalShortcuts';
 import { useModels } from './hooks/useModels';
 import { useNotifications } from './hooks/useNotifications';
+import { isFailing, useAutomations } from './hooks/useAutomations';
 import { usePreview } from './hooks/usePreview';
 import { useQuestions } from './hooks/useQuestions';
 import { useQueue, useQueueDrain } from './hooks/useQueue';
@@ -46,7 +47,7 @@ import { useWorktrees } from './hooks/useWorktrees';
 import { messageContent, withAttachments } from './lib/attachments';
 import { transcriptParts } from './lib/compact';
 import { contextXray } from './lib/contextXray';
-import type { SymbolInfo } from './types/ipc';
+import type { AutomationView, SymbolInfo } from './types/ipc';
 import type { Attachment, EffortLevel, Message, Playbook, Thread } from './types';
 
 export default function App() {
@@ -65,6 +66,7 @@ function MainApp() {
   const { threads, setThreads, messagesByThread, setMessagesByThread, activeId, setActiveId, thread, messages, setStatus, patch } = useConversations();
   const [editing, setEditing] = useState<{ threadId: string; messageId: number } | null>(null);
   const [draft, setDraft] = useState('');
+  const automations = useAutomations();
   const [attached, setAttached] = useState<Attachment[]>([]);
   const [pending, setPending] = useState<PendingReply | null>(null);
   const [searching, setSearching] = useState(false);
@@ -117,10 +119,15 @@ function MainApp() {
   // The composer stays centred until something has actually been sent.
   const docked = messages.length > 0;
 
-  const selectWorkspace = (dir: string | null) => {
+  const openProject = (dir: string | null) => {
     setWorkspaceDir(dir);
-    if (activeId) setThreads((all) => all.map((t) => (t.id === activeId && !t.worktree ? { ...t, workspace: dir } : t)));
     if (dir) setRecentProjects((recent) => [dir, ...recent.filter((path) => path !== dir)].slice(0, 6));
+  };
+
+  /** Opens a project and moves the open task into it. */
+  const selectWorkspace = (dir: string | null) => {
+    openProject(dir);
+    if (activeId) setThreads((all) => all.map((t) => (t.id === activeId && !t.worktree ? { ...t, workspace: dir } : t)));
   };
 
   /** Opens a task together with the project it works in. */
@@ -206,7 +213,8 @@ function MainApp() {
   }, [review, pending, sideChat, reviewed]);
 
   const workingTitle = threads.find((t) => t.id === pending?.threadId)?.title ?? '';
-  useNotifications({ flags: prefs.flags, working: Boolean(pending) || (queue.length > 0 && !queuePaused), title: workingTitle, approvals: waiting, questions });
+  useNotifications({ flags: prefs.flags, working: Boolean(pending) || (queue.length > 0 && !queuePaused), title: workingTitle, approvals: waiting, questions, automations, openAutomations: () => setModal('automations'),
+    onAutomationFailed: (text) => setToast({ text, action: { label: 'See why', run: () => setModal('automations') } }) });
 
   useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, localMissing, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
 
@@ -419,6 +427,17 @@ function MainApp() {
   };
 
 
+  /** Writes the request in a new task of the check's project, where the AI sees uncommitted work too. The user sends it. */
+  const fixCheck = (a: AutomationView) => {
+    const text = fixRequest(`The project check \`${a.command}\` failed:`, a.last?.errors.join('\n') ?? '');
+    if (editing) cancelEdit();
+    setActiveId(null);
+    openProject(a.workspaceDir);
+    setDraft((current) => (current.trim() ? `${current}\n\n${text}` : text));
+    setModal(null);
+    requestAnimationFrame(() => input.current?.focus());
+  };
+
   const forkThread = (messageId: number) => {
     if (!thread) return;
     const list = messagesByThread[thread.id] ?? [];
@@ -507,6 +526,8 @@ function MainApp() {
           setSettingsTab(tab);
           setModal('settings');
         }}
+        onAutomations={window.krytocode?.automations ? () => setModal('automations') : undefined}
+        checkFailing={automations.some(isFailing)}
       />
 
       <main className="relative flex min-w-0 flex-1 flex-col">
@@ -773,6 +794,8 @@ function MainApp() {
         newWorktree={newWorktree}
         runPlaybook={runPlaybook}
         setToast={setToast}
+        automations={automations}
+        onFixCheck={fixCheck}
       />
     </div>
   );

@@ -146,7 +146,7 @@ export function Notifications(props: PaneProps) {
     <Flags
       {...props}
       items={[
-        { id: 'notify.done', name: 'Task finished', about: 'Tell me when a reply or background task is done and I am in another app.' },
+        { id: 'notify.done', name: 'Task finished', about: 'Tell me when a reply or background task is done, or a scheduled check fails, and I am in another app.' },
         { id: 'notify.approval', name: 'Approval needed', about: 'Tell me when an agent is waiting for me.' },
         { id: 'notify.quota', name: 'Quota running low', about: 'Warn when a provider drops below 20%.' },
         { id: 'notify.sound', name: 'Play a sound', about: 'Add a sound to notifications.' },

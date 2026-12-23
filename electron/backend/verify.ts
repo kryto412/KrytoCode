@@ -164,7 +164,7 @@ export function resolveCheck(workspaceDir: string, custom?: string | null): Chec
   return detectCheck(workspaceDir);
 }
 
-export function runCheck(workspaceDir: string, command?: string | null, timeoutMs = 300_000): Promise<VerifyResult> {
+export function runCheck(workspaceDir: string, command?: string | null, timeoutMs = 300_000, signal?: AbortSignal): Promise<VerifyResult> {
   const cwd = path.resolve(workspaceDir);
   if (!existsSync(cwd)) return Promise.reject(new Error('Workspace folder does not exist'));
   if (!command?.trim()) return Promise.resolve({ ok: true, exitCode: 0, errors: [], skipped: true });
@@ -189,12 +189,16 @@ export function runCheck(workspaceDir: string, command?: string | null, timeoutM
       timedOut = true;
       killTree(child);
     }, timeoutMs);
+    const stop = () => killTree(child);
+    signal?.addEventListener('abort', stop, { once: true });
     child.on('error', (error) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
       resolve({ ok: false, exitCode: -1, errors: [error.message], command: cmd });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
       const exitCode = timedOut ? -1 : (code ?? -1);
       const late = timedOut ? [`The check took longer than ${Math.round(timeoutMs / 1000)} seconds and was stopped.`] : [];
       resolve({ ok: exitCode === 0, exitCode, errors: exitCode === 0 ? [] : [...late, ...failingLines(output)], command: cmd });
