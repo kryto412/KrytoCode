@@ -2,12 +2,12 @@
 
 :root, [data-palette='obsidian'] {
   color-scheme: dark;
-  --canvas: #050506; --sidebar: #0c0c0e; --surface: #121316; --raised: #1e2024;
+  --canvas: #171716; --sidebar: #121211; --surface: #20201e; --raised: #2b2a27;
   --line: rgba(255, 255, 255, 0.075); --line-strong: rgba(255, 255, 255, 0.14);
   --border: var(--line); --border-strong: var(--line-strong);
   --specular: rgba(255, 255, 255, 0.06);
-  --ink: #f2f3f5; --muted: #9b9ea6; --accent: #e4e6ea; --accent-ink: #08080a;
-  --focus-ring: rgba(228, 230, 234, 0.5);
+  --ink: #f3efe8; --muted: #aaa49a; --accent: #efba78; --accent-ink: #21180e;
+  --focus-ring: var(--accent);
   --good: #8ccfa6; --warn: #e3c07f; --bad: #eb9a94;
 }
 [data-palette='midnight'] {
@@ -142,13 +142,7 @@
 .app-drag button, .app-drag a, .app-drag input, .app-drag select, .app-drag [role='status'] { -webkit-app-region: no-drag; }
 
 /* Studio light: soft light from above and a faint floor reflection, so the glass has something to bend. */
-.studio-stage {
-  background:
-    radial-gradient(48% 52% at 46% -6%, color-mix(in srgb, var(--ink) 15%, transparent), transparent 72%),
-    radial-gradient(22% 70% at 46% 0%, color-mix(in srgb, var(--ink) 6%, transparent), transparent 70%),
-    radial-gradient(60% 26% at 56% 106%, color-mix(in srgb, var(--ink) 9%, transparent), transparent 72%),
-    var(--canvas);
-}
+.studio-stage { background: var(--canvas); }
 
 /* Glisse reads its colours from these, so its glass follows the chosen palette. */
 :root[data-theme] {
@@ -166,7 +160,7 @@
 
 /* Display type, as on the product photo: wide and calm. Headings only. */
 .display { font-family: var(--font-display); letter-spacing: .01em; }
-.silver-text { background: linear-gradient(180deg, var(--ink) 30%, color-mix(in srgb, var(--ink) 55%, var(--canvas))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.silver-text { color: var(--ink); }
 
 /* Formatted replies (components/Markdown.tsx). */
 .md { display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; line-height: 1.625; overflow-wrap: break-word; }
@@ -197,7 +191,6 @@
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent; }
 
 /* On paper-white themes the same light would read as a grey smudge. */
-:root[data-theme='light'] .studio-stage { background: radial-gradient(48% 52% at 46% -6%, color-mix(in srgb, var(--ink) 4%, transparent), transparent 72%), var(--canvas); }
 :root[data-theme='light'] .bezel { box-shadow: inset 0 1px 0 0 var(--specular), 0 18px 44px -30px rgb(0 0 0 / .35); }
 
 /* ───────── Model vendors: each gets its own colour, type and shape ─────────
@@ -217,34 +210,6 @@
 .brand-custom { --b: var(--muted); --cr: 1rem; --br: 999px; }
 
 .brand-mark { flex-shrink: 0; }
-
-/* A reply card: the vendor's colour, corners and type around the answer. */
-.brand-card { position: relative; min-width: 0; margin-top: .25rem; padding: .7rem 1rem .85rem; border-radius: var(--cr, 1rem); font-family: var(--bbody, inherit);
-  border: 1px solid color-mix(in srgb, var(--b) 34%, var(--border)); background: color-mix(in srgb, var(--b) 6%, var(--surface)); }
-.brand-head { display: flex; align-items: center; gap: .5rem; min-width: 0; margin-bottom: .45rem; font-family: var(--bhead, inherit); font-size: .75rem; line-height: 1;
-  color: color-mix(in srgb, var(--b) 70%, var(--ink)); }
-.brand-head .brand-mark { color: var(--b); }
-.brand-head .brand-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.brand-head .brand-agent { color: var(--muted); font-family: var(--font-sans); }
-
-.brand-card.brand-google::before { content: ''; position: absolute; top: -1px; left: 1.4rem; right: 1.4rem; height: 3px; border-radius: 0 0 3px 3px;
-  background: linear-gradient(90deg, #4285f4 0 25%, #ea4335 25% 50%, #fbbc05 50% 75%, #34a853 75%); }
-.brand-card.brand-anthropic { background: color-mix(in srgb, var(--b) 8%, var(--surface)); line-height: 1.7; }
-.brand-card.brand-anthropic .brand-head { letter-spacing: .01em; font-size: .8rem; font-style: italic; }
-.brand-card.brand-openai { border-width: 1px; }
-.brand-card.brand-openrouter::before { content: ''; position: absolute; top: -1px; left: .9rem; right: .9rem; border-top: 2px dashed var(--b); }
-.brand-card.brand-groq { border-left: 4px solid var(--b); }
-.brand-card.brand-mistral { padding-top: 1rem; }
-.brand-card.brand-mistral::before { content: ''; position: absolute; top: -1px; left: -1px; right: -1px; height: 5px;
-  background: linear-gradient(90deg, #ffd800 0 25%, #ffaf00 25% 50%, #ff8205 50% 75%, #fa520f 75%); }
-.brand-card.brand-mistral .brand-head, .brand-card.brand-xai .brand-head, .brand-card.brand-nvidia .brand-head { text-transform: uppercase; letter-spacing: .08em; font-size: .68rem; }
-.brand-card.brand-nvidia { border-left: 3px solid var(--b); overflow: hidden; }
-.brand-card.brand-nvidia::after { content: ''; position: absolute; top: 0; right: 0; width: 1.1rem; height: 1.1rem; background: linear-gradient(225deg, var(--canvas) 50%, var(--b) 50%); }
-.brand-card.brand-deepseek { background: radial-gradient(120% 90% at 0% 100%, color-mix(in srgb, var(--b) 16%, transparent), transparent 62%), color-mix(in srgb, var(--b) 4%, var(--surface)); }
-.brand-card.brand-xai { border-color: color-mix(in srgb, var(--ink) 38%, transparent); border-top: 3px solid var(--ink); background: var(--surface); }
-.brand-card.brand-local { border-style: dashed; border-color: color-mix(in srgb, var(--b) 55%, transparent); }
-.brand-card.brand-local .brand-head::before { content: '›'; color: var(--b); font-weight: 700; }
-.brand-card.brand-opencode { border-style: dotted; border-width: 2px; border-color: color-mix(in srgb, var(--b) 55%, transparent); }
 
 /* The model chip in the composer and the picker rows. */
 .brand-chip { border: 1px solid color-mix(in srgb, var(--b) 38%, transparent); border-radius: var(--br, 999px); background: color-mix(in srgb, var(--b) 9%, transparent); color: var(--ink); }
@@ -279,27 +244,6 @@
 .brand-row { position: relative; gap: .6rem; padding-block: .3rem; }
 .brand-row .brand-name { font-family: var(--bhead, inherit); font-weight: 560; }
 .brand-row[aria-pressed='true'] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--b) 55%, transparent); }
-.brand-row[aria-pressed='true'] .brand-tile { background: var(--b); color: var(--canvas); }
-.brand-row[aria-pressed='true'] .brand-tile .brand-mark path[fill] { filter: none; }
-li.brand-google .brand-row[aria-pressed='true'] .brand-tile { background: color-mix(in srgb, var(--b) 14%, var(--surface)); color: var(--b); }
-li.brand-google .brand-row:hover .brand-tile, li.brand-google .brand-row[aria-pressed='true'] .brand-tile { border-color: transparent;
-  background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(135deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; border: 1.5px solid transparent; }
-section.brand-google .brand-banner { background: linear-gradient(90deg, rgba(66,133,244,.2), rgba(234,67,53,.14) 34%, rgba(251,188,5,.14) 66%, rgba(52,168,83,.2)); color: var(--ink); }
-li.brand-anthropic .brand-row .brand-name { font-style: italic; }
-li.brand-groq .brand-row, li.brand-mistral .brand-row, li.brand-xai .brand-row, li.brand-local .brand-row, li.brand-opencode .brand-row { font-size: .8rem; }
-li.brand-groq .brand-row:hover { box-shadow: inset 3px 0 0 var(--b); }
-li.brand-mistral .brand-tile, li.brand-xai .brand-tile { border-radius: 2px; }
-li.brand-nvidia .brand-tile { clip-path: polygon(0 0, 78% 0, 100% 22%, 100% 100%, 0 100%); }
-li.brand-local .brand-tile { border-style: dashed; }
-
-/* Composer chip: Google gets its four colours around the edge. */
-.brand-chip.brand-google { border: 1.5px solid transparent;
-  background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(100deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; }
-.brand-chip.brand-google:hover { background: linear-gradient(color-mix(in srgb, #4285f4 10%, var(--surface)), color-mix(in srgb, #4285f4 10%, var(--surface))) padding-box, linear-gradient(100deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; }
-.brand-chip.brand-groq { border-left-width: 3px; }
-.brand-chip.brand-nvidia { border-left: 3px solid var(--b); }
-.brand-chip.brand-anthropic { font-family: var(--bhead); font-style: italic; }
-
 /* Usage list: one card per provider in its own colours, with a bar for how much it has been used. */
 .quota-card { padding: .55rem .65rem; border-radius: var(--cr, .75rem); border: 1px solid color-mix(in srgb, var(--b) 24%, var(--border));
   background: linear-gradient(100deg, color-mix(in srgb, var(--b) 10%, transparent), transparent 70%); }
@@ -309,5 +253,88 @@ li.brand-local .brand-tile { border-style: dashed; }
 .quota-figure { font-variant-numeric: tabular-nums; font-weight: 600; font-size: .78rem; color: color-mix(in srgb, var(--b) 60%, var(--ink)); }
 .quota-bar { height: 4px; margin: .3rem 0 .1rem 2.2rem; overflow: hidden; border-radius: 99px; background: color-mix(in srgb, var(--b) 14%, transparent); }
 .quota-bar i { display: block; height: 100%; border-radius: inherit; background: var(--b); }
-.quota-card.brand-google .quota-bar i { background: linear-gradient(90deg, #4285f4, #ea4335, #fbbc05, #34a853); }
-.quota-card.brand-google { border-color: transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, linear-gradient(100deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box; border: 1px solid transparent; opacity: .98; }
+
+
+/* Studio. Keep the controls, menus and model list in the app's palette. */
+:root[data-theme] {
+  --lg-glass: var(--surface);
+  --lg-field-glass: var(--raised);
+  --lg-blur: 0px;
+}
+::selection { background: var(--accent); color: var(--accent-ink); }
+:is(input, textarea) { caret-color: var(--accent); }
+.kryto-mark {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: .3rem;
+  border-end-end-radius: .65rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+:root .glass-panel.lg-glass {
+  --lg-glass: var(--surface);
+  --lg-blur: 0px;
+  border-radius: .75rem;
+}
+:root :is(.btn, .chip, .field, .icon-btn, .lg-btn, .lg-input, .lg-modal-card) {
+  border-radius: .55rem;
+}
+:root .bezel {
+  border-radius: 1rem;
+  background: var(--surface);
+  box-shadow: none;
+}
+:root :is(.brand-chip, .brand-banner, .quota-card) {
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+  background: var(--surface);
+  box-shadow: none;
+  font: inherit;
+}
+:root :is(.brand-chip, .brand-row):hover {
+  background: var(--raised);
+}
+:root .brand-row[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--focus-ring);
+}
+:root :is(.brand-banner, .brand-row) .brand-tile {
+  border: 0;
+  border-radius: .45rem;
+  background: var(--raised);
+  color: var(--b);
+  clip-path: none;
+}
+:root :is(.brand-name, .brand-group-head, .quota-figure) {
+  font-family: inherit;
+  font-style: normal;
+  color: var(--ink);
+}
+:root :is(.brand-chip, .quota-card) .brand-mark { color: var(--muted); }
+
+:root .quota-card[data-current='true'] { border-color: var(--focus-ring); box-shadow: none; }
+:root .quota-bar i { background: var(--accent); }
+:root .tier-tag { border: 0; border-radius: .25rem; clip-path: none; animation: none; padding-inline: .4rem; font-family: inherit; }
+:root .tier-free { background: color-mix(in srgb, var(--good) 12%, var(--surface)); }
+
+:root dialog:not(.lg-dialog) { background: var(--surface); border-radius: .95rem; backdrop-filter: none; }
+
+.studio-menu {
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: .75rem;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / .3);
+}
+.studio-sidebar {
+  border: 1px solid var(--border);
+  border-radius: .85rem;
+  background: var(--sidebar);
+}
+.studio-sidebar .lg-btn {
+  border-radius: .55rem;
+}

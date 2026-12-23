@@ -1,4 +1,4 @@
-import { Button, Glass, SearchField } from 'glisse';
+import { Button, SearchField } from 'glisse';
 import { useEffect, useRef, useState } from 'react';
 import { searchChats } from '../lib/chatStore';
 import type { Thread } from '../types';
@@ -66,11 +66,11 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
         }`}
       >
         <div className="h-full w-[256px] shrink-0 p-2 pr-0 max-md:bg-canvas">
-        <Glass className="h-full" style={{ borderRadius: 24, overflow: 'hidden' }}>
+        <div className="studio-sidebar h-full overflow-hidden">
         <div className="flex h-full flex-col">
         <div className="app-drag flex h-12 shrink-0 items-center justify-between px-3">
           <span className="display flex items-center gap-2 text-[11px] uppercase" translate="no">
-            <span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-gradient-to-b from-accent to-muted text-[11px] text-accent-ink">K</span>
+            <span aria-hidden="true" className="kryto-mark">K</span>
             KrytoCode
           </span>
           <button type="button" className="icon-btn" aria-label="Close sidebar" title="Close sidebar (Ctrl+B)" onClick={onClose}>
@@ -184,7 +184,7 @@ export default function Sidebar({ open, threads, activeId, searching, onSearchin
 
         <AccountMenu onSettings={onSettings} />
         </div>
-        </Glass>
+        </div>
         </div>
       </aside>
     </>

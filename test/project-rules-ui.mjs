@@ -99,8 +99,6 @@ app.whenReady().then(async () => {
     console.log('project rules UI OK');
 
     assert.match(cartCheck().stdout, /700 !== 1600/);
-    await run(`window.krytocode.verify.setCommand(${JSON.stringify(project)}, 'node --test cart.test.mjs')`);
-    await run("localStorage.setItem('kryto.verify', 'true')");
     await win.loadFile(indexHtml);
     await wait(`() => Boolean(document.querySelector('[aria-label="Agent: Default"]'))`);
     await run(`document.querySelector('[aria-label="Agent: Default"]').click()`);
@@ -120,6 +118,20 @@ app.whenReady().then(async () => {
     };
     await click('Allow');
     const summary = '[aria-label="Edit summary"]';
+    await wait(`() => /1 file changed.*Project check not run/s.test(document.querySelector('${summary}')?.innerText ?? '')`);
+    const checkButton = () => click('Run project check', `${summary} button`);
+    const setCheckCommand = (command) => run(`window.krytocode.verify.setCommand(${JSON.stringify(project)}, ${JSON.stringify(command)})`);
+    await checkButton();
+    await wait(`() => document.querySelector('${summary}')?.innerText.includes('No project check configured')`);
+    await setCheckCommand('node -e "setTimeout(() => process.exit(7), 600)"');
+    await checkButton();
+    await wait(`() => {
+      const strip = document.querySelector('${summary}');
+      return strip?.innerText.includes('Running project check') && [...strip.querySelectorAll('button')].every((b) => b.disabled);
+    }`);
+    await wait(`() => document.querySelector('${summary}')?.innerText.includes('Project check failed')`);
+    await setCheckCommand('node --test cart.test.mjs');
+    await checkButton();
     await wait(`() => /1 file changed.*Project check passed/s.test(document.querySelector('${summary}')?.innerText ?? '')`);
     assert.equal(cartCheck().status, 0);
     await click('Review changes', `${summary} button`);

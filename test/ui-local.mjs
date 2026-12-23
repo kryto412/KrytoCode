@@ -71,6 +71,8 @@ app.whenReady().then(async () => {
     await click('Try the sample');
     const firstSample = await waitFor(workspace);
     assert.equal(path.dirname(firstSample), path.join(dataDir, 'samples'));
+    const checkCommand = async (folder) => (await run(`window.krytocode.verify.command(${JSON.stringify(folder)})`)).command;
+    assert.equal(await checkCommand(firstSample), 'node --test cart.test.mjs');
     const source = readFileSync(path.join(root, 'samples/broken-cart/cart.mjs'));
     assert.deepEqual(readFileSync(path.join(firstSample, 'cart.mjs')), source);
     assert.deepEqual(readFileSync(path.join(firstSample, 'cart.test.mjs')), readFileSync(path.join(root, 'samples/broken-cart/cart.test.mjs')));
@@ -79,6 +81,7 @@ app.whenReady().then(async () => {
     appendFileSync(path.join(firstSample, 'cart.mjs'), '\n// My practice edit\n');
     await click('Try the sample');
     const secondSample = await waitFor(`(() => { const selected = ${workspace}; return selected && selected !== ${JSON.stringify(firstSample)} && selected; })()`);
+    assert.equal(await checkCommand(secondSample), 'node --test cart.test.mjs');
     assert.deepEqual(readFileSync(path.join(secondSample, 'cart.mjs')), source);
     assert.match(readFileSync(path.join(firstSample, 'cart.mjs'), 'utf8'), /My practice edit/);
 

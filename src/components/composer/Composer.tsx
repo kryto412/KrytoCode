@@ -51,7 +51,8 @@ interface Props {
   onModel: (id: string) => void;
   /** Right-click an agent to change the model it uses (empty id = auto). */
   onAgentModel?: (agentId: string, modelId: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string) => void | false;
+  sendBlocked?: boolean;
   onStop?: () => void;
   workspaceDir?: string | null;
   symbols?: SymbolInfo[];
@@ -289,7 +290,7 @@ export default function Composer(props: Props) {
   };
 
   const send = async () => {
-    if (!text.trim()) return;
+    if (!text.trim() || props.sendBlocked) return;
     let body = text.trim();
     const used = mentions.filter((m) => body.includes(`@${m.name}`));
     if (used.length && props.workspaceDir && window.krytocode?.symbols) {
@@ -305,7 +306,7 @@ export default function Composer(props: Props) {
       }
       if (blocks.length) body = `${body}\n\n${blocks.join('\n\n')}`;
     }
-    props.onSend(attached.length ? `${body}\n\nAttached: ${attached.join(', ')}` : body);
+    if (props.onSend(attached.length ? `${body}\n\nAttached: ${attached.join(', ')}` : body) === false) return;
     onText('');
     setAttached([]);
     setMentions([]);
@@ -389,7 +390,7 @@ export default function Composer(props: Props) {
           addNames(dropped);
         }}
       >
-        <div className="rounded-[23px] bg-surface/80 p-2.5 shadow-[inset_0_1px_0_0_var(--specular)]">
+        <div className="rounded-[11px] bg-surface/80 p-2.5 shadow-[inset_0_1px_0_0_var(--specular)]">
       <input ref={files} type="file" multiple hidden onChange={attach} />
       <input ref={folder} type="file" hidden onChange={attach} {...{ webkitdirectory: '' }} />
 
@@ -758,7 +759,7 @@ export default function Composer(props: Props) {
               </button>
             </div>
           ) : (
-            <button type="button" aria-label="Send" onClick={() => void send()} disabled={!text.trim()} className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-ink disabled:opacity-30">
+            <button type="button" aria-label="Send" onClick={() => void send()} disabled={!text.trim() || props.sendBlocked} className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-ink disabled:opacity-30">
               <Icon name="send" />
             </button>
           )}

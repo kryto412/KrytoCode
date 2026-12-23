@@ -4,7 +4,7 @@ import Switch from '../Switch';
 import type { PaneProps } from './SettingsModal';
 
 const THEMES: { id: ThemeId; name: string }[] = [
-  { id: 'obsidian', name: 'Studio Silver' },
+  { id: 'obsidian', name: 'Kryto Studio' },
   { id: 'light', name: 'Crisp Light' },
   { id: 'midnight', name: 'Midnight Slate' },
   { id: 'sand', name: 'Warm Sand' },

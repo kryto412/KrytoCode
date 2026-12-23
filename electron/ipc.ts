@@ -491,6 +491,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     mkdirSync(samplesDir, { recursive: true });
     const sample = mkdtempSync(path.join(samplesDir, 'Broken Cart '));
     for (const { name, bytes } of contents) writeFileSync(path.join(sample, name), bytes, { flag: 'wx' });
+    config.setCheckCommand(sample, 'node --test cart.test.mjs');
     return sample;
   });
   handle('checkpoints:capture', (workspaceDir, messageId, files) =>
@@ -528,10 +529,19 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   handle('symbols:read', (workspaceDir, file, start, end) =>
     symbols.read(assertText(workspaceDir, 'workspace path', 500), assertText(file, 'file path', 300), Number(start), Number(end)),
   );
-  handle('verify:run', (workspaceDir, command) => {
+  const activeChecks = new Set<string>();
+  handle('verify:run', async (workspaceDir, command) => {
     const dir = assertText(workspaceDir, 'workspace path', 500);
+    const resolved = path.resolve(dir);
+    const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+    if (activeChecks.has(key)) throw new Error('A project check is already running for this folder.');
     const cmd = typeof command === 'string' && command.trim() ? command : resolveCheck(dir, config.checkCommand(dir))?.command;
-    return runCheck(dir, cmd);
+    activeChecks.add(key);
+    try {
+      return await runCheck(dir, cmd);
+    } finally {
+      activeChecks.delete(key);
+    }
   });
   handle('verify:command', (workspaceDir) => {
     const dir = assertText(workspaceDir, 'workspace path', 500);

@@ -31,7 +31,7 @@ interface Props {
 }
 
 const THEMES: { id: ThemeId; name: string }[] = [
-  { id: 'obsidian', name: 'Obsidian Dark' },
+  { id: 'obsidian', name: 'Kryto Studio' },
   { id: 'light', name: 'Crisp Light' },
   { id: 'midnight', name: 'Midnight Slate' },
   { id: 'sand', name: 'Warm Sand' },

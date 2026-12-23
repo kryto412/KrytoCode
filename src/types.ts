@@ -46,7 +46,7 @@ export interface Message {
     workspaceDir: string;
     filesCount: number;
     /** Absent on older replies whose checkpoint count included unchanged files. */
-    check?: { state: 'idle' | 'running' | 'passed' | 'failed' | 'unavailable'; command?: string };
+    check?: { state: 'idle' | 'running' | 'passed' | 'failed' | 'unconfigured' | 'unavailable'; command?: string; detail?: string };
     reverted?: boolean;
   };
   /** Names of the skills added to the request behind this reply. */

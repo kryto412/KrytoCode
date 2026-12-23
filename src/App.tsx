@@ -72,7 +72,8 @@ function MainApp() {
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
   const [recentProjects, setRecentProjects] = useStored<string[]>('kryto.recentProjects', []);
   const [openingProject, setOpeningProject] = useState<'sample' | 'folder' | null>(null);
-  const { diffModal, setDiffModal, openCheckpointDiff, revertCheckpoint, invalidateCheck } = useCheckpoints({ activeId, setStatus, setToast, patch });
+  const { diffModal, setDiffModal, openCheckpointDiff, revertCheckpoint, invalidateCheck, checkingId, runProjectCheck } = useCheckpoints({ activeId, setStatus, setToast, patch });
+  const checkRunning = checkingId !== null;
   const [verifyOn, setVerifyOn] = useStored('kryto.verify', false);
   const [symbols, setSymbols] = useState<SymbolInfo[]>([]);
   const [visibleCount, setVisibleCount] = useState(60);
@@ -118,7 +119,7 @@ function MainApp() {
       selectWorkspace(dir);
       if (kind === 'sample') {
         setMode('project');
-        setDraft((current) => current.trim() ? current : 'Fix the cart total so it updates when the quantity changes. Keep the existing tests and verify the fix with node --test cart.test.mjs if Node.js is available.');
+        setDraft((current) => current.trim() ? current : 'Fix the cart total so it updates when the quantity changes. Keep the existing tests.');
       }
       input.current?.focus();
     } catch (error) {
@@ -239,9 +240,10 @@ function MainApp() {
     input.current?.focus();
   };
 
-  useQueueDrain({ pending, queuePaused, queue, setQueue, dispatch });
+  useQueueDrain({ pending: pending || checkRunning, queuePaused, queue, setQueue, dispatch });
 
-  const send = (text: string) => {
+  const send = (text: string): void | false => {
+    if (checkRunning) return false;
     verifyAttempts.current = 0;
     let threadId = thread?.id;
     if (!threadId) {
@@ -267,6 +269,7 @@ function MainApp() {
   };
 
   const sendQueuedNow = (id: number) => {
+    if (checkRunning) return;
     const item = queue.find((q) => q.id === id);
     if (!item) return;
     setQueue((q) => q.filter((x) => x.id !== id));
@@ -277,7 +280,7 @@ function MainApp() {
 
 
   const runPlaybook = (pb: Playbook) => {
-    if (!pb.steps.length) return;
+    if (!pb.steps.length || checkRunning) return;
     if (pb.agentId && agents.some((a) => a.id === pb.agentId)) setAgentId(pb.agentId);
     let threadId = thread?.id;
     if (!threadId) {
@@ -354,7 +357,7 @@ function MainApp() {
   };
 
   const regenerate = () => {
-    if (!thread) return;
+    if (!thread || checkRunning) return;
     const list = messagesByThread[thread.id] ?? [];
     let at = list.length - 1;
     while (at >= 0 && list[at].from !== 'user') at--;
@@ -491,9 +494,13 @@ function MainApp() {
                 }
                 onFork={!pending ? () => forkThread(m.id) : undefined}
                 onPin={pinToScratchpad}
-                onRegenerate={m.from === 'agent' && !pending && i === messages.length - 1 ? regenerate : undefined}
-                onViewDiff={m.checkpoint && !m.checkpoint.reverted && !pending ? () => void openCheckpointDiff(m.checkpoint!, m.id) : undefined}
-                onRevert={m.checkpoint && !m.checkpoint.reverted && !pending ? () => void revertCheckpoint(m.checkpoint!.workspaceDir, m.id) : undefined}
+                onRegenerate={m.from === 'agent' && !pending && !checkRunning && i === messages.length - 1 ? regenerate : undefined}
+                onViewDiff={m.checkpoint && !m.checkpoint.reverted && !pending && !checkRunning ? () => void openCheckpointDiff(m.checkpoint!, m.id) : undefined}
+                onRevert={m.checkpoint && !m.checkpoint.reverted && !pending && !checkRunning ? () => void revertCheckpoint(m.checkpoint!.workspaceDir, m.id) : undefined}
+                onRunProjectCheck={activeId && m.checkpoint?.check && window.krytocode?.verify
+                  ? () => void runProjectCheck(activeId, m.id, m.checkpoint!.workspaceDir)
+                  : undefined}
+                projectCheckRunning={checkingId === m.id}
                 onOpenModels={openModelSetup}
               />
               );
@@ -584,6 +591,7 @@ function MainApp() {
               onModel={(id) => setAgents(agents.map((a) => (a.id === agent.id ? { ...a, modelId: id } : a)))}
               onAgentModel={(agentId, id) => setAgents(agents.map((a) => (a.id === agentId ? { ...a, modelId: id } : a)))}
               onSend={send}
+              sendBlocked={checkRunning}
               workspaceDir={wsDir}
               symbols={symbols}
               verify={verifyOn}

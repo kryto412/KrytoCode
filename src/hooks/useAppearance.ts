@@ -18,7 +18,7 @@ export function useAppearance(prefs: Prefs) {
       root.style.removeProperty('--accent');
       root.style.removeProperty('--accent-ink');
     }
-    const canvas = { obsidian: '#050506', midnight: '#12141f', sand: '#f4efe6', nord: '#2e3440', rose: '#1c1b1d', light: '#ffffff' }[prefs.theme] ?? '#050506';
+    const canvas = { obsidian: '#171716', midnight: '#12141f', sand: '#f4efe6', nord: '#2e3440', rose: '#1c1b1d', light: '#ffffff' }[prefs.theme] ?? '#171716';
     void window.krytocode?.window?.setTheme(canvas, light ? '#1b1b1f' : '#F3F4F6');
   }, [prefs.theme, prefs.density, prefs.fontSize, prefs.accent]);
 }
