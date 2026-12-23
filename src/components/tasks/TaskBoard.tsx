@@ -6,6 +6,7 @@ import type { TaskDiff, TaskStatus, TaskView } from '../../types/ipc';
 import Icon from '../Icon';
 import Markdown from '../Markdown';
 import Modal from '../Modal';
+import { msg, tr, trn } from '../../lib/i18n';
 
 interface Props {
   /** The open project; new tasks branch from its checked-out commit. */
@@ -20,21 +21,21 @@ interface Props {
 }
 
 const COLUMNS: { title: string; statuses: TaskStatus[]; empty: string }[] = [
-  { title: 'Queued', statuses: ['queued'], empty: 'Tasks wait here while every slot is busy.' },
-  { title: 'Running', statuses: ['running', 'waiting'], empty: 'Nothing running.' },
-  { title: 'Review', statuses: ['review', 'failed', 'stopped'], empty: 'Finished tasks land here for you to check.' },
-  { title: 'Done', statuses: ['merged', 'pushed'], empty: 'Merged and pushed tasks.' },
+  { title: msg('Queued'), statuses: ['queued'], empty: msg('Tasks wait here while every slot is busy.') },
+  { title: msg('Running'), statuses: ['running', 'waiting'], empty: msg('Nothing running.') },
+  { title: msg('Review'), statuses: ['review', 'failed', 'stopped'], empty: msg('Finished tasks land here for you to check.') },
+  { title: msg('Done'), statuses: ['merged', 'pushed'], empty: msg('Merged and pushed tasks.') },
 ];
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
-  queued: 'Queued',
-  running: 'Running',
-  waiting: 'Needs you',
-  review: 'Ready for review',
-  failed: 'Failed',
-  stopped: 'Stopped',
-  merged: 'Merged',
-  pushed: 'Pushed',
+  queued: msg('Queued'),
+  running: msg('Running'),
+  waiting: msg('Needs you'),
+  review: msg('Ready for review'),
+  failed: msg('Failed'),
+  stopped: msg('Stopped'),
+  merged: msg('Merged'),
+  pushed: msg('Pushed'),
 };
 
 const STATUS_TONE: Record<TaskStatus, string> = {
@@ -107,15 +108,15 @@ export default function TaskBoard({ workspaceDir, model, agentAbout, initialId =
   };
 
   const blocker = !api
-    ? 'Background tasks run in the desktop app.'
+    ? tr('Background tasks run in the desktop app.')
     : !workspaceDir
-      ? 'Open a project folder first (the bar under the composer).'
+      ? tr('Open a project folder first.')
       : !model
-        ? 'Pick a model in the composer first.'
+        ? tr('Choose a model in the message box first.')
         : '';
 
   return (
-    <Modal title="Background tasks" onClose={onClose} width="max-w-6xl">
+    <Modal title={tr('Background tasks')} onClose={onClose} width="max-w-6xl">
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 md:flex-row">
         <section className="flex min-w-0 flex-1 flex-col gap-4">
           <form
@@ -136,26 +137,26 @@ export default function TaskBoard({ workspaceDir, model, agentAbout, initialId =
                 }
               }}
               rows={3}
-              placeholder="Describe a task. Each one gets its own branch and worktree, so several can run at once."
-              aria-label="New task"
+              placeholder={tr('Describe a task. Each one gets its own branch and worktree, so several can run at once.')}
+              aria-label={tr('New task')}
               className="field resize-y text-sm"
               disabled={Boolean(blocker)}
             />
             <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted">
               <span className="truncate" title={workspaceDir ?? undefined}>
-                {workspaceDir ? projectName(workspaceDir) : 'No project'} · {model ? model.name : 'No model'}
+                {workspaceDir ? projectName(workspaceDir) : tr('No project')} · {model ? model.name : tr('No model')}
               </span>
-              <label className="flex items-center gap-1.5" title="Edits always apply inside the task's own worktree. Commands ask first unless this is on.">
+              <label className="flex items-center gap-1.5" title={tr('Edits always apply inside the task\'s own worktree. Commands ask first unless this is on.')}>
                 <input type="checkbox" checked={autoApprove} onChange={(e) => setAutoApprove(e.target.checked)} className="accent-[var(--accent)]" />
-                Run commands without asking
+                {tr('Run commands without asking')}
               </label>
               <button
                 type="submit"
                 disabled={Boolean(blocker) || starting || !prompt.trim()}
                 className="ml-auto rounded-full bg-accent px-4 py-1.5 text-xs font-medium text-accent-ink transition-opacity duration-150 hover:opacity-90 disabled:opacity-40"
-                title="Start (Ctrl+Enter)"
+                title={tr('Start (Ctrl+Enter)')}
               >
-                {starting ? 'Starting…' : 'Start task'}
+                {starting ? tr('Starting…') : tr('Start task')}
               </button>
             </div>
             {(blocker || error) && <p className={`mt-2 text-xs ${error ? 'text-bad' : 'text-muted'}`}>{error || blocker}</p>}
@@ -165,9 +166,9 @@ export default function TaskBoard({ workspaceDir, model, agentAbout, initialId =
             {COLUMNS.map((column) => {
               const items = tasks.filter((t) => column.statuses.includes(t.status));
               return (
-                <section key={column.title} aria-label={column.title} className="flex min-w-0 flex-col gap-2">
+                <section key={column.title} aria-label={tr(column.title)} className="flex min-w-0 flex-col gap-2">
                   <h3 className="px-1 text-xs font-medium text-muted">
-                    {column.title} <span className="opacity-70">{items.length || ''}</span>
+                    {tr(column.title)} <span className="opacity-70">{items.length || ''}</span>
                   </h3>
                   {items.length ? (
                     items.map((task) => (
@@ -183,7 +184,7 @@ export default function TaskBoard({ workspaceDir, model, agentAbout, initialId =
                         <span className="line-clamp-2 text-sm font-medium text-ink">{task.title}</span>
                         <span className="flex items-center gap-1.5 text-[11px]">
                           {task.status === 'running' && <span className="size-1.5 animate-pulse rounded-full bg-accent" aria-hidden />}
-                          <span className={STATUS_TONE[task.status]}>{STATUS_LABEL[task.status]}</span>
+                          <span className={STATUS_TONE[task.status]}>{tr(STATUS_LABEL[task.status])}</span>
                           <span className="ml-auto text-muted">{elapsed(task, now)}</span>
                         </span>
                         <span className="truncate text-[11px] text-muted">
@@ -192,7 +193,7 @@ export default function TaskBoard({ workspaceDir, model, agentAbout, initialId =
                       </button>
                     ))
                   ) : (
-                    <p className="rounded-xl border border-dashed border-line px-2.5 py-3 text-[11px] text-muted">{column.empty}</p>
+                    <p className="rounded-xl border border-dashed border-line px-2.5 py-3 text-[11px] text-muted">{tr(column.empty)}</p>
                   )}
                 </section>
               );
@@ -245,20 +246,20 @@ function TaskDetail({ task, now, onClosed }: { task: TaskView; now: number; onCl
     }
   };
 
-  const target = task.baseBranch ?? 'the project branch';
+  const target = task.baseBranch ?? 'main';
   const shipped = task.status === 'merged';
 
   return (
-    <aside aria-label={`Task: ${task.title}`} className="flex min-h-[420px] w-full shrink-0 flex-col gap-3 rounded-2xl border border-line bg-raised/60 p-3 md:w-[44%]">
+    <aside aria-label={tr('Task: {title}', { title: task.title })} className="flex min-h-[420px] w-full shrink-0 flex-col gap-3 rounded-2xl border border-line bg-raised/60 p-3 md:w-[44%]">
       <header className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-medium text-ink">{task.title}</h3>
           <p className="mt-0.5 truncate text-[11px] text-muted" title={task.worktreePath}>
-            <span className={STATUS_TONE[task.status]}>{STATUS_LABEL[task.status]}</span> · {task.branch} · {PROVIDER_NAMES[task.provider] ?? task.provider} {task.modelId}
+            <span className={STATUS_TONE[task.status]}>{tr(STATUS_LABEL[task.status])}</span> · {task.branch} · {PROVIDER_NAMES[task.provider] ?? task.provider} {task.modelId}
             {task.startedAt ? ` · ${elapsed(task, now)}` : ''}
           </p>
         </div>
-        <button type="button" className="icon-btn" aria-label="Close task" onClick={onClosed}>
+        <button type="button" className="icon-btn" aria-label={tr('Close task')} onClick={onClosed}>
           <Icon name="close" size={16} />
         </button>
       </header>
@@ -269,14 +270,14 @@ function TaskDetail({ task, now, onClosed }: { task: TaskView; now: number; onCl
           <pre className="mt-1.5 max-h-32 overflow-auto rounded-lg bg-sidebar p-2 font-mono text-[11px] whitespace-pre-wrap text-ink">{task.approval.detail}</pre>
           <div className="mt-2 flex justify-end gap-2">
             <button type="button" className="chip text-xs" onClick={() => void api.respond(task.id, task.approval!.id, false)}>
-              Deny
+              {tr('Deny')}
             </button>
             <button
               type="button"
               className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-accent-ink hover:opacity-90"
               onClick={() => void api.respond(task.id, task.approval!.id, true)}
             >
-              Allow
+              {tr('Allow')}
             </button>
           </div>
         </section>
@@ -284,7 +285,7 @@ function TaskDetail({ task, now, onClosed }: { task: TaskView; now: number; onCl
 
       <div ref={logRef} className="min-h-0 flex-1 overflow-y-auto rounded-xl bg-surface/70 p-3 text-sm" style={{ maxHeight: '42vh' }}>
         <p className="mb-2 text-xs whitespace-pre-wrap text-muted">{task.prompt}</p>
-        {task.log ? <Markdown text={readableLog(task.log)} /> : <p className="text-xs text-muted">{task.status === 'queued' ? 'Waiting for a free slot…' : 'Starting…'}</p>}
+        {task.log ? <Markdown text={readableLog(task.log)} /> : <p className="text-xs text-muted">{task.status === 'queued' ? tr('Waiting for a free slot…') : tr('Starting…')}</p>}
         {task.error && <p className="mt-2 text-xs text-bad">{task.error}</p>}
       </div>
 
@@ -292,7 +293,7 @@ function TaskDetail({ task, now, onClosed }: { task: TaskView; now: number; onCl
         <section className="text-xs">
           <button type="button" className="chip -ml-2 text-xs" onClick={() => setShowPatch((s) => !s)} aria-expanded={showPatch} disabled={!diff.files}>
             <Icon name="file" size={14} />
-            {diff.files ? `${diff.files} file${diff.files === 1 ? '' : 's'} changed` : 'No changes yet'}
+            {diff.files ? trn(diff.files, '{n} file changed', '{n} files changed') : tr('No changes yet')}
             {diff.files ? <Icon name="chevronRight" size={12} /> : null}
           </button>
           {showPatch && (
@@ -322,9 +323,9 @@ function TaskDetail({ task, now, onClosed }: { task: TaskView; now: number; onCl
             });
           }}
         >
-          <input value={followUp} onChange={(e) => setFollowUp(e.target.value)} placeholder="Ask for changes or say continue" aria-label="Follow-up" className="field text-xs" />
+          <input value={followUp} onChange={(e) => setFollowUp(e.target.value)} placeholder={tr('Ask for changes or say continue')} aria-label={tr('Follow-up')} className="field text-xs" />
           <button type="submit" className="btn shrink-0 text-xs" disabled={!followUp.trim() || busy !== null}>
-            Send
+            {tr('Send')}
           </button>
         </form>
       )}
@@ -332,7 +333,7 @@ function TaskDetail({ task, now, onClosed }: { task: TaskView; now: number; onCl
       <footer className="flex flex-wrap items-center gap-2">
         {active ? (
           <button type="button" className="btn text-xs" onClick={() => void act('stop', async () => api.stop(task.id))}>
-            <Icon name="stop" size={14} /> Stop
+            <Icon name="stop" size={14} /> {tr('Stop')}
           </button>
         ) : (
           <>
@@ -344,46 +345,46 @@ function TaskDetail({ task, now, onClosed }: { task: TaskView; now: number; onCl
                   disabled={busy !== null || !diff?.files}
                   onClick={() => void act('commit', async () => ({ text: (await api.commit(task.id)).message }))}
                 >
-                  <Icon name="check" size={14} /> Commit
+                  <Icon name="check" size={14} /> {tr('Commit')}
                 </button>
                 <button
                   type="button"
                   className="btn text-xs"
                   disabled={busy !== null || !diff?.files}
-                  title={`Commit, then merge ${task.branch} into ${target}`}
-                  onClick={() => void act('merge', async () => ({ text: (await api.merge(task.id)).message || `Merged into ${target}` }))}
+                  title={tr('Commit, then merge {branch} into {target}', { branch: task.branch, target })}
+                  onClick={() => void act('merge', async () => ({ text: (await api.merge(task.id)).message || tr('Merged into {target}', { target }) }))}
                 >
-                  <Icon name="branch" size={14} /> Merge into {task.baseBranch ?? 'main'}
+                  <Icon name="branch" size={14} /> {tr('Merge into {target}', { target })}
                 </button>
                 <button
                   type="button"
                   className="btn text-xs"
                   disabled={busy !== null || !diff?.files}
-                  title="Commit, push the branch to origin and open a pull request"
+                  title={tr('Commit, push the branch to origin and open a pull request')}
                   onClick={() =>
                     void act('push', async () => {
                       const result = await api.push(task.id);
                       if (result.url) window.open(result.url, '_blank');
-                      return { text: result.url ? `${result.message}. Opening the pull request page.` : result.message, url: result.url ?? undefined };
+                      return { text: result.url ? `${result.message}. ${tr('Opening the pull request page.')}` : result.message, url: result.url ?? undefined };
                     })
                   }
                 >
-                  <Icon name="globe" size={14} /> Push &amp; open PR
+                  <Icon name="globe" size={14} /> {tr('Push & open PR')}
                 </button>
               </>
             )}
             {task.prUrl && (
               <a href={task.prUrl} target="_blank" rel="noreferrer" className="chip text-xs">
-                Pull request page
+                {tr('Pull request page')}
               </a>
             )}
           </>
         )}
         {confirmRemove ? (
           <span className="ml-auto flex items-center gap-1 text-[11px] text-muted">
-            Delete the worktree{shipped ? '' : ' and its uncommitted changes'}?
+            {shipped ? tr('Delete the separate copy?') : tr('Delete the separate copy and its uncommitted changes?')}
             <button type="button" className="chip text-xs" onClick={() => setConfirmRemove(false)}>
-              Keep
+              {tr('Keep')}
             </button>
             <button
               type="button"
@@ -395,16 +396,16 @@ function TaskDetail({ task, now, onClosed }: { task: TaskView; now: number; onCl
                 })
               }
             >
-              Delete
+              {tr('Delete')}
             </button>
           </span>
         ) : (
-          <button type="button" className="icon-btn ml-auto" aria-label="Remove task" title="Remove task and worktree" onClick={() => setConfirmRemove(true)}>
+          <button type="button" className="icon-btn ml-auto" aria-label={tr('Remove task')} title={tr('Remove task and worktree')} onClick={() => setConfirmRemove(true)}>
             <Icon name="trash" size={15} />
           </button>
         )}
       </footer>
-      {busy && <p className="text-[11px] text-muted">Working…</p>}
+      {busy && <p className="text-[11px] text-muted">{tr('Working…')}</p>}
       {note && <p className={`text-[11px] ${note.bad ? 'text-bad' : 'text-muted'}`}>{note.text}</p>}
     </aside>
   );

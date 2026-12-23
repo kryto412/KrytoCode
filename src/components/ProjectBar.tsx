@@ -4,6 +4,7 @@ import { folderName as nameOf } from '../lib/workspace';
 import type { RuleFile } from '../types/ipc';
 import Icon from './Icon';
 import Menu from './composer/Menu';
+import { tr, trn } from '../lib/i18n';
 
 interface Props {
   /** The project picker sits in the message box at home; the branch and rules stay in the title bar. */
@@ -47,14 +48,14 @@ export default function ProjectBar({ part, workspaceDir, onWorkspace, recent, on
   return (
     <div className="flex min-w-0 items-center gap-0.5">
       {part === 'project' && <Menu
-        label="Project"
+        label={tr('Project')}
         up={up}
         triggerClass={trigger}
         width="w-64"
         trigger={
           <>
             <Icon name="folder" size={16} />
-            <span className="truncate">{workspaceDir ? nameOf(workspaceDir) : 'No Project'}</span>
+            <span className="truncate">{workspaceDir ? nameOf(workspaceDir) : tr('No Project')}</span>
             <Icon name="chevron" size={12} />
           </>
         }
@@ -62,7 +63,7 @@ export default function ProjectBar({ part, workspaceDir, onWorkspace, recent, on
         {(close) => (
           <>
             <button type="button" className={`menu-item justify-between ${workspaceDir ? 'text-muted' : 'font-medium'}`} onClick={() => (onWorkspace(null), close())}>
-              No Project {!workspaceDir && <Icon name="check" size={14} />}
+              {tr('No Project')} {!workspaceDir && <Icon name="check" size={14} />}
             </button>
             {[...new Set([...(workspaceDir ? [workspaceDir] : []), ...recent])].map((dir) => (
               <button key={dir} type="button" title={dir} className={`menu-item justify-between ${dir === workspaceDir ? 'font-medium' : 'text-muted'}`} onClick={() => (onWorkspace(dir), close())}>
@@ -79,7 +80,7 @@ export default function ProjectBar({ part, workspaceDir, onWorkspace, recent, on
                   onPickWorkspace();
                 }}
               >
-                <Icon name="plus" size={14} /> Choose folder…
+                <Icon name="plus" size={14} /> {tr('Choose folder…')}
               </button>
             )}
           </>
@@ -88,7 +89,7 @@ export default function ProjectBar({ part, workspaceDir, onWorkspace, recent, on
 
       {part === 'details' && workspaceDir && git.current && (
         <Menu
-          label="Git branch"
+          label={tr('Git branch')}
           up={up}
           triggerClass={trigger}
           width="w-56"
@@ -124,23 +125,23 @@ export default function ProjectBar({ part, workspaceDir, onWorkspace, recent, on
       )}
       {part === 'details' && workspaceDir && rules.length > 0 && (
         <Menu
-          label="Project rules"
+          label={tr('Project rules')}
           up={up}
           triggerClass={trigger}
           width="w-64"
-          trigger={<><Icon name="file" size={14} /><span className="truncate">{rules.length === 1 ? rules[0].name : `${rules.length} rule files`}</span><Icon name="chevron" size={12} /></>}
+          trigger={<><Icon name="file" size={14} /><span className="truncate">{rules.length === 1 ? rules[0].name : trn(rules.length, '{n} rule file', '{n} rule files')}</span><Icon name="chevron" size={12} /></>}
         >
           {(close) => (
             <>
-              <p className="px-3 pt-1 pb-1.5 text-xs text-muted">Added to every message in this project</p>
+              <p className="px-3 pt-1 pb-1.5 text-xs text-muted">{tr('Added to every message in this project')}</p>
               {rules.map((r) => (
-                <div key={r.name} className="menu-item justify-between" title={r.truncated ? 'Too long; the start of it is used' : undefined}>
+                <div key={r.name} className="menu-item justify-between" title={r.truncated ? tr('Too long; the start of it is used') : undefined}>
                   <span className="flex min-w-0 items-center gap-2"><Icon name="file" size={14} /><span className="truncate">{r.name}</span></span>
-                  <span className="shrink-0 text-xs text-muted">{r.truncated ? 'cut' : r.chars < 1000 ? `${r.chars} chars` : `${(r.chars / 1000).toFixed(1)}k chars`}</span>
+                  <span className="shrink-0 text-xs text-muted">{r.truncated ? tr('cut') : tr('{size} chars', { size: r.chars < 1000 ? r.chars : `${(r.chars / 1000).toFixed(1)}k` })}</span>
                 </div>
               ))}
               <button type="button" className="menu-item mt-1 border-t border-line text-muted" onClick={() => (loadRules(), close())}>
-                Reload
+                {tr('Reload')}
               </button>
             </>
           )}

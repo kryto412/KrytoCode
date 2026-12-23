@@ -80,7 +80,7 @@ app.whenReady().then(async () => {
     await waitFor(`document.querySelector('textarea')?.value.includes('Fix the cart total')`);
     assert.equal(calls.length, 0, 'opening a sample does not send the prompt');
     appendFileSync(path.join(firstSample, 'cart.mjs'), '\n// My practice edit\n');
-    await click('Try the sample');
+    await click('Get a fresh copy');
     const secondSample = await waitFor(`(() => { const selected = ${workspace}; return selected && selected !== ${JSON.stringify(firstSample)} && selected; })()`);
     assert.equal(await checkCommand(secondSample), 'node --test cart.test.mjs');
     assert.deepEqual(readFileSync(path.join(secondSample, 'cart.mjs')), source);

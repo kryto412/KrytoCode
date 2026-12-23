@@ -4,6 +4,7 @@ import { brandOf, cleanName } from '../../lib/brand';
 import { BrandMark } from '../Brand';
 import Icon from '../Icon';
 import type { Agent, Model } from '../../types';
+import { tr } from '../../lib/i18n';
 
 interface Props {
   agent: Agent;
@@ -62,14 +63,14 @@ export default function AgentContextMenu({ agent, x, y, models, onModel, onClose
       ref={ref}
       data-model-context-menu="true"
       role="menu"
-      aria-label={`Options for ${agent.name}`}
+      aria-label={tr('Options for {name}', { name: agent.name })}
       style={{ left: pos.left, top: pos.top }}
       className="animate-pop fixed z-50 flex max-h-[70vh] w-64 flex-col rounded-2xl border border-line-strong bg-surface p-1.5 shadow-2xl"
     >
-      <p className="truncate px-2 py-1 text-[11px] font-medium text-muted">Model for {agent.name}</p>
+      <p className="truncate px-2 py-1 text-[11px] font-medium text-muted">{tr('Model for {agent}', { agent: agent.name })}</p>
       <div className="min-h-0 overflow-y-auto overscroll-contain">
         <button type="button" role="menuitemradio" aria-checked={auto} className="menu-item justify-between text-xs" onClick={() => choose('')}>
-          <span>Auto (best available)</span>
+          <span>{tr('Auto (best available)')}</span>
           {auto && <Icon name="check" size={14} />}
         </button>
         {models.map((m) => (
@@ -90,7 +91,7 @@ export default function AgentContextMenu({ agent, x, y, models, onModel, onClose
             {m.id === agent.modelId && <Icon name="check" size={14} />}
           </button>
         ))}
-        {!models.length && <p className="px-2 py-1 text-xs text-muted">No models yet.</p>}
+        {!models.length && <p className="px-2 py-1 text-xs text-muted">{tr('No models yet.')}</p>}
       </div>
     </div>,
     document.body,

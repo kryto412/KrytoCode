@@ -8,6 +8,7 @@ import type { HunkLine } from '../types/ipc';
 import CodeLines from './CodeLines';
 import Icon from './Icon';
 import Markdown from './Markdown';
+import { msg, tr, trn } from '../lib/i18n';
 
 export type LeftOut = { path: string; hunkIds: number[] }[];
 
@@ -44,15 +45,15 @@ function countLines(lines: HunkLine[]): number {
   return total;
 }
 
-const lineLabel = (n: number) => `${n} line${n === 1 ? '' : 's'} changed`;
+const lineLabel = (n: number) => trn(n, '{n} line changed', '{n} lines changed');
 
 const CHECK_TEXT = {
-  idle: 'The project check has not run on this change yet.',
-  running: 'The project check is running…',
-  passed: 'The project check passed.',
-  failed: 'The project check failed.',
-  unconfigured: 'This project has no check yet. Set a command under Add files, Verify until green.',
-  unavailable: 'The project check could not run.',
+  idle: msg('The project check has not run on this change yet.'),
+  running: msg('The project check is running…'),
+  passed: msg('The project check passed.'),
+  failed: msg('The project check failed.'),
+  unconfigured: msg('This project has no check yet. Set a command under Add files, Verify until green.'),
+  unavailable: msg('The project check could not run.'),
 };
 
 /** Shows one reply's changes beside the chat: what changed, the code, and the choice to keep or undo it. */
@@ -96,7 +97,7 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
   return (
     <section
       role="region"
-      aria-label="Review changes"
+      aria-label={tr('Review changes')}
       className="review-panel"
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
@@ -104,13 +105,13 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
         onClose();
       }}
     >
-      <nav aria-label="Review" className="flex shrink-0 items-center gap-1 px-4 pt-3">
+      <nav aria-label={tr('Review')} className="flex shrink-0 items-center gap-1 px-4 pt-3">
         {(['changes', 'check'] as const).map((id) => (
           <button key={id} type="button" aria-pressed={tab === id} className="chip aria-pressed:text-ink" onClick={() => setTab(id)}>
-            {id === 'changes' ? 'Changes' : 'Project check'}
+            {id === 'changes' ? tr('Changes') : tr('Project check')}
           </button>
         ))}
-        <button type="button" className="icon-btn ml-auto" aria-label="Close review" title="Close (Esc)" onClick={onClose}>
+        <button type="button" className="icon-btn ml-auto" aria-label={tr('Close review')} title={tr('Close (Esc)')} onClick={onClose}>
           <Icon name="close" />
         </button>
       </nav>
@@ -118,7 +119,9 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
       <div className="min-h-0 flex-1 overflow-y-auto">
         <header className="px-6 pt-4 pb-5">
           <h2 ref={heading} tabIndex={-1} className="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.02em] break-words outline-none">
-            {names.length === 1 ? `${lineLabel(total)} in ${names[0].split('/').pop()}` : `${lineLabel(total)} in ${names.length} files`}
+            {names.length === 1
+              ? tr('{lines} in {file}', { lines: lineLabel(total), file: names[0].split('/').pop() })
+              : trn(names.length, '{lines} in {n} file', '{lines} in {n} files', { lines: lineLabel(total) })}
           </h2>
           {tab === 'changes' && words && (
             <div className="mt-2.5 max-w-[62ch] text-mid">
@@ -128,7 +131,7 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
           {tab === 'changes' && onExplain && unexplained && parts.length > 0 && (
             <button type="button" className="btn mt-3" disabled={explaining} title={explainHint} onClick={onExplain}>
               <Icon name="wand" size={15} />
-              {explaining ? 'Explaining…' : 'Explain in plain words'}
+              {explaining ? tr('Explaining…') : tr('Explain in plain words')}
             </button>
           )}
         </header>
@@ -156,7 +159,7 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
                       {id !== null && parts.length > 1 && !kept && (
                         <div className="flex justify-end px-4 pb-2">
                           <button type="button" className="chip text-sm" aria-pressed={out} onClick={() => toggle(id)}>
-                            {out ? 'Put this part back' : 'Leave this part out'}
+                            {out ? tr('Put this part back') : tr('Leave this part out')}
                           </button>
                         </div>
                       )}
@@ -166,16 +169,16 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
                 })}
               </figure>
             ))}
-            {!files.length && <p className="px-6 text-muted">The files now match how they were before this reply.</p>}
+            {!files.length && <p className="px-6 text-muted">{tr('The files now match how they were before this reply.')}</p>}
           </>
         ) : (
           <div className="grid gap-3 px-6 pb-5">
-            <p className={check?.state === 'passed' ? 'text-good' : check?.state === 'failed' ? 'text-bad' : 'text-mid'}>{CHECK_TEXT[check?.state ?? 'idle']}</p>
+            <p className={check?.state === 'passed' ? 'text-good' : check?.state === 'failed' ? 'text-bad' : 'text-mid'}>{tr(CHECK_TEXT[check?.state ?? 'idle'])}</p>
             {check?.command && <p className="font-mono text-[13px] break-words text-muted">{check.command}</p>}
             {check?.detail && <pre className="overflow-x-auto rounded-lg bg-canvas p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{check.detail}</pre>}
             {onCheck && check && (
               <button type="button" className="btn justify-self-start" disabled={checking} onClick={onCheck}>
-                {checking ? 'Running…' : 'Run the check'}
+                {checking ? tr('Running…') : tr('Run the check')}
               </button>
             )}
           </div>
@@ -185,14 +188,17 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
       <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-6 py-3.5">
         {!kept && (
           <button type="button" className="btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90" disabled={checking} onClick={keep}>
-            {leftOut.size ? 'Keep the rest' : 'Keep the change'}
+            {leftOut.size ? tr('Keep the rest') : tr('Keep the change')}
           </button>
         )}
         <button type="button" className="btn" disabled={checking} onClick={onUndo}>
-          Undo it
+          {tr('Undo it')}
         </button>
         <p className="min-w-40 flex-1 text-sm text-muted">
-          {kept ? 'You kept this change. ' : ''}Undo puts {names.length === 1 ? names[0].split('/').pop() : 'these files'} back to how {names.length === 1 ? 'it was' : 'they were'} before this reply.
+          {kept && `${tr('You kept this change.')} `}
+          {names.length === 1
+            ? tr('Undo puts {file} back to how it was before this reply.', { file: names[0].split('/').pop() })
+            : tr('Undo puts these files back to how they were before this reply.')}
         </p>
       </footer>
     </section>

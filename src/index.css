@@ -365,3 +365,6 @@
   box-shadow: 0 12px 32px rgb(0 0 0 / .3);
 }
 .studio-sidebar { background: var(--sidebar); }
+
+/* The app's own fonts have no Russian letters; one font for everything looks better than two mixed in a line. */
+:root:lang(ru) :is(body, .display, .font-sans, .font-display) { font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }

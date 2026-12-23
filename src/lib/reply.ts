@@ -1,5 +1,6 @@
 // Reads a model's reply: the parts the chat draws differently, and how a task ended.
 import type { Message, Thread } from '../types';
+import { msg, tr, trn } from './i18n.ts';
 
 /** Reasoning and tool blocks, and fenced code. Unclosed blocks run to the end, so streaming renders correctly. */
 const BLOCK = /<(think|thinking|tool|tool_call)>([\s\S]*?)(?:<\/\1>|$)|```([^\n`]*)\n([\s\S]*?)(?:```|$)/g;
@@ -46,8 +47,8 @@ export interface Outcome {
 }
 
 const CHECK: Partial<Record<NonNullable<Checkpoint['check']>['state'], string>> = {
-  passed: 'project check passed',
-  failed: 'project check failed',
+  passed: msg('project check passed'),
+  failed: msg('project check failed'),
 };
 
 /** True while a change is neither kept nor undone. */
@@ -56,17 +57,17 @@ export const needsReview = (cp?: Checkpoint): cp is Checkpoint => Boolean(cp && 
 /** One line on how a task ended, from its last reply. A task only waits for a review while its status says so. */
 export function outcome(messages: Message[], status: Thread['status'] = 'review'): Outcome {
   const last = [...messages].reverse().find((m) => m.from === 'agent');
-  if (!last) return { text: 'Not started' };
+  if (!last) return { text: tr('Not started') };
   const cp = last.checkpoint;
-  if (cp?.reverted) return { text: 'The change was undone' };
+  if (cp?.reverted) return { text: tr('The change was undone') };
   if (cp) {
     const waiting = needsReview(cp) && status === 'review';
-    const parts = [`${cp.filesCount} file${cp.filesCount === 1 ? '' : 's'} changed`, cp.check && CHECK[cp.check.state], cp.kept ? 'kept' : waiting && 'waiting for your review'];
+    const parts = [trn(cp.filesCount, '{n} file changed', '{n} files changed'), cp.check && tr(CHECK[cp.check.state] ?? ''), cp.kept ? tr('kept') : waiting && tr('waiting for your review')];
     return { text: parts.filter(Boolean).join(', '), review: waiting ? { messageId: last.id, checkpoint: cp } : undefined };
   }
-  if (last.error) return { text: last.text === 'Stopped.' ? 'You stopped it' : 'Stopped with an error' };
+  if (last.error) return { text: last.text === 'Stopped.' ? tr('You stopped it') : tr('Stopped with an error') };
   const words = closingWords(last.text).split('\n').find((l) => l.trim()) ?? '';
-  return { text: words.replace(/^[#>\-*\s]+/, '').replace(/[*_`]+/g, '').trim().slice(0, 140) || (last.text.trim() ? 'Ended without a closing message' : 'Stopped before it answered') };
+  return { text: words.replace(/^[#>\-*\s]+/, '').replace(/[*_`]+/g, '').trim().slice(0, 140) || (last.text.trim() ? tr('Ended without a closing message') : tr('Stopped before it answered')) };
 }
 
 /** The tasks to offer on the home screen: those waiting for a review first, then the newest. */

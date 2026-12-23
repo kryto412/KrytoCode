@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { formatAuthError, signOut, useAuthState } from '../lib/auth';
 import Avatar, { usePhotoUpload } from './Avatar';
 import Icon from './Icon';
+import { tr } from '../lib/i18n';
 
 // Photos picked before they were saved to the account. Nothing shows them now, so offer to delete.
 const OLD_PHOTO_KEY = 'kryto.avatar';
@@ -23,7 +24,7 @@ export default function AccountMenu({ onSettings }: { onSettings: (tab?: string)
   const [failed, setFailed] = useState('');
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const name = auth.displayName ?? 'Local Guest';
+  const name = auth.displayName ?? tr('Local Guest');
   const error = photo.error || failed;
   const [oldPhoto, setOldPhoto] = useState(readOldPhoto);
 
@@ -93,7 +94,7 @@ export default function AccountMenu({ onSettings }: { onSettings: (tab?: string)
       }}
     >
       {photo.input}
-      <button ref={trigger} type="button" className="menu-item min-h-11" aria-label={`Account: ${name}`} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+      <button ref={trigger} type="button" className="menu-item min-h-11" aria-label={tr('Account: {name}', { name })} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
         <Avatar auth={auth} />
         <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
         <span className="text-muted">
@@ -106,17 +107,17 @@ export default function AccountMenu({ onSettings }: { onSettings: (tab?: string)
           {auth.user ? (
             <>
               <button type="button" className="menu-item aria-disabled:opacity-50" aria-disabled={photo.busy} onClick={keepFocus(photo.pick)}>
-                <Icon name="user" /> {photo.busy ? 'Saving…' : auth.photo ? 'Change photo' : 'Upload photo'}
+                <Icon name="user" /> {photo.busy ? tr('Saving…') : auth.photo ? tr('Change photo') : tr('Upload photo')}
               </button>
               {auth.photo && (
                 <button type="button" className="menu-item aria-disabled:opacity-50" aria-disabled={photo.busy} onClick={keepFocus(photo.remove)}>
-                  <Icon name="trash" /> Remove photo
+                  <Icon name="trash" /> {tr('Remove photo')}
                 </button>
               )}
             </>
           ) : (
             <button type="button" className="menu-item" onClick={() => go('Account')}>
-              <Icon name="user" /> Sign in to add a photo
+              <Icon name="user" /> {tr('Sign in to add a photo')}
             </button>
           )}
           {oldPhoto && (
@@ -128,11 +129,11 @@ export default function AccountMenu({ onSettings }: { onSettings: (tab?: string)
                 setOldPhoto('');
               })}
             >
-              <img src={oldPhoto} alt="" className="size-4 rounded-full object-cover" /> Delete old local photo
+              <img src={oldPhoto} alt="" className="size-4 rounded-full object-cover" /> {tr('Delete old local photo')}
             </button>
           )}
-          <button type="button" className="menu-item" title="Settings (Ctrl+,)" onClick={() => go()}>
-            <Icon name="gear" /> Settings
+          <button type="button" className="menu-item" title={tr('Settings (Ctrl+,)')} onClick={() => go()}>
+            <Icon name="gear" /> {tr('Settings')}
           </button>
           {auth.user && (
             <button type="button" className="menu-item" onClick={keepFocus(() => {
@@ -142,7 +143,7 @@ export default function AccountMenu({ onSettings }: { onSettings: (tab?: string)
                 setOpen(true);
               });
             })}>
-              <Icon name="arrowRight" /> Sign out
+              <Icon name="arrowRight" /> {tr('Sign out')}
             </button>
           )}
           {error && (

@@ -409,6 +409,8 @@ export interface QuickAskPayload {
 }
 
 export interface KrytoCodeApi {
+  /** The first language in the Windows settings, such as "uz-Latn-UZ". */
+  systemLanguage: string;
   config: {
     get(): Promise<ConfigView>;
     setAgent(agentId: string, patch: Partial<AgentConfig>): Promise<ConfigView>;

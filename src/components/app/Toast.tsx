@@ -1,4 +1,5 @@
 import type { ToastState } from '../../hooks/useToast';
+import { tr } from '../../lib/i18n';
 
 /** The status pill in the header, with an optional action and Undo. */
 export default function Toast({ toast, onDone }: { toast: ToastState; onDone: () => void }) {
@@ -26,7 +27,7 @@ export default function Toast({ toast, onDone }: { toast: ToastState; onDone: ()
           }}
           className="font-medium text-ink underline underline-offset-2 hover:opacity-80"
         >
-          Undo
+          {tr('Undo')}
         </button>
       )}
     </div>

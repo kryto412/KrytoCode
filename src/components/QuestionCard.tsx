@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { QuestionRequest } from '../types/ipc';
 import Icon from './Icon';
+import { tr } from '../lib/i18n';
 
 interface Props {
   request: QuestionRequest;
@@ -113,7 +114,7 @@ export default function QuestionCard({ request, queued, onAnswer }: Props) {
   });
 
   return (
-    <section role="alertdialog" aria-label="Question from the agent" className="animate-pop mb-2 overflow-hidden rounded-xl border border-line-strong bg-raised">
+    <section role="alertdialog" aria-label={tr('Question from the agent')} className="animate-pop mb-2 overflow-hidden rounded-xl border border-line-strong bg-raised">
       <header className="flex items-center gap-1 overflow-x-auto px-3 pt-2 text-xs">
         {questions.length > 1 &&
           questions.map((item, i) => (
@@ -133,10 +134,10 @@ export default function QuestionCard({ request, queued, onAnswer }: Props) {
             onClick={() => go(questions.length)}
             className={`rounded-md px-2 py-0.5 transition-colors duration-150 ${reviewing ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink'}`}
           >
-            Review
+            {tr('Review')}
           </button>
         )}
-        <span className="ml-auto shrink-0 text-muted">{queued ? `${queued} more waiting` : ''}</span>
+        <span className="ml-auto shrink-0 text-muted">{queued ? tr('{queued} more waiting', { queued }) : ''}</span>
       </header>
 
       {q ? (
@@ -180,7 +181,7 @@ export default function QuestionCard({ request, queued, onAnswer }: Props) {
                   ref={otherRef}
                   type="text"
                   value={other[step]}
-                  placeholder="Other…"
+                  placeholder={tr('Other…')}
                   onFocus={() => setCursor(otherIndex)}
                   onChange={(e) => {
                     const text = e.target.value;
@@ -195,12 +196,12 @@ export default function QuestionCard({ request, queued, onAnswer }: Props) {
         </div>
       ) : (
         <div className="px-3 py-2">
-          <p className="mb-2 text-sm font-medium text-ink">Review your answers</p>
+          <p className="mb-2 text-sm font-medium text-ink">{tr('Review your answers')}</p>
           <ul className="flex flex-col gap-1.5 text-[13px]">
             {questions.map((item, i) => (
               <li key={i}>
                 <span className="text-muted">{item.question}</span>
-                <span className="block text-ink">{answered(i) ? finalAnswers()[i].join(', ') : <em className="text-muted">Not answered</em>}</span>
+                <span className="block text-ink">{answered(i) ? finalAnswers()[i].join(', ') : <em className="text-muted">{tr('Not answered')}</em>}</span>
               </li>
             ))}
           </ul>
@@ -208,10 +209,10 @@ export default function QuestionCard({ request, queued, onAnswer }: Props) {
       )}
 
       <footer className="flex items-center justify-between gap-2 px-3 pb-2">
-        <span className="text-[11px] text-muted">1-{q ? q.options.length + 1 : questions.length} pick · ↑↓ move · Enter confirm · Esc skip</span>
+        <span className="text-[11px] text-muted">{tr('1-{last} pick · ↑↓ move · Enter confirm · Esc skip', { last: q ? q.options.length + 1 : questions.length })}</span>
         <span className="flex items-center gap-2">
           <button type="button" className="chip text-xs" onClick={() => onAnswer(null)}>
-            Skip
+            {tr('Skip')}
           </button>
           {reviewing || questions.length === 1 ? (
             <button
@@ -220,11 +221,11 @@ export default function QuestionCard({ request, queued, onAnswer }: Props) {
               className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-accent-ink transition-opacity duration-150 hover:opacity-90 disabled:opacity-40"
               onClick={() => onAnswer(finalAnswers())}
             >
-              Submit
+              {tr('Submit')}
             </button>
           ) : (
             <button type="button" className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-accent-ink transition-opacity duration-150 hover:opacity-90" onClick={next}>
-              Next
+              {tr('Next')}
             </button>
           )}
         </span>

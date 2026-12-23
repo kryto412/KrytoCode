@@ -1,9 +1,10 @@
-import { EXPLAIN_SYSTEM, explainRequest, partKey, readExplanations } from '../lib/explain';
+import { explainSystem, explainRequest, partKey, readExplanations } from '../lib/explain';
 import { errorMessage, platform } from '../lib/platform';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { CheckpointDiff, DiffHunk, FileHunks, VerifyResult } from '../types/ipc';
 import type { Message, Model, Thread } from '../types';
 import type { ToastState } from './useToast';
+import { answerIn, tr, trn } from '../lib/i18n';
 
 export type ReviewState = { workspaceDir: string; diff: CheckpointDiff; hunks?: FileHunks[]; threadId: string | null };
 
@@ -26,7 +27,7 @@ export function projectCheckStatus(result: VerifyResult | null): CheckpointCheck
   return {
     state: result.ok ? 'passed' : 'failed',
     command: result.command,
-    detail: result.ok ? undefined : [`Exit code ${result.exitCode}`, ...result.errors.slice(0, 4)].join('\n').slice(0, 600),
+    detail: result.ok ? undefined : [tr('Exit code {code}', { code: result.exitCode }), ...result.errors.slice(0, 4)].join('\n').slice(0, 600),
   };
 }
 
@@ -63,7 +64,7 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
         patch(threadId, messageId, (m) => m.checkpoint ? { ...m, checkpoint: { ...m.checkpoint, reverted: true } } : m);
         setStatus(threadId, 'done');
       }
-      setToast({ text: `Undone: ${res.restoredCount} file${res.restoredCount === 1 ? ' is' : 's are'} back to how ${res.restoredCount === 1 ? 'it was' : 'they were'}` });
+      setToast({ text: trn(res.restoredCount, 'Undone: {n} file is back to how it was', 'Undone: {n} files are back to how they were') });
     } catch (error) {
       setToast({ text: error instanceof Error ? error.message : String(error) });
     } finally {
@@ -86,7 +87,7 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
           : m);
         setStatus(threadId, 'done');
       }
-      setToast({ text: removed ? `Kept, without the ${removed === 1 ? 'part' : `${removed} parts`} you left out` : 'Kept the change' });
+      setToast({ text: removed ? trn(removed, 'Kept, without the part you left out', 'Kept, without the {n} parts you left out') : tr('Kept the change') });
     } catch (error) {
       setToast({ text: error instanceof Error ? error.message : String(error) });
     } finally {
@@ -103,13 +104,13 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
     try {
       let answer = '';
       await platform.chat(
-        { provider: model.provider, modelId: model.modelId, system: EXPLAIN_SYSTEM, messages: [{ role: 'user', content: explainRequest(parts) }] },
+        { provider: model.provider, modelId: model.modelId, system: explainSystem(answerIn()), messages: [{ role: 'user', content: explainRequest(parts) }] },
         (text) => (answer += text),
         AbortSignal.timeout(180_000),
       );
       const words = readExplanations(answer, parts.length);
       const found = Object.fromEntries(parts.flatMap((part, i) => (words[i] ? [[partKey(part), words[i]]] : [])));
-      if (!Object.keys(found).length) throw new Error(`${model.name} did not explain the change. Try again, or choose another model.`);
+      if (!Object.keys(found).length) throw new Error(tr('{name} did not explain the change. Try again, or choose another model.', { name: model.name }));
       patch(threadId, messageId, (m) => (m.checkpoint ? { ...m, checkpoint: { ...m.checkpoint, explained: { ...m.checkpoint.explained, ...found } } } : m));
     } catch (error) {
       setToast({ text: errorMessage(error) });
@@ -131,7 +132,7 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
     try {
       const result = await verifier.run(workspaceDir);
       update(projectCheckStatus(result));
-      if (result.skipped) setToast({ text: 'Set a check command under Add files, Verify until green.' });
+      if (result.skipped) setToast({ text: tr('Set a check command under Add files, Verify until green.') });
     } catch (error) {
       update({ state: 'unavailable', detail: error instanceof Error ? error.message : String(error) });
     } finally {

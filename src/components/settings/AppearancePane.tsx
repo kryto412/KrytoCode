@@ -1,4 +1,5 @@
 import type { Prefs, ThemeId } from '../../types';
+import { LANGUAGES, tr, type Language } from '../../lib/i18n';
 import Select from '../Select';
 import Switch from '../Switch';
 import type { PaneProps } from './SettingsModal';
@@ -27,6 +28,17 @@ export default function AppearancePane({ prefs, onPrefs }: PaneProps) {
 
   return (
     <div className="grid gap-5">
+      <div className="grid gap-2">
+        <span className="font-medium">{tr('Language')}</span>
+        <Select
+          label={tr('Language')}
+          className="w-64"
+          value={prefs.language ?? 'system'}
+          onChange={(v) => set('language', v === 'system' ? undefined : (v as Language))}
+          options={[{ value: 'system', label: tr('Same as Windows') }, ...LANGUAGES.map((l) => ({ value: l.id as string, label: l.name }))]}
+        />
+        <p className="text-sm text-muted">{tr('Settings and some error messages are still in English.')}</p>
+      </div>
       <fieldset>
         <legend className="mb-2 font-medium">Theme</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

@@ -2,6 +2,7 @@
 // this file decides which vendor a model belongs to and what to call it.
 import type { LlmProvider } from './llm';
 import type { Tier } from '../types';
+import { msg } from './i18n.ts';
 
 export type BrandId =
   | 'google' | 'anthropic' | 'openai' | 'openrouter' | 'groq' | 'mistral' | 'nvidia' | 'deepseek' | 'xai'
@@ -82,4 +83,4 @@ export function brandOf(provider: LlmProvider, modelId = ''): Brand {
 export const cleanName = (name: string): string => name.replace(/\s+·\s+\S+$/, '').trim();
 
 /** The word on the small tag beside a model: what it costs you, in the plainest terms. */
-export const TIER_LABEL: Record<Tier, string> = { free: 'Free', local: 'On-device', paid: 'Paid' };
+export const TIER_LABEL: Record<Tier, string> = { free: msg('Free'), local: msg('On-device'), paid: msg('Paid') };

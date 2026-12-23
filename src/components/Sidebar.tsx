@@ -5,6 +5,7 @@ import { projectOf } from '../lib/workspace';
 import type { Thread } from '../types';
 import AccountMenu from './AccountMenu';
 import Icon from './Icon';
+import { tr } from '../lib/i18n';
 
 interface Props {
   open: boolean;
@@ -66,7 +67,7 @@ export default function Sidebar({ open, threads, activeId, needsYouId, workingId
       {/* The width collapses while the inner column keeps its fixed 240px size, so text never squishes mid-motion. */}
       <aside
         inert={!open}
-        aria-label="Sidebar"
+        aria-label={tr('Sidebar')}
         className={`fixed inset-y-0 left-0 z-40 shrink-0 overflow-hidden transition-[width,opacity,transform] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:static ${
           open ? 'w-[256px] translate-x-0 opacity-100' : 'pointer-events-none w-[256px] -translate-x-full opacity-0 md:w-0 md:-translate-x-4'
         }`}
@@ -78,25 +79,25 @@ export default function Sidebar({ open, threads, activeId, needsYouId, workingId
           <span className="display pl-2 text-[12.5px]" translate="no">
             KrytoCode
           </span>
-          <button type="button" className="icon-btn" aria-label="Close sidebar" title="Close sidebar (Ctrl+B)" onClick={onClose}>
+          <button type="button" className="icon-btn" aria-label={tr('Close sidebar')} title={tr('Close sidebar (Ctrl+B)')} onClick={onClose}>
             <Icon name="panel" />
           </button>
         </div>
 
-        <nav aria-label="Primary" className="grid gap-0.5 px-2">
+        <nav aria-label={tr('Primary')} className="grid gap-0.5 px-2">
           <button type="button" className="menu-item font-medium" onClick={onNew}>
-            <Icon name="plus" /> New task
+            <Icon name="plus" /> {tr('New task')}
           </button>
           <button type="button" className="menu-item text-muted" aria-expanded={searching} onClick={() => onSearching(!searching)}>
-            <Icon name="search" /> Search
+            <Icon name="search" /> {tr('Search')}
           </button>
           {searching && (
             <SearchField
               ref={input}
               className="search-wide"
               size="md"
-              aria-label="Search conversations"
-              placeholder="Search titles and messages…"
+              aria-label={tr('Search conversations')}
+              placeholder={tr('Search titles and messages…')}
               value={query}
               onValueChange={setQuery}
               onKeyDown={(e) => e.key === 'Escape' && onSearching(false)}
@@ -104,10 +105,10 @@ export default function Sidebar({ open, threads, activeId, needsYouId, workingId
           )}
           {onAutomations && (
             <button type="button" className="menu-item text-muted" onClick={onAutomations}>
-              <Icon name="clock" /> Automations
+              <Icon name="clock" /> {tr('Automations')}
               {checkFailing && (
                 <span className="ml-auto flex items-center gap-2 text-sm text-mid">
-                  Check failed <span aria-hidden="true" className="size-2 rounded-full bg-turn" />
+                  {tr('Check failed')} <span aria-hidden="true" className="size-2 rounded-full bg-turn" />
                 </span>
               )}
             </button>
@@ -142,7 +143,7 @@ export default function Sidebar({ open, threads, activeId, needsYouId, workingId
                         <span
                           role="button"
                           tabIndex={0}
-                          aria-label={kidsClosed ? 'Show forks' : 'Hide forks'}
+                          aria-label={kidsClosed ? tr('Show forks') : tr('Hide forks')}
                           aria-expanded={!kidsClosed}
                           className="grid shrink-0 place-items-center text-muted hover:text-ink"
                           onClick={(e) => {
@@ -163,15 +164,15 @@ export default function Sidebar({ open, threads, activeId, needsYouId, workingId
                       )}
                       <span className="ml-auto flex shrink-0 items-center gap-2">
                         {t.worktree && (
-                          <span title={`Worktree: ${t.worktree.branch}`} className="flex max-w-20 items-center gap-1 text-[11px] text-good">
+                          <span title={tr('Worktree: {branch}', { branch: t.worktree.branch })} className="flex max-w-20 items-center gap-1 text-[11px] text-good">
                             <Icon name="branch" size={11} />
                             <span className="truncate">{t.worktree.branch.split('/').pop()}</span>
                           </span>
                         )}
                         {t.id === needsYouId || (t.status === 'review' && t.id !== workingId) ? (
-                          <span role="img" aria-label="Your turn" title="Your turn" className="size-2 rounded-full bg-turn" />
+                          <span role="img" aria-label={tr('Your turn')} title={tr('Your turn')} className="size-2 rounded-full bg-turn" />
                         ) : (
-                          t.id === workingId && <span role="img" aria-label="Working" title="Working" className="spinner" />
+                          t.id === workingId && <span role="img" aria-label={tr('Working')} title={tr('Working')} className="spinner" />
                         )}
                       </span>
                     </button>
@@ -192,12 +193,12 @@ export default function Sidebar({ open, threads, activeId, needsYouId, workingId
               </section>
             );
           })}
-          {!shown.length && <p className="px-2 text-muted">{threads.length ? 'No tasks match.' : 'Your tasks will be listed here.'}</p>}
+          {!shown.length && <p className="px-2 text-muted">{threads.length ? tr('No tasks match.') : tr('Your tasks will be listed here.')}</p>}
         </div>
 
         <div className="flex items-center pr-2">
           <div className="min-w-0 flex-1"><AccountMenu onSettings={onSettings} /></div>
-          <button type="button" className="icon-btn" aria-label="Settings" title="Settings (Ctrl+,)" onClick={() => onSettings()}>
+          <button type="button" className="icon-btn" aria-label={tr('Settings')} title={tr('Settings (Ctrl+,)')} onClick={() => onSettings()}>
             <Icon name="gear" />
           </button>
         </div>

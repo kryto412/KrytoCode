@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CheckCommand } from '../../types/ipc';
+import { tr } from '../../lib/i18n';
 
 /** Shows the command "Verify until green" runs for this project, and lets the user replace it. */
 export default function CheckCommandField({ workspaceDir }: { workspaceDir: string }) {
@@ -41,7 +42,7 @@ export default function CheckCommandField({ workspaceDir }: { workspaceDir: stri
   return (
     <div className="grid gap-1 pb-2 text-xs">
       <label className="grid gap-1">
-        <span className="text-muted">Check command</span>
+        <span className="text-muted">{tr('Check command')}</span>
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -52,19 +53,19 @@ export default function CheckCommandField({ workspaceDir }: { workspaceDir: stri
               void save(draft);
             }
           }}
-          placeholder="None found. Type one, such as npm test"
-          aria-label="Check command"
+          placeholder={tr('None found. Type one, such as npm test')}
+          aria-label={tr('Check command')}
           spellCheck={false}
           className="field font-mono text-xs"
         />
       </label>
       <span className="flex items-center justify-between gap-2 text-muted">
         <span className="min-w-0 truncate" title={check?.reason}>
-          {check ? (check.source === 'custom' ? 'Set for this project' : `Found in ${check.reason}`) : 'Nothing found; verify is skipped'}
+          {check ? (check.source === 'custom' ? tr('Set for this project') : tr('Found in {place}', { place: check.reason })) : tr('Nothing found; verify is skipped')}
         </span>
         {check?.source === 'custom' && (
           <button type="button" className="chip text-xs" onClick={() => void save('')}>
-            Detect again
+            {tr('Detect again')}
           </button>
         )}
       </span>

@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from 'react';
 import Icon from '../Icon';
 import type { Thread } from '../../types';
+import { tr } from '../../lib/i18n';
 
 type Props = {
   streamRef: RefObject<HTMLDivElement | null>;
@@ -18,25 +19,25 @@ type Props = {
 /** The scrolling conversation log, with the heading of an empty one. */
 export default function ConversationStream({ streamRef, docked, forkedFrom, onJumpToParent, heading, hiddenCount, onShowEarlier, children }: Props) {
   return (
-    <div ref={streamRef} role="log" aria-label="Conversation" className={docked ? 'flex min-h-0 flex-[1_1_0] flex-col overflow-y-auto' : 'shrink-0 pt-[clamp(0.5rem,7vh,4rem)]'}>
+    <div ref={streamRef} role="log" aria-label={tr('Conversation')} className={docked ? 'flex min-h-0 flex-[1_1_0] flex-col overflow-y-auto' : 'shrink-0 pt-[clamp(0.5rem,7vh,4rem)]'}>
       <div className={`mx-auto flex w-full flex-col ${docked ? 'max-w-[45rem] gap-5 py-4' : 'max-w-[47.5rem] gap-3 pb-6'}`}>
         {forkedFrom && (
           <div className="flex items-center justify-center">
             <button
               type="button"
               onClick={() => onJumpToParent(forkedFrom.id)}
-              title="Jump to parent thread"
+              title={tr('Jump to parent thread')}
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-sidebar px-3 py-1 text-xs text-muted hover:bg-raised hover:text-ink"
             >
               <Icon name="branch" size={12} />
-              <span>Forked from {forkedFrom.title}</span>
+              <span>{tr('Forked from {title}', { title: forkedFrom.title })}</span>
             </button>
           </div>
         )}
         {heading !== undefined && <h1 className="text-[2.75rem] leading-[1.1] font-semibold tracking-[-0.025em] text-balance">{heading}</h1>}
         {hiddenCount > 0 && (
           <button type="button" className="chip mx-auto text-xs" onClick={onShowEarlier}>
-            Show earlier messages ({hiddenCount})
+            {tr('Show earlier messages ({hiddenCount})', { hiddenCount })}
           </button>
         )}
         {children}

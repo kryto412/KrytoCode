@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { brandOf, TIER_LABEL, type BrandId } from '../lib/brand';
 import type { LlmProvider } from '../lib/llm';
 import type { Tier } from '../types';
+import { tr } from '../lib/i18n';
 
 /** Original 24x24 marks, one per vendor. They take their colour from `--b` of the surrounding `.brand-*`. */
 const MARKS: Record<BrandId, ReactNode> = {
@@ -106,7 +107,7 @@ export function TierTag({ tier, className = '' }: { tier: Tier; className?: stri
           <path d="M12 1.5c.8 6.2 4.3 9.7 10.5 10.5-6.2.8-9.7 4.3-10.5 10.5C11.2 16.3 7.7 12.8 1.5 12 7.7 11.2 11.2 7.7 12 1.5z" fill="currentColor" />
         </svg>
       )}
-      {TIER_LABEL[tier]}
+      {tr(TIER_LABEL[tier])}
     </span>
   );
 }

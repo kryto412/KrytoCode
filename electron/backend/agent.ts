@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { ToolSpec, ToolUse } from '../../src/lib/llm.js';
 import type { AgentPermission, ApprovalRequest, AskQuestion } from '../../src/types/ipc.js';
 import type { McpTool } from './mcp.js';
+import { buildHunks } from './hunks.js';
 import { killTree, OWN_GROUP } from './killTree.js';
 import { atomicWriteFileSync } from './store.js';
 
@@ -60,8 +61,8 @@ export function parseQuestions(raw: string | undefined): AskQuestion[] {
 export const TOOLS_PROMPT = `
 You can work directly in the user's project. To use a tool, write a block like this and then stop and wait for the result:
 
-<tool_call name="read_file">
-<path>src/App.tsx</path>
+<tool_call name="search">
+<pattern>text to look for</pattern>
 </tool_call>
 
 Tools (paths are relative to the project root):
@@ -74,9 +75,11 @@ Tools (paths are relative to the project root):
 - ask_user: <questions>, a JSON array of up to 4 questions: [{"question":"Which library?","header":"Library","multiSelect":false,"options":[{"label":"A (Recommended)","description":"why"},{"label":"B","description":"why"}]}]. Each has 2-4 options; the user can also type their own answer. Use it when a decision is genuinely the user's to make; put your recommendation first. Returns the answers.
 
 Rules:
+- Find what you need yourself with these tools. Never ask the user for a file or a path.
 - Read a file before editing it. Prefer edit_file over write_file for existing files.
 - Put tag values on their own lines exactly as they should appear; do not escape them.
-- After the tool results arrive, continue. When the task is done, reply normally with no tool_call block and summarise what you changed.`;
+- After the tool results arrive, continue. When the task is done, reply normally with no tool_call block and summarise what you changed.
+- Say that tests pass only if you ran them and saw them pass. Otherwise say they were not run.`;
 
 const str = (description: string) => ({ type: 'string', description });
 const int = (description: string) => ({ type: 'integer', description });
@@ -146,7 +149,8 @@ export const TOOL_SPECS: ToolSpec[] = [
 export const NATIVE_TOOLS_PROMPT = `
 You can work directly in the user's project with the tools provided (paths are relative to the project root).
 Read a file before editing it, and prefer edit_file over write_file for existing files.
-When the task is done, reply normally without calling a tool and summarise what you changed.`;
+When the task is done, reply normally without calling a tool and summarise what you changed.
+Say that tests pass only if you ran them and saw them pass. Otherwise say they were not run.`;
 
 /** A native tool call in the shape runTool takes: every argument as text, as the tag protocol gives them. */
 export function fromToolUse(use: ToolUse): ToolCall {
@@ -230,16 +234,20 @@ export function mcpArguments(tool: McpTool, args: Record<string, string>): Recor
   return out;
 }
 
+/** Tools whose own name small models use as the tag. `search` is left out: it is also an HTML element. */
+const BARE_TOOLS = ['read_file', 'list_files', 'edit_file', 'write_file', 'run_command', 'ask_user'];
+const CALL = new RegExp(`<(?:tool_call\\s+name="([A-Za-z0-9_-]+)"\\s*|(${BARE_TOOLS.join('|')}))>([\\s\\S]*?)</(?:tool_call|\\2)>`, 'g');
+
 /** Parses every complete tool_call block in a reply. */
 export function parseToolCalls(text: string): ToolCall[] {
   const calls: ToolCall[] = [];
-  for (const m of text.matchAll(/<tool_call\s+name="([A-Za-z0-9_-]+)"\s*>([\s\S]*?)<\/tool_call>/g)) {
+  for (const m of text.matchAll(CALL)) {
     const args: Record<string, string> = {};
-    for (const a of m[2].matchAll(/<([a-z_]+)>([\s\S]*?)<\/\1>/g)) {
+    for (const a of m[3].matchAll(/<([a-z_]+)>([\s\S]*?)<\/\1>/g)) {
       // One leading and one trailing newline belong to the tag layout, not the value.
       args[a[1]] = a[2].replace(/^\r?\n/, '').replace(/\r?\n$/, '');
     }
-    calls.push({ name: m[1], args });
+    calls.push({ name: m[1] ?? m[2], args });
   }
   return calls;
 }
@@ -247,9 +255,10 @@ export function parseToolCalls(text: string): ToolCall[] {
 /** Hides tool_call blocks from the streamed text while passing everything else through promptly. */
 export class ToolTagFilter {
   private buffer = '';
-  private inside = false;
+  /** The tag that opened the block being hidden. */
+  private inside = '';
   private thinking = false;
-  private static readonly OPEN = '<tool_call';
+  private static readonly OPEN = ['<tool_call', ...BARE_TOOLS.map((name) => `<${name}>`)];
   private static readonly CLOSE = '</tool_call>';
 
   constructor(private readonly emit: (text: string) => void) {}
@@ -258,10 +267,10 @@ export class ToolTagFilter {
     this.buffer += chunk;
     for (;;) {
       if (this.inside) {
-        const end = this.buffer.indexOf(ToolTagFilter.CLOSE);
-        if (end < 0) return;
-        this.buffer = this.buffer.slice(end + ToolTagFilter.CLOSE.length);
-        this.inside = false;
+        const close = first(this.buffer, [ToolTagFilter.CLOSE, this.inside.replace('<', '</')]);
+        if (!close) return;
+        this.buffer = this.buffer.slice(close.at + close.tag.length);
+        this.inside = '';
         continue;
       }
       if (this.thinking) {
@@ -274,7 +283,8 @@ export class ToolTagFilter {
         this.thinking = false;
         continue;
       }
-      const start = this.buffer.indexOf(ToolTagFilter.OPEN);
+      const open = first(this.buffer, ToolTagFilter.OPEN);
+      const start = open?.at ?? -1;
       const think = this.buffer.indexOf('<think>');
       if (think >= 0 && (start < 0 || think < start)) {
         const upTo = think + '<think>'.length;
@@ -283,14 +293,14 @@ export class ToolTagFilter {
         this.thinking = true;
         continue;
       }
-      if (start >= 0) {
+      if (open) {
         if (start) this.emit(this.buffer.slice(0, start));
         this.buffer = this.buffer.slice(start);
-        this.inside = true;
+        this.inside = open.tag;
         continue;
       }
       // Keep back a tail that could be the start of either tag.
-      const keep = Math.max(tailOf(this.buffer, ToolTagFilter.OPEN), tailOf(this.buffer, '<think>'));
+      const keep = Math.max(...ToolTagFilter.OPEN.map((tag) => tailOf(this.buffer, tag)), tailOf(this.buffer, '<think>'));
       const out = this.buffer.slice(0, this.buffer.length - keep);
       if (out) this.emit(out);
       this.buffer = this.buffer.slice(this.buffer.length - keep);
@@ -299,11 +309,22 @@ export class ToolTagFilter {
   }
 
   flush(): void {
-    if (!this.inside && this.buffer) this.emit(this.buffer);
+    // A cut-off call stays hidden; a tool name that never closes was only text.
+    if (this.inside !== '<tool_call' && this.buffer) this.emit(this.buffer);
     this.buffer = '';
-    this.inside = false;
+    this.inside = '';
     this.thinking = false;
   }
+}
+
+/** The earliest of `tags` in `text`. */
+function first(text: string, tags: string[]): { at: number; tag: string } | undefined {
+  let found: { at: number; tag: string } | undefined;
+  for (const tag of tags) {
+    const at = text.indexOf(tag);
+    if (at >= 0 && (!found || at < found.at)) found = { at, tag };
+  }
+  return found;
 }
 
 /** Length of the longest tail of `text` that could be the start of `tag`. */
@@ -339,6 +360,21 @@ function listFiles(root: string, dir: string, depth: number, out: string[]): voi
     out.push(e.isDirectory() ? `${rel}/` : rel);
     if (e.isDirectory() && depth > 1) listFiles(root, path.join(dir, e.name), depth - 1, out);
   }
+}
+
+const MAX_TREE_CHARS = 4_000;
+
+/** The project's files for the system prompt, so a small model does not guess paths. */
+export function projectFiles(root: string): string {
+  const files: string[] = [];
+  listFiles(root, root, 2, files);
+  if (!files.length) return '\nThe project folder is empty.';
+  let text = '';
+  for (const file of files) {
+    if (text.length + file.length > MAX_TREE_CHARS) return `\nFiles in this project:${text}\n(and more; use list_files)`;
+    text += `\n${file}`;
+  }
+  return `\nFiles in this project:${text}${files.length >= 300 ? '\n(and more; use list_files)' : ''}`;
 }
 
 function searchFiles(root: string, dir: string, needle: string, out: string[], seen = { files: 0 }): void {
@@ -441,6 +477,12 @@ export interface ToolOutcome {
   summary: string;
 }
 
+/** What an edit really changes, for the permission card: `- ` and `+ ` lines with a few unchanged ones around them. */
+const changedLines = (before: string, after: string): string =>
+  buildHunks(before, after)
+    .map((h) => h.lines.map((l) => `${l.type === 'del' ? '-' : l.type === 'add' ? '+' : ' '} ${l.text}`).join('\n'))
+    .join('\n  ⋯\n');
+
 export async function runTool(call: ToolCall, ctx: ToolContext): Promise<ToolOutcome> {
   const root = path.resolve(ctx.workspaceDir);
   const a = call.args;
@@ -479,7 +521,7 @@ export async function runTool(call: ToolCall, ctx: ToolContext): Promise<ToolOut
       const newText = (a.new ?? '').replace(/\r?\n/g, eol);
       const count = text.split(oldText).length - 1;
       if (count !== 1) throw new Error(count ? `<old> appears ${count} times in ${rel}; include more surrounding lines` : `<old> was not found in ${rel}; read the file again`);
-      if (!(await allowed(ctx, 'edit', `Edit ${rel}`, `- ${a.old.split('\n').join('\n- ')}\n+ ${(a.new ?? '').split('\n').join('\n+ ')}`))) {
+      if (!(await allowed(ctx, 'edit', `Edit ${rel}`, changedLines(text, text.replace(oldText, () => newText))))) {
         return { result: 'The user declined this edit.', summary: `edit_file ${rel} · declined` };
       }
       ctx.beforeWrite(rel);
@@ -490,7 +532,7 @@ export async function runTool(call: ToolCall, ctx: ToolContext): Promise<ToolOut
       const { full, rel } = resolveIn(root, a.path);
       const content = a.content ?? '';
       const existed = existsSync(full);
-      if (!(await allowed(ctx, 'edit', `${existed ? 'Overwrite' : 'Create'} ${rel}`, content))) {
+      if (!(await allowed(ctx, 'edit', `${existed ? 'Overwrite' : 'Create'} ${rel}`, existed ? changedLines(readFileSync(full, 'utf8'), content) : content))) {
         return { result: 'The user declined this write.', summary: `write_file ${rel} · declined` };
       }
       ctx.beforeWrite(rel);

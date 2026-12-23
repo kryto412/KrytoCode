@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { Message, Thread } from '../types';
 import type { ToastState } from './useToast';
+import { tr } from '../lib/i18n';
 
 type Deps = {
   workspaceDir: string | null;
@@ -47,16 +48,16 @@ export function useWorktrees({ workspaceDir, thread, setThreads, setMessagesByTh
     try {
       const res = await window.krytocode.worktrees.merge(workspaceDir, wt.path);
       setToast({
-        text: res.message || (res.merged ? 'Merged to main' : 'Merge failed'),
+        text: res.message || (res.merged ? tr('Merged to main') : tr('Merge failed')),
         action: res.merged
           ? {
-              label: 'Remove worktree',
+              label: tr('Remove the separate copy'),
               run: () =>
                 void window.krytocode?.worktrees
                   ?.remove(workspaceDir, wt.path)
                   .then(() => {
                     setThreads((all) => all.map((t) => (t.id === tid ? { ...t, worktree: undefined } : t)));
-                    setToast({ text: 'Worktree removed' });
+                    setToast({ text: tr('The separate copy was removed') });
                   })
                   .catch((error) => setToast({ text: error instanceof Error ? error.message : String(error) })),
             }

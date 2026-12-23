@@ -1,4 +1,5 @@
 import type { IconName } from '../components/Icon';
+import { msg, tr, trn } from './i18n.ts';
 
 export interface Step {
   icon: IconName;
@@ -13,16 +14,16 @@ export interface Step {
 
 const TESTS = /(?:^|[\s:/\\-])(?:test|tests|vitest|jest|pytest)(?=$|[\s:])/i;
 const COULD_NOT: Record<string, string> = {
-  read_file: 'Could not read a file',
-  list_files: 'Could not look through a folder',
-  search: 'Could not search',
-  edit_file: 'Could not make an edit',
-  write_file: 'Could not write a file',
-  run_command: 'Could not run a command',
-  ask_user: 'Could not ask you a question',
+  read_file: msg('Could not read a file'),
+  list_files: msg('Could not look through a folder'),
+  search: msg('Could not search'),
+  edit_file: msg('Could not make an edit'),
+  write_file: msg('Could not write a file'),
+  run_command: msg('Could not run a command'),
+  ask_user: msg('Could not ask you a question'),
 };
 
-const joined = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+const joined = (names: string[]) => (names.length < 2 ? names.join('') : tr('{names} and {last}', { names: names.slice(0, -1).join(', '), last: names.at(-1) }));
 
 /** Turns one tool line from the backend (electron/backend/agent.ts, `summary`) into a sentence. */
 function describe(raw: string): Step {
@@ -33,25 +34,25 @@ function describe(raw: string): Step {
   const tail = cut < 0 ? '' : line.slice(cut + 3);
   const [, name = '', arg = ''] = /^(\w+)(?: ([\s\S]*))?$/.exec(head) ?? [];
   const failed = /^(\w+) failed: ([\s\S]*)$/.exec(line);
-  if (failed) return { icon: 'close', title: COULD_NOT[failed[1]] ?? `${failed[1]} did not work`, detail: failed[2], more, bad: true };
+  if (failed) return { icon: 'close', title: COULD_NOT[failed[1]] ? tr(COULD_NOT[failed[1]]) : tr('{tool} did not work', { tool: failed[1] }), detail: failed[2], more, bad: true };
 
   switch (name) {
     case 'list_files':
-      return { icon: 'folder', title: `Looked through ${arg === '.' ? 'the project' : arg}` };
+      return { icon: 'folder', title: arg === '.' ? tr('Looked through the project') : tr('Looked through {folder}', { folder: arg }) };
     case 'search':
-      return { icon: 'search', title: `Searched for ${arg}`, detail: /^0 /.test(tail) ? 'Nothing found' : tail.replace(/^1 matches$/, '1 match') };
+      return { icon: 'search', title: tr('Searched for {text}', { text: arg }), detail: /^0 /.test(tail) ? tr('Nothing found') : /^\d+ matches$/.test(tail) ? trn(Number(tail.split(' ')[0]), '{n} match', '{n} matches') : tail };
     case 'edit_file':
     case 'write_file':
-      if (tail === 'declined') return { icon: 'close', title: `You did not allow the change to ${arg}` };
-      return { icon: 'pencil', title: `${name === 'edit_file' ? 'Changed' : 'Wrote'} ${arg}` };
+      if (tail === 'declined') return { icon: 'close', title: tr('You did not allow the change to {file}', { file: arg }) };
+      return { icon: 'pencil', title: name === 'edit_file' ? tr('Changed {file}', { file: arg }) : tr('Wrote {file}', { file: arg }) };
     case 'run_command': {
-      if (tail === 'declined') return { icon: 'close', title: 'You did not allow a command' };
+      if (tail === 'declined') return { icon: 'close', title: tr('You did not allow a command') };
       const code = /^exit code (\S+)$/.exec(tail)?.[1];
-      if (code === 'killed') return { icon: 'stop', title: 'A command was stopped', detail: arg };
-      if (code === undefined) return { icon: 'close', title: 'Could not run a command', detail: tail ? `${arg}: ${tail}` : arg, bad: true };
+      if (code === 'killed') return { icon: 'stop', title: tr('A command was stopped'), detail: arg };
+      if (code === undefined) return { icon: 'close', title: tr('Could not run a command'), detail: tail ? `${arg}: ${tail}` : arg, bad: true };
       const ok = code === '0';
-      if (TESTS.test(arg)) return { icon: ok ? 'check' : 'close', title: ok ? 'Ran the tests: they pass' : 'Ran the tests: they do not pass', detail: arg, bad: !ok };
-      return ok ? { icon: 'terminal', title: 'Ran a command', detail: arg } : { icon: 'close', title: 'A command failed', detail: `${arg} (exit code ${code})`, bad: true };
+      if (TESTS.test(arg)) return { icon: ok ? 'check' : 'close', title: ok ? tr('Ran the tests: they pass') : tr('Ran the tests: they do not pass'), detail: arg, bad: !ok };
+      return ok ? { icon: 'terminal', title: tr('Ran a command'), detail: arg } : { icon: 'close', title: tr('A command failed'), detail: `${arg} (${tr('exit code {code}', { code })})`, bad: true };
     }
   }
   return { icon: 'bolt', title: line, more };
@@ -64,7 +65,7 @@ export function describeSteps(raws: string[]): Step[] {
   const flush = () => {
     if (!files.length) return;
     const names = [...new Set(files)];
-    steps.push(names.length > 3 ? { icon: 'file', title: `Read ${names.length} files`, detail: names.join(', ') } : { icon: 'file', title: `Read ${joined(names)}` });
+    steps.push(names.length > 3 ? { icon: 'file', title: trn(names.length, 'Read {n} file', 'Read {n} files'), detail: names.join(', ') } : { icon: 'file', title: names.length === 1 ? tr('Read {file}', { file: names[0] }) : tr('Read {files}', { files: joined(names) }) });
     files = [];
   };
   for (const raw of raws) {

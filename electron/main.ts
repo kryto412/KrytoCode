@@ -28,6 +28,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: [`--kc-language=${app.getPreferredSystemLanguages()[0] ?? ''}`],
       preload: preloadPath,
     },
   });

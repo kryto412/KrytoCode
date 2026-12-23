@@ -120,6 +120,9 @@ app.whenReady().then(async () => {
       assert.equal(await total(), '$7.00', 'the sample is broken until it is fixed');
       assert.match(await site(`document.querySelector('#items').innerText`), /\$9\.00/);
       assert.equal(await run('document.documentElement.scrollWidth - innerWidth'), 0, 'the page scrolls sideways');
+      const home = await run(`document.querySelector('main').innerText`);
+      assert.doesNotMatch(home, /New here\?|Try the sample/, 'the sample is not offered while it is open');
+      assert.match(home, /Press Send/, 'the next step is named instead');
       await shot('1-sample');
     });
     await test('the message box controls never cover each other', async () => {
@@ -150,6 +153,9 @@ app.whenReady().then(async () => {
       await until(async () => (await notebooks()) === '1', 'the page to load again');
       await addNotebook();
       assert.equal(await total(), '$11.50');
+      const label = `document.querySelector('[data-usage]')`;
+      await wait(`!!${label}`, 'the model and token label');
+      assert.ok((await run(`${label}.getBoundingClientRect().height`)) < 26, 'the label stays on one line');
       await shot('2-fixed');
     });
     await test('the review explains each part in plain words, with the model in use', async () => {

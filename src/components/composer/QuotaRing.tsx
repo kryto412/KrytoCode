@@ -5,6 +5,7 @@ import type { ProviderQuota } from '../../types/ipc';
 import Menu from './Menu';
 import { BrandMark } from '../Brand';
 import { brandOf } from '../../lib/brand';
+import { tr } from '../../lib/i18n';
 
 const CIRCUMFERENCE = 2 * Math.PI * 8;
 const BLUE = '#5b9dff';
@@ -88,11 +89,11 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
 
   const ariaLabel = model
     ? hasRealQuota
-      ? `Quota for ${PROVIDER_NAMES[model.provider]}: ${current!.left}% left`
+      ? tr('Quota for {provider}: {left}% left', { provider: PROVIDER_NAMES[model.provider], left: current!.left })
       : model.tier === 'local'
-        ? `Local · ∞ (${ctxLabel})`
-        : `Context: ${ctxLabel}`
-    : 'Token & context indicator';
+        ? `${tr('Local · ∞')} (${ctxLabel})`
+        : tr('Context: {size}', { size: ctxLabel })
+    : tr('Token and context indicator');
 
   const saveCap = async (e: FormEvent) => {
     e.preventDefault();
@@ -130,15 +131,15 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
       {() => (
         <div className="grid gap-3 p-1.5 text-xs">
           <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
-            <span className="font-medium">{model?.tier === 'local' ? 'Local · ∞' : 'Context Window'}</span>
+            <span className="font-medium">{model?.tier === 'local' ? tr('Local · ∞') : tr('Context Window')}</span>
             <span className="text-muted">{ctxLabel}</span>
           </div>
 
           {xray && (
             <div className="grid gap-1.5 border-b border-[var(--border)] pb-2.5">
               <div className="flex items-center justify-between text-[11px] text-muted">
-                <span>Context X-Ray</span>
-                <span>{fmtTok(xray.systemTokens + xray.attachedTokens + xray.historyTokens)} tok</span>
+                <span>{tr('Context X-Ray')}</span>
+                <span>{fmtTok(xray.systemTokens + xray.attachedTokens + xray.historyTokens)} {tr('tok')}</span>
               </div>
               {(() => {
                 const total = Math.max(1, xray.systemTokens + xray.attachedTokens + xray.historyTokens);
@@ -154,9 +155,9 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
                 );
               })()}
               <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted">
-                <span>System {fmtTok(xray.systemTokens)}</span>
-                <span>Attached {fmtTok(xray.attachedTokens)}</span>
-                <span>History {fmtTok(xray.historyTokens)}</span>
+                <span>{tr('System')} {fmtTok(xray.systemTokens)}</span>
+                <span>{tr('Attached')} {fmtTok(xray.attachedTokens)}</span>
+                <span>{tr('History')} {fmtTok(xray.historyTokens)}</span>
               </div>
               {xray.attachedItems.length > 0 && onPruneAttachment && (
                 <ul className="mt-1 grid gap-1">
@@ -166,8 +167,8 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
                       <span className="text-muted">{fmtTok(item.tokens)}</span>
                       <button
                         type="button"
-                        aria-label={`Prune ${item.label}`}
-                        title="Remove from future context"
+                        aria-label={tr('Prune {label}', { label: item.label })}
+                        title={tr('Remove from future context')}
                         onClick={() => onPruneAttachment(item.messageId, item.label)}
                         className="text-muted hover:text-bad"
                       >
@@ -184,7 +185,7 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
                   onClick={onCompactHistory}
                   className="btn mt-1 min-h-7 justify-center text-[11px]"
                 >
-                  {compacting ? 'Compacting older turns…' : 'Compact Older Turns'}
+                  {compacting ? tr('Compacting older turns…') : tr('Compact Older Turns')}
                 </button>
               )}
             </div>
@@ -202,7 +203,7 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
                     </span>
                     <span className={`brand-group-head min-w-0 flex-1 truncate ${provider === model?.provider ? 'font-semibold' : ''}`}>{PROVIDER_NAMES[provider]}</span>
                     <span className="quota-figure">
-                      {localOnly ? 'Local · ∞' : showPct ? `${left}% left` : `${fmtTok(used)} tok`}
+                      {localOnly ? tr('Local · ∞') : showPct ? tr('{left}% left', { left }) : tr('{used} tok', { used: fmtTok(used) })}
                     </span>
                   </div>
                   {!showPct && !localOnly && (
@@ -216,19 +217,19 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
                         <div className="h-full" style={{ width: `${left}%`, background: 'var(--b)' }} />
                       </div>
                       <p className="text-[11px] text-muted">
-                        Source: {source}
-                        {resetsAt ? ` · resets ${resetsAt}` : ''}
+                        {tr('Source:')} {source}
+                        {resetsAt ? ` · ${tr('resets {resetsAt}', { resetsAt })}` : ''}
                       </p>
                     </>
                   ) : !localOnly ? (
                     <p className="text-[11px] text-muted">
                       {mode === 'tokens'
-                        ? `${sessionUsed.toLocaleString()} session · ${used.toLocaleString()} month`
-                        : 'Remaining balance not exposed by provider'}
+                        ? tr('{toLocaleString} session · {toLocaleString2} month', { toLocaleString: sessionUsed.toLocaleString(), toLocaleString2: used.toLocaleString() })
+                        : tr('Remaining balance not exposed by provider')}
                     </p>
                   ) : null}
                   {used > 0 && showPct && (
-                    <p className="text-[11px] text-muted">{used.toLocaleString()} tokens this month</p>
+                    <p className="text-[11px] text-muted">{tr('{used} tokens this month', { used: used.toLocaleString() })}</p>
                   )}
                 </li>
               );
@@ -242,25 +243,25 @@ export default function QuotaRing({ models, model, contextTokens, xray, onPruneA
                 min="1000"
                 step="1000"
                 className="field min-h-7 flex-1 text-xs"
-                placeholder="Optional monthly token cap…"
+                placeholder={tr('Optional monthly token cap…')}
                 value={capDraft}
                 onChange={(e) => setCapDraft(e.target.value)}
               />
               <button type="submit" className="btn min-h-7 px-2 text-xs" disabled={!capDraft.trim()}>
-                Set cap
+                {tr('Set cap')}
               </button>
             </form>
           )}
 
-          {!providers.length && <p className="text-muted">No providers connected.</p>}
+          {!providers.length && <p className="text-muted">{tr('No providers connected.')}</p>}
 
           {(freeInput + freeOutput > 0 || window.krytocode) && (
             <div className="border-t border-[var(--border)] pt-2">
               <p className="font-medium text-good">
-                Saved ~${estimatedSavedUsd.toFixed(2)} this month using Free &amp; Local routing
+                {tr('Saved about ${amount} this month with free and local models', { amount: estimatedSavedUsd.toFixed(2) })}
               </p>
               <p className="text-[11px] text-muted">
-                Estimate vs. standard frontier API rates ({fmtTok(freeInput + freeOutput)} free/local tok)
+                {tr('Compared with the usual price of big paid models, for {tokens} tokens', { tokens: fmtTok(freeInput + freeOutput) })}
               </p>
             </div>
           )}

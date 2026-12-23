@@ -1,3 +1,4 @@
+import type { Language } from './lib/i18n';
 import type { LlmProvider } from './lib/llm';
 import type { EffortLevel, ModelHealthEntry, Usage } from './types/ipc';
 
@@ -87,6 +88,8 @@ export interface Playbook {
 }
 
 export interface Prefs {
+  /** Unset: the same as Windows. */
+  language?: Language;
   theme: ThemeId;
   permission: 'ask' | 'edit' | 'read';
   /** Old global switch; now only the default for built-in skills with no choice yet. */

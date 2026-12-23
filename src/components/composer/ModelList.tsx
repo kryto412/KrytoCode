@@ -8,36 +8,37 @@ import type { EffortLevel, Model, Tier } from '../../types';
 import { brandOf, cleanName } from '../../lib/brand';
 import { BrandMark, TierTag } from '../Brand';
 import Icon from '../Icon';
+import { msg, tr, trn } from '../../lib/i18n';
 
 const TABS: { id: Tier | 'all' | 'favorites' | 'recent'; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'free', label: 'Free' },
-  { id: 'favorites', label: 'Favorites' },
-  { id: 'recent', label: 'Recent' },
-  { id: 'local', label: 'Local' },
-  { id: 'paid', label: 'Paid' },
+  { id: 'all', label: msg('All') },
+  { id: 'free', label: msg('Free') },
+  { id: 'favorites', label: msg('Favorites') },
+  { id: 'recent', label: msg('Recent') },
+  { id: 'local', label: msg('Local') },
+  { id: 'paid', label: msg('Paid') },
 ];
 
 const ago = (at: number, now: number) => {
   const min = Math.round((now - at) / 60_000);
-  return min < 1 ? 'just now' : min < 60 ? `${min} min ago` : min < 48 * 60 ? `${Math.round(min / 60)} h ago` : `${Math.round(min / 1440)} days ago`;
+  return min < 1 ? tr('just now') : min < 60 ? tr('{min} min ago', { min }) : min < 48 * 60 ? tr('{hours} h ago', { hours: Math.round(min / 60) }) : trn(Math.round(min / 1440), '{n} day ago', '{n} days ago');
 };
 const until = (at: number, now: number) => {
   const min = Math.max(1, Math.round((at - now) / 60_000));
-  return min < 60 ? `${min} min` : `${Math.round(min / 60)} h`;
+  return min < 60 ? tr('{min} min', { min }) : tr('{hours} h', { hours: Math.round(min / 60) });
 };
 
 /** What a model's recent replies say about it, for the dot and its tooltip. */
 export function healthLabel(health: Model['health'], now = Date.now()): { tone: 'good' | 'warn' | 'bad'; text: string } | null {
   if (!health) return null;
-  const error = health.lastError ? ` Last error: ${health.lastError}` : '';
-  const times = health.fails === 1 ? 'once' : `${health.fails} times in a row`;
+  const error = health.lastError ? ` ${tr('Last error: {error}', { error: health.lastError })}` : '';
+  const fails = health.fails;
   if (health.status === 'down') {
-    const left = health.retryAt ? `; failover skips it for ${until(health.retryAt, now)}` : '';
-    return { tone: 'bad', text: `Failed ${times}${left}. You can still pick it.${error}` };
+    const left = health.retryAt ? ` ${tr('It is skipped for {time}.', { time: until(health.retryAt, now) })}` : '';
+    return { tone: 'bad', text: `${trn(fails, 'Failed once.', 'Failed {n} times in a row.')}${left} ${tr('You can still pick it.')}${error}` };
   }
-  if (health.status === 'flaky') return { tone: 'warn', text: `Failed ${times} lately; it will be tried again.${error}` };
-  return { tone: 'good', text: health.okAt ? `Answered ${ago(health.okAt, now)}` : 'Working' };
+  if (health.status === 'flaky') return { tone: 'warn', text: `${trn(fails, 'Failed once.', 'Failed {n} times in a row.')} ${tr('It will be tried again.')}${error}` };
+  return { tone: 'good', text: health.okAt ? tr('Answered {when}', { when: ago(health.okAt, now) }) : tr('Working') };
 }
 
 export function HealthDot({ health }: { health: Model['health'] }) {
@@ -123,7 +124,7 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
   const providers = [...new Set(rest.map((m) => m.provider))];
 
   /** A group that is all free (or all local) is tagged once, on its heading. */
-  const groupTag = (list: Model[]) => (list.every((m) => m.tier === 'free') ? 'Free' : list.every((m) => m.tier === 'local') ? 'Local' : null);
+  const groupTag = (list: Model[]) => (list.every((m) => m.tier === 'free') ? tr('Free') : list.every((m) => m.tier === 'local') ? tr('Local') : null);
 
   const renderRow = (m: Model, tagged = false) => {
     const fav = favorites.includes(m.id);
@@ -147,7 +148,7 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
           <HealthDot health={m.health} />
           {activeEffort && (
             <span className="shrink-0 rounded bg-sidebar px-1.5 py-0.5 text-[11px] capitalize text-muted">
-              {activeEffort === 'deep' ? 'Deep think' : activeEffort}
+              {activeEffort === 'deep' ? tr('Deep think') : activeEffort}
             </span>
           )}
           {!tagged && (m.tier === 'local' || (m.tier === 'free' && tab !== 'free')) && <TierTag tier={m.tier} />}
@@ -155,8 +156,8 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
         </button>
         <button
           type="button"
-          aria-label={fav ? `Unfavorite ${m.name}` : `Favorite ${m.name}`}
-          title={fav ? 'Remove from favorites' : 'Add to favorites'}
+          aria-label={fav ? tr('Unfavorite {name}', { name: m.name }) : tr('Favorite {name}', { name: m.name })}
+          title={fav ? tr('Remove from favorites') : tr('Add to favorites')}
           onClick={() => toggleFav(m.id)}
           className={`grid size-7 shrink-0 place-items-center rounded-md text-xs hover:bg-raised ${fav ? 'text-warn' : 'text-muted/50 hover:text-ink'}`}
         >
@@ -168,18 +169,18 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
 
   return (
     <>
-      <SearchField className="search-wide" size="md" aria-label="Search models" placeholder="Search models or providers…" value={query} onValueChange={setQuery} autoFocus />
-      <div role="group" aria-label="Model source" className="my-2 flex gap-0.5 rounded-full bg-canvas/60 p-0.5">
+      <SearchField className="search-wide" size="md" aria-label={tr('Search models')} placeholder={tr('Search models or providers…')} value={query} onValueChange={setQuery} autoFocus />
+      <div role="group" aria-label={tr('Model source')} className="my-2 flex gap-0.5 rounded-full bg-canvas/60 p-0.5">
         {TABS.filter((t) => t.id !== 'paid' || models.some((m) => m.tier === 'paid')).map((t) => (
           <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)} className="min-h-7 flex-1 rounded-full px-1.5 text-xs whitespace-nowrap text-muted hover:text-ink aria-pressed:bg-accent aria-pressed:text-accent-ink">
-            {t.label}
+            {tr(t.label)}
           </button>
         ))}
       </div>
       <div className="grid gap-2">
         {pinnedFavorites.length > 0 && (
           <section>
-            <h4 className="px-2 py-0.5 text-[11px] font-medium text-warn">Favorites</h4>
+            <h4 className="px-2 py-0.5 text-[11px] font-medium text-warn">{tr('Favorites')}</h4>
             <ul>{pinnedFavorites.map((m) => renderRow(m))}</ul>
           </section>
         )}
@@ -201,7 +202,7 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
       </div>
       {!sorted.length && (
         <p className="p-2 text-muted">
-          {!models.length ? 'No models yet. Open Settings → Models to sync free providers.' : 'No models match.'}
+          {!models.length ? tr('No models yet. Open Settings → Models to sync free providers.') : tr('No models match.')}
         </p>
       )}
 
@@ -211,7 +212,7 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
             ref={menuRef}
             data-model-context-menu="true"
             role="menu"
-            aria-label={`Options for ${ctxMenu.model.name}`}
+            aria-label={tr('Options for {name}', { name: ctxMenu.model.name })}
             style={{ left: menuPos.left, top: menuPos.top }}
             className="animate-pop fixed z-50 w-56 rounded-2xl border border-line-strong bg-surface p-1.5 shadow-2xl"
           >
@@ -225,7 +226,7 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
               }}
             >
               <span>{favorites.includes(ctxMenu.model.id) ? '★' : '☆'}</span>
-              <span>{favorites.includes(ctxMenu.model.id) ? 'Remove from Favorites' : 'Add to Favorites'}</span>
+              <span>{favorites.includes(ctxMenu.model.id) ? tr('Remove from Favorites') : tr('Add to Favorites')}</span>
             </button>
             {onHideModel && (
               <button
@@ -238,15 +239,15 @@ export default function ModelList({ models, selected, effortByModel, onEffort, o
                 }}
               >
                 <Icon name="close" size={12} />
-                <span>Hide this model</span>
+                <span>{tr('Hide this model')}</span>
               </button>
             )}
             <div className="my-1 border-t border-[var(--border)]" />
-            <p className="px-2 py-1 text-[11px] font-medium text-muted">Model effort</p>
+            <p className="px-2 py-1 text-[11px] font-medium text-muted">{tr('Model effort')}</p>
             {(() => {
               const spec = getEffortSpec(ctxMenu.model.provider, ctxMenu.model.modelId);
               if (!spec.options.length) {
-                return <p className="px-2 py-1 text-xs text-muted">Not supported</p>;
+                return <p className="px-2 py-1 text-xs text-muted">{tr('Not supported')}</p>;
               }
               const current = effortByModel[ctxMenu.model.id];
               return spec.options.map((opt) => (

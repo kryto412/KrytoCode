@@ -22,7 +22,7 @@ import { needsReview, pickups } from './lib/reply';
 import { errorMessage, platform } from './lib/platform';
 import { helperModel, onThisComputer } from './lib/roles';
 import { shortTitle } from './lib/title';
-import { projectOf, workspaceOf } from './lib/workspace';
+import { isSample, projectOf, workspaceOf } from './lib/workspace';
 import { useStored } from './storage';
 import { useAppearance } from './hooks/useAppearance';
 import { useApprovals } from './hooks/useApprovals';
@@ -49,6 +49,7 @@ import { transcriptParts } from './lib/compact';
 import { contextXray } from './lib/contextXray';
 import type { AutomationView, SymbolInfo } from './types/ipc';
 import type { Attachment, EffortLevel, Message, Playbook, Thread } from './types';
+import { answerIn, language, msg, setLanguage, tr, trn } from './lib/i18n';
 
 export default function App() {
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('quickAsk') === '1') {
@@ -59,6 +60,11 @@ export default function App() {
 
 function MainApp() {
   const [prefs, setPrefs] = useStored('kryto.prefs', DEFAULT_PREFS);
+  // Before anything below is drawn, so all of it is in the chosen language.
+  setLanguage(prefs.language);
+  useEffect(() => {
+    document.documentElement.lang = language();
+  }, [prefs.language]);
   const [sidebar, setSidebar] = useStored('kryto.sidebar', true);
   const [effortByModel, setEffortByModel] = useStored<Record<string, EffortLevel>>('kryto.modelEffort', {});
   const { catalog, setCatalog, loading } = useCatalog();
@@ -152,11 +158,11 @@ function MainApp() {
       if (kind === 'sample') {
         // See the fault before fixing it, where there is room for the page beside the message box.
         if (window.innerWidth > 1080) preview.show();
-        setDraft((current) => current.trim() ? current : 'Fix the cart total so it updates when the quantity changes. Keep the existing tests.');
+        setDraft((current) => current.trim() ? current : tr('Fix the cart total so it updates when the quantity changes. Keep the existing tests.'));
       }
       input.current?.focus();
     } catch (error) {
-      setToast({ text: `Could not open the ${kind}. ${errorMessage(error)}` });
+      setToast({ text: `${kind === 'sample' ? tr('Could not open the sample.') : tr('Could not open the folder.')} ${errorMessage(error)}` });
     } finally {
       setOpeningProject(null);
     }
@@ -214,7 +220,7 @@ function MainApp() {
 
   const workingTitle = threads.find((t) => t.id === pending?.threadId)?.title ?? '';
   useNotifications({ flags: prefs.flags, working: Boolean(pending) || (queue.length > 0 && !queuePaused), title: workingTitle, approvals: waiting, questions, automations, openAutomations: () => setModal('automations'),
-    onAutomationFailed: (text) => setToast({ text, action: { label: 'See why', run: () => setModal('automations') } }) });
+    onAutomationFailed: (text) => setToast({ text, action: { label: tr('See why'), run: () => setModal('automations') } }) });
 
   useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, localMissing, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
 
@@ -233,7 +239,7 @@ function MainApp() {
       : '';
     const builtIn = skillPrompt(prefs, text);
     const identity = model ? ` The model answering is ${model.name}. If earlier replies in this chat name a different model, they came from another model; do not repeat that claim.` : '';
-    const system = `You are the ${agent.name} agent. ${agent.about}.${identity}${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : prefs.permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
+    const system = `You are the ${agent.name} agent. ${agent.about}.${identity}${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : ''}${builtIn.text}${nextStepsHint}${answerIn() && `${answerIn()} If the user writes in another language, use theirs.`}`;
     const turns = [...history.slice(-40), { role: 'user' as const, content: withAttachments(text, attachments) }];
 
     if (compareMode && model && compareModel) {
@@ -359,7 +365,7 @@ function MainApp() {
         .filter((s) => s && s !== label);
       return { ...m, text: remaining.length ? `${body}\n\nAttached: ${remaining.join(', ')}` : body };
     });
-    setToast({ text: `Pruned ${label} from future context` });
+    setToast({ text: tr('Pruned {label} from future context', { label }) });
   };
 
   const compactHistory = async () => {
@@ -386,13 +392,13 @@ function MainApp() {
           },
           AbortSignal.timeout(60_000),
         );
-        if (!summary.trim()) throw new Error('The model returned an empty summary, so nothing was compacted.');
+        if (!summary.trim()) throw new Error(tr('The model returned an empty summary, so nothing was compacted.'));
         summaries.push(summary.trim());
       }
-      const compacted: Message = { id: nextId.current++, from: 'agent', agent: 'Compacted Context', text: summaries.join('\n\n') };
+      const compacted: Message = { id: nextId.current++, from: 'agent', agent: msg('Compacted Context'), text: summaries.join('\n\n') };
       setMessagesByThread((all) => ({ ...all, [activeId]: [compacted, ...(all[activeId] ?? []).filter((m) => !olderIds.has(m.id))] }));
       setToast({
-        text: `Compacted ${older.length} older turns`,
+        text: trn(older.length, 'Compacted {n} older turn', 'Compacted {n} older turns'),
         undo: () => setMessagesByThread((all) => ({ ...all, [activeId]: [...older, ...(all[activeId] ?? []).filter((m) => m.id !== compacted.id)] })),
       });
     } catch (err) {
@@ -429,7 +435,7 @@ function MainApp() {
 
   /** Writes the request in a new task of the check's project, where the AI sees uncommitted work too. The user sends it. */
   const fixCheck = (a: AutomationView) => {
-    const text = fixRequest(`The project check \`${a.command}\` failed:`, a.last?.errors.join('\n') ?? '');
+    const text = fixRequest(tr('The project check `{command}` failed:', { command: a.command }), a.last?.errors.join('\n') ?? '');
     if (editing) cancelEdit();
     setActiveId(null);
     openProject(a.workspaceDir);
@@ -504,7 +510,7 @@ function MainApp() {
             onClick={() => setZen(false)}
             className="rounded-full border border-line-strong bg-raised px-3 py-1 text-xs text-ink"
           >
-            Exit Zen · Ctrl+Shift+Z
+            {tr('Exit Zen · Ctrl+Shift+Z')}
           </button>
         </div>
       )}
@@ -567,7 +573,7 @@ function MainApp() {
             docked={docked}
             forkedFrom={thread?.forkedFrom}
             onJumpToParent={openThread}
-            heading={docked ? undefined : wsDir ? 'What should change?' : 'What do you want to work on?'}
+            heading={docked ? undefined : wsDir ? tr('What should change?') : tr('What do you want to work on?')}
             hiddenCount={hiddenCount}
             onShowEarlier={() => setVisibleCount((n) => n + 60)}
           >
@@ -614,16 +620,16 @@ function MainApp() {
             )}
             {askHere && approvalCard}
             {pending && pending.threadId === activeId && !askHere && !questions[0] && (
-              <p className="flex items-center gap-2.5 text-muted"><span aria-hidden="true" className="spinner ml-2" /> Working…</p>
+              <p className="flex items-center gap-2.5 text-muted"><span aria-hidden="true" className="spinner ml-2" /> {tr('Working…')}</p>
             )}
           </ConversationStream>
 
           <div className={`mx-auto w-full shrink-0 ${docked ? 'max-w-[45rem] pb-5' : 'max-w-[47.5rem] pb-3'}`}>
             {editing && (
               <p className="mb-1 flex items-center justify-between px-2 text-xs text-muted">
-                Sending replaces that message and everything after it.
+                {tr('Sending replaces that message and everything after it.')}
                 <button type="button" className="chip" onClick={cancelEdit}>
-                  Cancel edit
+                  {tr('Cancel edit')}
                 </button>
               </p>
             )}
@@ -637,7 +643,7 @@ function MainApp() {
             {clipboardError && (
               <ClipboardErrorBanner
                 onDebug={() => {
-                  setDraft((prev) => (prev ? `${prev}\n\n\`\`\`\n${clipboardError}\n\`\`\`` : `Debug this error:\n\n\`\`\`\n${clipboardError}\n\`\`\``));
+                  setDraft((prev) => (prev ? `${prev}\n\n\`\`\`\n${clipboardError}\n\`\`\`` : `${tr('Debug this error:')}\n\n\`\`\`\n${clipboardError}\n\`\`\``));
                   dismissClipboardError();
                   input.current?.focus();
                 }}
@@ -656,7 +662,7 @@ function MainApp() {
               onAttached={setAttached}
               docked={docked}
               lead={docked ? undefined : projectBar('project')}
-              placeholder={review ? 'Ask for a change' : docked ? 'Add something, or change direction' : wsDir ? 'Say it in your own words. For example: the total is wrong when I change the quantity.' : 'Ask a question, or pick a project to change its code.'}
+              placeholder={review ? tr('Ask for a change') : docked ? tr('Add something, or change direction') : wsDir ? tr('Say it in your own words. For example: the total is wrong when I change the quantity.') : tr('Ask a question, or pick a project to change its code.')}
               modelSignal={modelSignal}
               queued={threadQueue.length}
               streaming={Boolean((pending && pending.threadId === activeId) || (compareRun && compareRun.threadId === activeId && (!compareRun.left.done || !compareRun.right.done)))}
@@ -712,6 +718,7 @@ function MainApp() {
             loading={loading}
             localMissing={localMissing}
             opening={openingProject}
+            sampleOpen={isSample(wsDir)}
             onSample={workspaceApi?.openSample ? () => void openWelcomeProject('sample') : undefined}
             onOpenFolder={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
             onSetUpModel={openModelSetup}
@@ -735,7 +742,7 @@ function MainApp() {
             onCheck={activeId && window.krytocode?.verify ? () => void runProjectCheck(activeId, reviewed.id, review.workspaceDir) : undefined}
             onExplain={model && review.threadId ? () => void explainReview(model) : undefined}
             explaining={explaining}
-            explainHint={model && `${model.name} explains it. ${onThisComputer(model) ? 'The code stays on this computer.' : 'These lines are sent to its online service.'}`}
+            explainHint={model && `${tr('{name} explains it.', { name: model.name })} ${onThisComputer(model) ? tr('The code stays on this computer.') : tr('These lines are sent to its online service.')}`}
             onKeep={(leftOut) => void keepReview(leftOut)}
             onUndo={() => void revertCheckpoint(review.workspaceDir, reviewed.id, review.threadId)}
             onClose={() => setReview(null)}

@@ -12,6 +12,7 @@ import Icon from '../Icon';
 import Modal from '../Modal';
 import Select from '../Select';
 import { STATUS_LABEL } from '../tasks/TaskBoard';
+import { msg, tr } from '../../lib/i18n';
 
 interface Props {
   list: AutomationView[];
@@ -36,10 +37,10 @@ export default function Automations({ list, workspaceDir, models, model, onFix, 
   const form = editing ?? (list.length ? null : 'new');
 
   return (
-    <Modal title="Automations" onClose={onClose} width="max-w-2xl">
+    <Modal title={tr('Automations')} onClose={onClose} width="max-w-2xl">
       <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto p-5">
         <p className="max-w-[62ch] text-mid">
-          Work that runs by itself while KrytoCode is open. If a run was missed, it happens once when you come back.
+          {tr('Work that runs by itself while KrytoCode is open. If a run was missed, it happens once when you come back.')}
         </p>
         {list.length > 0 && (
           <ul className="border-b border-line">
@@ -60,7 +61,7 @@ export default function Automations({ list, workspaceDir, models, model, onFix, 
           />
         ) : (
           <button type="button" className="btn justify-self-start" onClick={() => setEditing('new')}>
-            <Icon name="plus" size={16} /> New automation
+            <Icon name="plus" size={16} /> {tr('New automation')}
           </button>
         )}
       </div>
@@ -68,15 +69,15 @@ export default function Automations({ list, workspaceDir, models, model, onFix, 
   );
 }
 
-const titleOf = (a: AutomationView) => (a.kind === 'check' ? 'Project check' : a.prompt!.split(/\r?\n/)[0]);
+const titleOf = (a: AutomationView) => (a.kind === 'check' ? tr('Project check') : a.prompt!.split(/\r?\n/)[0]);
 
 function lastText(a: AutomationView, task: TaskView | undefined): { text: string; tone: string } | null {
   if (!a.last) return null;
   const when = whenText(a.last.at);
-  if (a.last.status === 'passed') return { text: `Passed ${when}`, tone: 'text-good' };
-  if (a.last.status === 'failed') return { text: a.kind === 'check' ? `Failed ${when}` : `Could not start ${when}`, tone: 'text-bad' };
-  if (!task) return { text: `Last run ${when}`, tone: 'text-muted' };
-  return { text: `${STATUS_LABEL[task.status]}, started ${when}`, tone: task.status === 'failed' ? 'text-bad' : 'text-mid' };
+  if (a.last.status === 'passed') return { text: tr('Passed {when}', { when }), tone: 'text-good' };
+  if (a.last.status === 'failed') return { text: a.kind === 'check' ? tr('Failed {when}', { when }) : tr('Could not start {when}', { when }), tone: 'text-bad' };
+  if (!task) return { text: tr('Last run {when}', { when }), tone: 'text-muted' };
+  return { text: tr('{status}, started {when}', { status: tr(STATUS_LABEL[task.status]), when }), tone: task.status === 'failed' ? 'text-bad' : 'text-mid' };
 }
 
 function Row({ automation: a, task, onEdit, onFix, onOpenTask }: { automation: AutomationView; task: TaskView | undefined; onEdit: () => void; onFix: () => void; onOpenTask: (id: string) => void }) {
@@ -89,7 +90,7 @@ function Row({ automation: a, task, onEdit, onFix, onOpenTask }: { automation: A
   };
   const title = titleOf(a);
   const last = lastText(a, task);
-  const next = !a.on ? 'Off' : a.nextRun <= Date.now() ? 'Due now, waiting for its turn' : `Next run ${whenText(a.nextRun)}`;
+  const next = !a.on ? tr('Off') : a.nextRun <= Date.now() ? tr('Due now, waiting for its turn') : tr('Next run {when}', { when: whenText(a.nextRun) });
 
   return (
     <li aria-label={title} className="grid gap-2 border-t border-line py-4">
@@ -100,37 +101,37 @@ function Row({ automation: a, task, onEdit, onFix, onOpenTask }: { automation: A
             <span title={a.workspaceDir}>{folderName(a.workspaceDir)}</span>. {scheduleText(a.schedule)}. {next}.
           </p>
           {a.running ? (
-            <p role="status" className="mt-1 flex items-center gap-2 text-sm"><span aria-hidden="true" className="spinner" /> Running now</p>
+            <p role="status" className="mt-1 flex items-center gap-2 text-sm"><span aria-hidden="true" className="spinner" /> {tr('Running now')}</p>
           ) : (
             last && <p className={`mt-1 text-sm ${last.tone}`}>{last.text}</p>
           )}
-          {a.skipped && <p className="mt-1 text-sm text-mid">Did not run {whenText(a.skipped.at)}. {a.skipped.reason}</p>}
+          {a.skipped && <p className="mt-1 text-sm text-mid">{tr('Did not run {when}.', { when: whenText(a.skipped.at) })} {a.skipped.reason}</p>}
         </div>
-        <GlassSwitch aria-label={`${title}: on`} checked={a.on} onCheckedChange={(on) => act(() => api.setOn(a.id, on))} />
+        <GlassSwitch aria-label={tr('{title}: on', { title })} checked={a.on} onCheckedChange={(on) => act(() => api.setOn(a.id, on))} />
       </div>
       {a.last?.status === 'failed' && !a.running && (
-        <pre className="max-h-40 overflow-auto rounded-lg bg-canvas p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{a.last.errors.join('\n') || 'The command gave no reason.'}</pre>
+        <pre className="max-h-40 overflow-auto rounded-lg bg-canvas p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{a.last.errors.join('\n') || tr('The command gave no reason.')}</pre>
       )}
       {error && <p role="alert" className="text-sm text-bad">{error}</p>}
       {asking ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span>Delete this automation?</span>
-          <button type="button" className="btn text-bad" onClick={() => act(() => api.remove(a.id))}>Yes, delete</button>
-          <button type="button" className="btn" onClick={() => setAsking(false)}>Keep it</button>
+          <span>{tr('Delete this automation?')}</span>
+          <button type="button" className="btn text-bad" onClick={() => act(() => api.remove(a.id))}>{tr('Yes, delete')}</button>
+          <button type="button" className="btn" onClick={() => setAsking(false)}>{tr('Keep it')}</button>
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
           {a.kind === 'check' && a.last?.status === 'failed' && !a.running && (
-            <button type="button" className={YOUR_TURN} onClick={onFix}>Ask for a fix</button>
+            <button type="button" className={YOUR_TURN} onClick={onFix}>{tr('Ask for a fix')}</button>
           )}
-          {task && <button type="button" className="btn" onClick={() => onOpenTask(task.id)}>See result</button>}
+          {task && <button type="button" className="btn" onClick={() => onOpenTask(task.id)}>{tr('See result')}</button>}
           {a.running ? (
-            <button type="button" className="btn" onClick={() => act(() => api.stop(a.id))}>Stop</button>
+            <button type="button" className="btn" onClick={() => act(() => api.stop(a.id))}>{tr('Stop')}</button>
           ) : (
-            <button type="button" className="btn" onClick={() => act(() => api.runNow(a.id))}>Run now</button>
+            <button type="button" className="btn" onClick={() => act(() => api.runNow(a.id))}>{tr('Run now')}</button>
           )}
-          <button type="button" className="btn" onClick={onEdit}>Edit</button>
-          <button type="button" className="btn" onClick={() => setAsking(true)}>Delete</button>
+          <button type="button" className="btn" onClick={onEdit}>{tr('Edit')}</button>
+          <button type="button" className="btn" onClick={() => setAsking(true)}>{tr('Delete')}</button>
         </div>
       )}
     </li>
@@ -138,11 +139,11 @@ function Row({ automation: a, task, onEdit, onFix, onOpenTask }: { automation: A
 }
 
 const OFTEN = [
-  { value: 'h1', label: 'Every hour' },
-  { value: 'h4', label: 'Every 4 hours' },
-  { value: 'day', label: 'Every day' },
-  { value: 'weekdays', label: 'Weekdays' },
-  { value: 'week', label: 'Every week' },
+  { value: 'h1', label: msg('Every hour') },
+  { value: 'h4', label: msg('Every 4 hours') },
+  { value: 'day', label: msg('Every day') },
+  { value: 'weekdays', label: msg('Weekdays') },
+  { value: 'week', label: msg('Every week') },
 ];
 
 const toSchedule = (often: string, time: string, day: string): AutomationSchedule =>
@@ -177,9 +178,9 @@ function Form({ automation, workspaceDir, models, model, onDone, onCancel }: { a
   const modelId = automation?.modelId && !useCurrent ? automation.modelId : model?.modelId;
   const shown = automation?.modelId && !useCurrent ? kept : model;
   const modelName = shown ? cleanName(shown.name) : modelId;
-  const where = shown && onThisComputer(shown) ? 'Your code stays on this computer.' : provider ? `Each run sends code to ${PROVIDER_NAMES[provider] ?? 'your own server'}.` : '';
+  const where = shown && onThisComputer(shown) ? tr('Your code stays on this computer.') : provider ? tr('Each run sends code to {provider}.', { provider: PROVIDER_NAMES[provider] ?? tr('your own server') }) : '';
 
-  const blocker = !api ? 'Automations run in the desktop app.' : !workspaceDir ? 'Open a project folder first.' : kind === 'task' && !modelId ? 'Choose a model in the message box first.' : '';
+  const blocker = !api ? tr('Automations run in the desktop app.') : !workspaceDir ? tr('Open a project folder first.') : kind === 'task' && !modelId ? tr('Choose a model in the message box first.') : '';
   const empty = kind === 'check' ? !command.trim() : !prompt.trim();
 
   const save = async () => {
@@ -199,7 +200,7 @@ function Form({ automation, workspaceDir, models, model, onDone, onCancel }: { a
 
   return (
     <form
-      aria-label={automation ? 'Edit automation' : 'New automation'}
+      aria-label={automation ? tr('Edit automation') : tr('New automation')}
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
@@ -207,14 +208,14 @@ function Form({ automation, workspaceDir, models, model, onDone, onCancel }: { a
       }}
     >
       <h3 className="text-[1.0625rem] font-semibold">
-        {automation ? `Edit: ${titleOf(automation)}` : workspaceDir ? `New automation in ${folderName(workspaceDir)}` : 'New automation'}
+        {automation ? tr('Edit: {automation}', { automation: titleOf(automation) }) : workspaceDir ? tr('New automation in {workspaceDir}', { workspaceDir: folderName(workspaceDir) }) : tr('New automation')}
       </h3>
       {!automation && (
-        <div role="radiogroup" aria-label="What to run" className="grid gap-2 sm:grid-cols-2">
+        <div role="radiogroup" aria-label={tr('What to run')} className="grid gap-2 sm:grid-cols-2">
           {(
             [
-              ['check', 'Project check', 'Runs the project’s own tests. Free, uses no AI.'],
-              ['task', 'AI task', 'The AI works on a separate copy. You review the result.'],
+              ['check', tr('Project check'), tr('Runs the project’s own tests. Free, uses no AI.')],
+              ['task', tr('AI task'), tr('The AI works on a separate copy. You review the result.')],
             ] as const
           ).map(([id, name, about]) => (
             <label key={id} className={`cursor-pointer rounded-lg border p-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 ${kind === id ? 'border-line-strong bg-raised' : 'border-line hover:bg-raised/50'}`}>
@@ -227,38 +228,39 @@ function Form({ automation, workspaceDir, models, model, onDone, onCancel }: { a
       )}
       {kind === 'check' ? (
         <label className="grid gap-1.5">
-          <span className="font-medium">Command</span>
-          <input aria-label="Command" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="None found. Type one, such as npm test" spellCheck={false} maxLength={300} className="field font-mono text-sm" />
-          <span className="text-sm text-muted">Exactly this command runs in your project each time.</span>
+          <span className="font-medium">{tr('Command')}</span>
+          <input aria-label={tr('Command')} value={command} onChange={(e) => setCommand(e.target.value)} placeholder={tr('None found. Type one, such as npm test')} spellCheck={false} maxLength={300} className="field font-mono text-sm" />
+          <span className="text-sm text-muted">{tr('Exactly this command runs in your project each time.')}</span>
         </label>
       ) : (
         <div className="grid gap-1.5">
           <label className="grid gap-1.5">
-            <span className="font-medium">Task</span>
-            <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} maxLength={20_000} placeholder="For example: look for broken links and fix them" className="field resize-y" />
+            <span className="font-medium">{tr('Task')}</span>
+            <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} maxLength={20_000} placeholder={tr('For example: look for broken links and fix them')} className="field resize-y" />
           </label>
           <p className="text-sm text-muted">
-            {modelName && `${modelName} does it every time. ${where} `}It starts from your last commit, so newer edits are not included. Commands still ask for your OK.
+            {modelName && `${tr('{model} does it every time.', { model: modelName })} ${where} `}
+            {tr('It starts from your last commit, so newer edits are not included. Commands still ask for your OK.')}
             {automation && !useCurrent && model && model.modelId !== automation.modelId && (
               <button type="button" className="ml-1 text-mid underline underline-offset-[3px] hover:text-ink" onClick={() => setUseCurrent(true)}>
-                Use {cleanName(model.name)} instead
+                {tr('Use {model} instead', { model: cleanName(model.name) })}
               </button>
             )}
           </p>
         </div>
       )}
       <div className="grid gap-1.5">
-        <span className="font-medium">When</span>
+        <span className="font-medium">{tr('When')}</span>
         <div className="flex flex-wrap items-center gap-2">
-          <Select label="How often" value={often} options={OFTEN} onChange={setOften} className="w-44" />
-          {often === 'week' && <Select label="Day" value={day} options={DAYS.map((d, i) => ({ value: String(i), label: d }))} onChange={setDay} className="w-40" />}
-          {!often.startsWith('h') && <input type="time" aria-label="Time" required value={time} onChange={(e) => setTime(e.target.value)} className="field w-40" />}
+          <Select label={tr('How often')} value={often} options={OFTEN.map((o) => ({ ...o, label: tr(o.label) }))} onChange={setOften} className="w-44" />
+          {often === 'week' && <Select label={tr('Day')} value={day} options={DAYS.map((d, i) => ({ value: String(i), label: tr(d) }))} onChange={setDay} className="w-40" />}
+          {!often.startsWith('h') && <input type="time" aria-label={tr('Time')} required value={time} onChange={(e) => setTime(e.target.value)} className="field w-40" />}
         </div>
       </div>
       {(error || blocker) && <p role={error ? 'alert' : undefined} className={`text-sm ${error ? 'text-bad' : 'text-muted'}`}>{error || blocker}</p>}
       <div className="flex gap-2">
-        <button type="submit" className={PRIMARY} disabled={Boolean(blocker) || empty || saving}>{automation ? 'Save changes' : 'Add automation'}</button>
-        {onCancel && <button type="button" className="btn" onClick={onCancel}>Cancel</button>}
+        <button type="submit" className={PRIMARY} disabled={Boolean(blocker) || empty || saving}>{automation ? tr('Save changes') : tr('Add automation')}</button>
+        {onCancel && <button type="button" className="btn" onClick={onCancel}>{tr('Cancel')}</button>}
       </div>
     </form>
   );

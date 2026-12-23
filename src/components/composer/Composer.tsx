@@ -14,6 +14,7 @@ import ModelList, { HealthDot } from './ModelList';
 import AgentContextMenu from './AgentContextMenu';
 import CheckCommandField from './CheckCommandField';
 import QuotaRing, { type ContextXRay } from './QuotaRing';
+import { language, msg, tr } from '../../lib/i18n';
 
 interface Props {
   inputRef: Ref<HTMLTextAreaElement>;
@@ -91,15 +92,15 @@ function fuzzyScore(name: string, query: string): number | null {
 }
 
 const PERMISSIONS: { id: Prefs['permission']; name: string; about: string }[] = [
-  { id: 'edit', name: 'Auto', about: 'Edits apply without asking; commands still ask' },
-  { id: 'ask', name: 'Ask', about: 'Approve each edit and command' },
-  { id: 'read', name: 'Read-Only', about: 'Read and search only; no edits or commands' },
+  { id: 'edit', name: msg('Auto'), about: msg('Edits apply without asking; commands still ask') },
+  { id: 'ask', name: msg('Ask'), about: msg('Approve each edit and command') },
+  { id: 'read', name: msg('Read-Only'), about: msg('Read and search only; no edits or commands') },
 ];
 
 const VOICE_LANGS = ['en-US', 'ru-RU', 'uz-UZ'] as const;
 
 function defaultVoiceLang(): (typeof VOICE_LANGS)[number] {
-  const nav = typeof navigator !== 'undefined' ? navigator.language.toLowerCase() : '';
+  const nav = language();
   if (nav.startsWith('uz')) return 'uz-UZ';
   if (nav.startsWith('ru')) return 'ru-RU';
   return 'en-US';
@@ -107,7 +108,7 @@ function defaultVoiceLang(): (typeof VOICE_LANGS)[number] {
 
 export default function Composer(props: Props) {
   const { text, onText, docked, agent, agents, model, models, effortByModel } = props;
-  const modelName = model?.name ?? (props.loading ? 'Loading models…' : 'No model');
+  const modelName = model?.name ?? (props.loading ? tr('Loading models…') : tr('No model'));
   const activeEffort = model ? effortLabel(model.provider, model.modelId, effortByModel[model.id]) : null;
   const permission = PERMISSIONS.find((p) => p.id === props.permission) ?? PERMISSIONS[1];
   const { attached, onAttached: setAttached } = props;
@@ -153,7 +154,7 @@ export default function Composer(props: Props) {
     setVoiceError('');
     const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRec) {
-      setVoiceError('Speech recognition is not supported in this environment.');
+      setVoiceError(tr('Speech recognition is not supported in this environment.'));
       return;
     }
     const rec = new SpeechRec();
@@ -180,9 +181,9 @@ export default function Composer(props: Props) {
     rec.onerror = (event: any) => {
       const code = event?.error;
       if (code === 'not-allowed' || code === 'service-not-allowed') {
-        setVoiceError('Microphone permission denied. Allow mic access in system settings.');
+        setVoiceError(tr('Microphone permission denied. Allow mic access in system settings.'));
       } else if (code !== 'aborted' && code !== 'no-speech') {
-        setVoiceError(`Voice input error: ${code ?? 'unknown'}`);
+        setVoiceError(tr('Voice input error: {code}', { code: code ?? '?' }));
       }
       stopVoice();
     };
@@ -197,7 +198,7 @@ export default function Composer(props: Props) {
       rec.start();
       setRecording(true);
     } catch (error) {
-      setVoiceError(error instanceof Error ? error.message : 'Unable to start voice input.');
+      setVoiceError(error instanceof Error ? error.message : tr('Unable to start voice input.'));
       stopVoice();
     }
   };
@@ -217,7 +218,7 @@ export default function Composer(props: Props) {
     if (!raw || enhancing) return;
     const fastModel = helperModel(models, model);
     if (!fastModel) {
-      setVoiceError('No model connected to enhance prompt.');
+      setVoiceError(tr('No model connected to enhance prompt.'));
       return;
     }
     setPreEnhanceText(text);
@@ -324,11 +325,11 @@ export default function Composer(props: Props) {
   };
 
   const actions: { label: string; icon: IconName; run: () => void }[] = [
-    { label: 'Files', icon: 'file', run: () => files.current?.click() },
-    { label: 'Folder', icon: 'folder', run: () => folder.current?.click() },
-    { label: 'Mentions', icon: 'at', run: () => insert('@') },
-    { label: 'Actions', icon: 'bolt', run: () => insert('/') },
-    { label: 'Browser', icon: 'globe', run: () => insert('@browser ') },
+    { label: tr('Files'), icon: 'file', run: () => files.current?.click() },
+    { label: tr('Folder'), icon: 'folder', run: () => folder.current?.click() },
+    { label: tr('Mentions'), icon: 'at', run: () => insert('@') },
+    { label: tr('Actions'), icon: 'bolt', run: () => insert('/') },
+    { label: tr('Browser'), icon: 'globe', run: () => insert('@browser ') },
   ];
 
   return (
@@ -338,12 +339,12 @@ export default function Composer(props: Props) {
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 text-muted">vs</span>
             <Menu
-              label={`Compare model: ${props.compareModel?.name ?? 'Pick 2nd model'}`}
+              label={tr('Compare model: {x}', { x: props.compareModel?.name ?? 'Pick 2nd model' })}
               up={docked}
               width="w-80"
               trigger={
                 <>
-                  <span className="max-w-48 truncate">{props.compareModel?.name ?? 'Pick 2nd model'}</span>
+                  <span className="max-w-48 truncate">{props.compareModel?.name ?? tr('Pick 2nd model')}</span>
                   <Icon name="chevron" size={14} />
                 </>
               }
@@ -366,8 +367,8 @@ export default function Composer(props: Props) {
           {props.onToggleCompare && (
             <button
               type="button"
-              aria-label="Exit Compare mode"
-              title="Exit Compare mode"
+              aria-label={tr('Exit Compare mode')}
+              title={tr('Exit Compare mode')}
               onClick={props.onToggleCompare}
               className="icon-btn size-6"
             >
@@ -409,7 +410,7 @@ export default function Composer(props: Props) {
           {attached.map(({ name }) => (
             <li key={name} className="flex items-center gap-1 rounded-lg bg-raised py-0.5 pr-1 pl-2 text-xs">
               <span className="max-w-48 truncate">{name}</span>
-              <button type="button" aria-label={`Remove ${name}`} className="grid size-6 place-items-center" onClick={() => setAttached((prev) => prev.filter((a) => a.name !== name))}>
+              <button type="button" aria-label={tr('Remove {name}', { name })} className="grid size-6 place-items-center" onClick={() => setAttached((prev) => prev.filter((a) => a.name !== name))}>
                 <Icon name="close" size={12} />
               </button>
             </li>
@@ -420,7 +421,7 @@ export default function Composer(props: Props) {
       {attachNote && (
         <p role="status" className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-raised/60 px-2.5 py-1 text-xs text-warn">
           <span>{attachNote}</span>
-          <button type="button" aria-label="Dismiss file note" onClick={() => setAttachNote('')} className="hover:text-ink">
+          <button type="button" aria-label={tr('Dismiss file note')} onClick={() => setAttachNote('')} className="hover:text-ink">
             <Icon name="close" size={12} />
           </button>
         </p>
@@ -428,7 +429,7 @@ export default function Composer(props: Props) {
 
       {preEnhanceText !== null && !enhancing && (
         <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-raised/60 px-2.5 py-1 text-xs text-muted">
-          <span>Prompt enhanced</span>
+          <span>{tr('Prompt enhanced')}</span>
           <span className="flex items-center gap-2">
             <button
               type="button"
@@ -438,9 +439,9 @@ export default function Composer(props: Props) {
               }}
               className="font-medium text-ink underline underline-offset-2 hover:opacity-80"
             >
-              Undo
+              {tr('Undo')}
             </button>
-            <button type="button" aria-label="Dismiss" onClick={() => setPreEnhanceText(null)} className="hover:text-ink">
+            <button type="button" aria-label={tr('Dismiss')} onClick={() => setPreEnhanceText(null)} className="hover:text-ink">
               <Icon name="close" size={12} />
             </button>
           </span>
@@ -450,7 +451,7 @@ export default function Composer(props: Props) {
       {voiceError && (
         <p role="status" className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-bad/10 px-2.5 py-1 text-xs text-bad">
           <span>{voiceError}</span>
-          <button type="button" aria-label="Dismiss voice error" onClick={() => setVoiceError('')} className="text-bad hover:opacity-80">
+          <button type="button" aria-label={tr('Dismiss voice error')} onClick={() => setVoiceError('')} className="text-bad hover:opacity-80">
             <Icon name="close" size={12} />
           </button>
         </p>
@@ -458,7 +459,7 @@ export default function Composer(props: Props) {
 
       <div className="relative">
       {popOpen && (
-        <ul role="listbox" aria-label="Symbols" className="animate-pop absolute bottom-full left-0 z-20 mb-1 max-h-56 w-72 max-w-full overflow-y-auto rounded-xl border border-line-strong bg-surface p-1 text-xs shadow-lg">
+        <ul role="listbox" aria-label={tr('Symbols')} className="animate-pop absolute bottom-full left-0 z-20 mb-1 max-h-56 w-72 max-w-full overflow-y-auto rounded-xl border border-line-strong bg-surface p-1 text-xs shadow-lg">
           {suggestions.map((sym, i) => (
             <li key={`${sym.file}:${sym.startLine}:${sym.name}`} role="option" aria-selected={i === activePick}>
               <button
@@ -488,7 +489,7 @@ export default function Composer(props: Props) {
         }}
         rows={2}
         value={text}
-        aria-label={`Message ${agent.name}`}
+        aria-label={tr('Message {name}', { name: agent.name })}
         placeholder={props.placeholder}
         className={`field-sizing-content max-h-48 w-full resize-none bg-transparent px-1.5 pt-1 pb-2 text-base outline-none ${docked ? '' : 'min-h-24'}`}
         onChange={(e) => {
@@ -528,7 +529,7 @@ export default function Composer(props: Props) {
         {/* Wraps when a panel beside the chat leaves little room. */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           {props.lead}
-          <Menu label="Add files and tools" triggerClass="chip shrink-0 px-2" up={docked} width="w-60" trigger={<><Icon name="clip" /><span className="hidden @xl:inline">Add files</span></>}>
+          <Menu label={tr('Add files and tools')} triggerClass="chip shrink-0 px-2" up={docked} width="w-60" trigger={<><Icon name="clip" /><span className="hidden @xl:inline">{tr('Add files')}</span></>}>
             {(close) => (
               <>
                 {actions.map((a) => (
@@ -555,12 +556,12 @@ export default function Composer(props: Props) {
                   }}
                 >
                   <span className="flex items-center gap-2">
-                    <Icon name="wand" /> {enhancing ? 'Enhancing…' : 'Enhance prompt'}
+                    <Icon name="wand" /> {enhancing ? tr('Enhancing…') : tr('Enhance prompt')}
                   </span>
                 </button>
                 {props.onVerify && (
                   <div className="px-2">
-                    <Switch label="Verify until green" checked={Boolean(props.verify)} onChange={props.onVerify} />
+                    <Switch label={tr('Verify until green')} checked={Boolean(props.verify)} onChange={props.onVerify} />
                     {props.verify && props.workspaceDir && <CheckCommandField workspaceDir={props.workspaceDir} />}
                   </div>
                 )}
@@ -575,7 +576,7 @@ export default function Composer(props: Props) {
                     }}
                   >
                     <span className="flex items-center gap-2">
-                      <Icon name="columns2" /> Compare (2-Model)
+                      <Icon name="columns2" /> {tr('Compare (2-Model)')}
                     </span>
                     {props.compare && <Icon name="check" size={14} />}
                   </button>
@@ -583,7 +584,7 @@ export default function Composer(props: Props) {
                 {props.playbooks && props.playbooks.length > 0 && props.onRunPlaybook && (
                   <>
                     <div className="my-1 border-t border-[var(--border)]" />
-                    <p className="px-2 py-0.5 text-[11px] font-medium text-muted">Playbooks</p>
+                    <p className="px-2 py-0.5 text-[11px] font-medium text-muted">{tr('Playbooks')}</p>
                     {props.playbooks.map((pb) => (
                       <button
                         key={pb.id}
@@ -607,7 +608,7 @@ export default function Composer(props: Props) {
                           props.onNewPlaybook!();
                         }}
                       >
-                        <Icon name="plus" size={14} /> New Playbook
+                        <Icon name="plus" size={14} /> {tr('New Playbook')}
                       </button>
                     )}
                   </>
@@ -617,13 +618,13 @@ export default function Composer(props: Props) {
           </Menu>
 
           <Menu
-            label={`Agent: ${agent.name}`}
+            label={tr('Agent: {name}', { name: agent.name })}
             up={docked}
             triggerClass="chip px-2"
             width="w-64"
             trigger={
               <>
-                <span className="max-w-20 truncate @xl:max-w-28">{agent.name}</span>
+                <span className="max-w-20 truncate @xl:max-w-28">{tr(agent.name)}</span>
                 <Icon name="chevron" size={14} />
               </>
             }
@@ -648,8 +649,8 @@ export default function Composer(props: Props) {
                     }}
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{a.name}</span>
-                      <span className="block truncate text-xs text-muted">{a.about}</span>
+                      <span className="block truncate font-medium">{tr(a.name)}</span>
+                      <span className="block truncate text-xs text-muted">{tr(a.about)}</span>
                     </span>
                     {a.id === agent.id && <Icon name="check" />}
                   </button>
@@ -662,14 +663,14 @@ export default function Composer(props: Props) {
                     props.onNewAgent();
                   }}
                 >
-                  <Icon name="plus" /> New custom agent
+                  <Icon name="plus" /> {tr('New custom agent')}
                 </button>
               </>
             )}
           </Menu>
 
           <Menu
-            label={`Model: ${modelName}`}
+            label={tr('Model: {modelName}', { modelName })}
             up={docked}
             width="w-96"
             openSignal={props.modelSignal}
@@ -708,7 +709,7 @@ export default function Composer(props: Props) {
 
         <div className="flex shrink-0 items-center gap-1.5">
           <Menu
-            label={`Permission: ${permission.name}`}
+            label={tr('Permission: {name}', { name: tr(permission.name) })}
             up={docked}
             align="right"
             width="w-64"
@@ -716,7 +717,7 @@ export default function Composer(props: Props) {
             trigger={
               <>
                 <Icon name="shield" size={14} />
-                <span className="hidden @2xl:inline">{permission.name}</span>
+                <span className="hidden @2xl:inline">{tr(permission.name)}</span>
               </>
             }
           >
@@ -733,8 +734,8 @@ export default function Composer(props: Props) {
                   }}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{p.name}</span>
-                    <span className="block text-xs text-muted">{p.about}</span>
+                    <span className="block font-medium">{tr(p.name)}</span>
+                    <span className="block text-xs text-muted">{tr(p.about)}</span>
                   </span>
                   {p.id === permission.id && <Icon name="check" />}
                 </button>
@@ -743,9 +744,9 @@ export default function Composer(props: Props) {
           </Menu>
           <button
             type="button"
-            aria-label={recording ? `Stop voice input (${voiceLang})` : `Voice input (${voiceLang}, Ctrl+Shift+M)`}
+            aria-label={recording ? tr('Stop voice input ({voiceLang})', { voiceLang }) : tr('Voice input ({voiceLang}, Ctrl+Shift+M)', { voiceLang })}
             aria-pressed={recording}
-            title={recording ? `Listening (${voiceLang}) — click to stop` : `Voice input (${voiceLang} · right-click to switch EN/RU/UZ · Ctrl+Shift+M)`}
+            title={recording ? tr('Listening ({voiceLang}) — click to stop', { voiceLang }) : tr('Voice input ({voiceLang} · right-click to switch EN/RU/UZ · Ctrl+Shift+M)', { voiceLang })}
             onClick={toggleVoice}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -773,16 +774,16 @@ export default function Composer(props: Props) {
           {props.streaming ? (
             <div className="flex shrink-0 items-center gap-1">
               {text.trim() && (
-                <button type="button" aria-label="Queue or send message" title="Queue / Send" onClick={() => void send()} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink">
+                <button type="button" aria-label={tr('Queue or send message')} title={tr('Queue / Send')} onClick={() => void send()} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink">
                   <Icon name="send" size={14} />
                 </button>
               )}
-              <button type="button" aria-label="Stop generating" title="Stop generating" onClick={props.onStop} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-raised text-ink">
+              <button type="button" aria-label={tr('Stop generating')} title={tr('Stop generating')} onClick={props.onStop} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-raised text-ink">
                 <Icon name="stop" size={14} />
               </button>
             </div>
           ) : (
-            <button type="button" aria-label="Send" onClick={() => void send()} disabled={!text.trim() || props.sendBlocked} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink disabled:bg-raised disabled:text-muted">
+            <button type="button" aria-label={tr('Send')} onClick={() => void send()} disabled={!text.trim() || props.sendBlocked} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink disabled:bg-raised disabled:text-muted">
               <Icon name="send" />
             </button>
           )}

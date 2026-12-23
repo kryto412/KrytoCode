@@ -1,16 +1,17 @@
 import type { Agent, Playbook, Prefs, Thread } from './types';
+import { msg } from './lib/i18n.ts';
 
 /** An empty modelId means "use the first free model". */
 const agent = (id: string, name: string, about: string): Agent => ({ id, name, about, modelId: '' });
 
 export const AGENTS: Agent[] = [
-  agent('default', 'Default', 'General help'),
-  agent('orchestrator', 'Conductor', 'Routes work to the others'),
-  agent('build', 'Build', 'Writes and edits code'),
-  agent('plan', 'Plan', 'Breaks goals into steps'),
-  agent('architect', 'Architect', 'Designs system shape'),
-  agent('debugger', 'Debugger', 'Reproduces and fixes'),
-  agent('teacher', 'Teacher', 'Explains what changed'),
+  agent('default', msg('Default'), msg('General help')),
+  agent('orchestrator', msg('Conductor'), msg('Routes work to the others')),
+  agent('build', msg('Build'), msg('Writes and edits code')),
+  agent('plan', msg('Plan'), msg('Breaks goals into steps')),
+  agent('architect', msg('Architect'), msg('Designs system shape')),
+  agent('debugger', msg('Debugger'), msg('Reproduces and fixes')),
+  agent('teacher', msg('Teacher'), msg('Explains what changed')),
 ];
 
 export const THREADS: Thread[] = [];

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { ToastState } from '../../hooks/useToast';
 import Toast from './Toast';
 import TasksButton from '../tasks/TasksButton';
+import { tr } from '../../lib/i18n';
 
 const LOGO = new URL('../../../build/icon.ico', import.meta.url).href;
 
@@ -39,8 +40,8 @@ export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children
       {!sidebar && (
         <button
           type="button"
-          aria-label="Open sidebar"
-          title="Open sidebar (Ctrl+B)"
+          aria-label={tr('Open sidebar')}
+          title={tr('Open sidebar (Ctrl+B)')}
           onClick={() => {
             onOpenSidebar();
             // This button goes away, so hand focus to its counterpart in the sidebar.
@@ -57,9 +58,9 @@ export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children
       {title && <h1 className="truncate pl-1 font-semibold">{title}</h1>}
       {children}
       {mergeBranch && (
-        <button type="button" onClick={onMerge} title={`Merge ${mergeBranch} into main`} className="chip shrink-0 text-xs">
+        <button type="button" onClick={onMerge} title={tr('Merge {mergeBranch} into main', { mergeBranch })} className="chip shrink-0 text-xs">
           <Icon name="branch" size={14} />
-          <span className="hidden sm:inline">Merge to main</span>
+          <span className="hidden sm:inline">{tr('Merge to main')}</span>
         </button>
       )}
       {toast && <Toast toast={toast} onDone={onToastDone} />}
@@ -69,26 +70,26 @@ export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children
       {onTogglePreview && (
         <button
           type="button"
-          aria-label="Toggle preview"
+          aria-label={tr('Toggle preview')}
           aria-pressed={previewOpen}
-          title={previewOpen ? 'Close the preview' : 'See your site beside the chat'}
+          title={previewOpen ? tr('Close the preview') : tr('See your site beside the chat')}
           onClick={onTogglePreview}
           className={`chip text-xs whitespace-nowrap ${previewOpen ? 'bg-raised text-ink' : ''}`}
         >
           <Icon name="monitor" size={14} />
-          <span className="hidden sm:inline">Preview</span>
+          <span className="hidden sm:inline">{tr('Preview')}</span>
         </button>
       )}
       <button
         type="button"
-        aria-label="Toggle Side Chat"
+        aria-label={tr('Toggle Side Chat')}
         aria-pressed={sideChat}
-        title="Side Chat (Ctrl+Shift+S)"
+        title={tr('Side Chat (Ctrl+Shift+S)')}
         onClick={onToggleSideChat}
         className={`chip text-xs whitespace-nowrap ${sideChat ? 'bg-raised text-ink' : ''}`}
       >
         <Icon name="panelRight" size={14} />
-        <span className="hidden sm:inline">Side Chat</span>
+        <span className="hidden sm:inline">{tr('Side Chat')}</span>
       </button>
     </header>
   );

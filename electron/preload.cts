@@ -5,7 +5,10 @@ import electron = require('electron');
 const { contextBridge, ipcRenderer } = electron;
 const call = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
 
+const LANGUAGE = '--kc-language=';
+
 const api: KrytoCodeApi = {
+  systemLanguage: process.argv.find((arg) => arg.startsWith(LANGUAGE))?.slice(LANGUAGE.length) ?? '',
   config: {
     get: () => call('config:get'),
     setAgent: (agentId, patch) => call('config:set-agent', agentId, patch),

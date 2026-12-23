@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import Icon from './Icon';
+import { tr } from '../lib/i18n';
 
 interface Props {
   title: string;
@@ -51,7 +52,7 @@ export default function Modal({ title, onClose, width = 'max-w-md', children }: 
       <div className="flex max-h-[calc(100dvh-48px)] flex-col">
         <header className="flex shrink-0 items-center justify-between border-b border-line py-2.5 pr-3 pl-5">
           <h2 className="display text-[13px]">{title}</h2>
-          <button type="button" className="icon-btn" aria-label={`Close ${title}`} onClick={onClose}>
+          <button type="button" className="icon-btn" aria-label={tr('Close {title}', { title })} onClick={onClose}>
             <Icon name="close" />
           </button>
         </header>
