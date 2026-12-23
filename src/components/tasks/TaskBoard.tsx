@@ -4,6 +4,8 @@ import { PROVIDER_NAMES } from '../../lib/platform';
 import type { Model } from '../../types';
 import type { TaskDiff, TaskStatus, TaskView } from '../../types/ipc';
 import Icon from '../Icon';
+import { Star } from '../Tile';
+import type { StarState } from '../../lib/tiles';
 import Markdown from '../Markdown';
 import Modal from '../Modal';
 import { msg, tr, trn } from '../../lib/i18n';
@@ -38,11 +40,22 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   pushed: msg('Pushed'),
 };
 
+const STATUS_STAR: Record<TaskStatus, StarState> = {
+  queued: 'quiet',
+  running: 'working',
+  waiting: 'turn',
+  review: 'turn',
+  failed: 'bad',
+  stopped: 'quiet',
+  merged: 'kept',
+  pushed: 'kept',
+};
+
 const STATUS_TONE: Record<TaskStatus, string> = {
   queued: 'text-muted',
   running: 'text-ink',
-  waiting: 'text-warn',
-  review: 'text-good',
+  waiting: 'text-turn',
+  review: 'text-turn',
   failed: 'text-bad',
   stopped: 'text-muted',
   merged: 'text-good',
@@ -183,7 +196,7 @@ export default function TaskBoard({ workspaceDir, model, agentAbout, initialId =
                       >
                         <span className="line-clamp-2 text-sm font-medium text-ink">{task.title}</span>
                         <span className="flex items-center gap-1.5 text-[11px]">
-                          {task.status === 'running' && <span className="size-1.5 animate-pulse rounded-full bg-accent" aria-hidden />}
+                          <Star state={STATUS_STAR[task.status]} />
                           <span className={STATUS_TONE[task.status]}>{tr(STATUS_LABEL[task.status])}</span>
                           <span className="ml-auto text-muted">{elapsed(task, now)}</span>
                         </span>
@@ -251,7 +264,8 @@ function TaskDetail({ task, now, onClosed }: { task: TaskView; now: number; onCl
 
   return (
     <aside aria-label={tr('Task: {title}', { title: task.title })} className="flex min-h-[420px] w-full shrink-0 flex-col gap-3 rounded-2xl border border-line bg-raised/60 p-3 md:w-[44%]">
-      <header className="flex items-start gap-2">
+      <header className="flex items-start gap-3">
+        <Star state={STATUS_STAR[task.status]} size={26} />
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-medium text-ink">{task.title}</h3>
           <p className="mt-0.5 truncate text-[11px] text-muted" title={task.worktreePath}>

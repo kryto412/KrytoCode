@@ -15,7 +15,7 @@ const SCRIPTS = ['dev', 'start', 'serve'];
 const PAGE_FOLDERS = ['', 'public', 'docs', 'dist'];
 /** These load a changed page again themselves. */
 const RELOADERS = ['vite', 'next', 'nuxt', 'astro', 'react-scripts', 'webpack-dev-server', 'parcel', '@angular/cli', '@sveltejs/kit', '@11ty/eleventy', 'browser-sync', 'live-server'];
-const WEB_FILE = /\.(html?|css|scss|[cm]?[jt]sx?|vue|svelte|php|ejs|hbs|pug|svg|png|jpe?g|webp|gif|avif)$/i;
+export const WEB_FILE = /\.(html?|css|scss|[cm]?[jt]sx?|vue|svelte|php|ejs|hbs|pug|svg|png|jpe?g|webp|gif|avif)$/i;
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 const TYPES: Record<string, string> = {
@@ -64,17 +64,27 @@ export function addressIn(line: string): string | null {
   return only ? `http://localhost:${only[1]}/` : null;
 }
 
-/** Serves one folder to this computer only. Hidden files, and links that lead out of the folder, are not served. */
-function serveFolder(root: string): Promise<http.Server> {
+/**
+ * Serves one folder to this computer only. Hidden files, and links that lead out of the folder, are not served.
+ * `instead` swaps files by their name in the folder for another copy, or hides them when it is null.
+ */
+export function serveFolder(root: string, instead = new Map<string, string | null>()): Promise<http.Server> {
   const real = realpathSync(root);
-  const find = (target: string): string | null => {
+  const nameKey = (name: string) => (process.platform === 'win32' ? name.toLowerCase() : name);
+  const swapped = new Map([...instead].map(([name, file]) => [nameKey(name), file]));
+  const find = (target: string): { file: string; name: string } | null => {
     try {
       const wanted = decodeURIComponent(target.split(/[?#]/)[0]).replace(/\\/g, '/');
       if (wanted.includes('\0') || wanted.split('/').some((part) => part.startsWith('.') || part.includes(':'))) return null;
+      const name = wanted.split('/').filter(Boolean).join('/');
+      for (const candidate of [name, name ? `${name}/index.html` : 'index.html']) {
+        const copy = swapped.get(nameKey(candidate));
+        if (copy !== undefined) return copy && isFile(copy) ? { file: copy, name: candidate } : null;
+      }
       let file = path.join(real, wanted);
       if (statSync(file).isDirectory()) file = path.join(file, 'index.html');
       file = realpathSync(file);
-      return file.startsWith(real + path.sep) && isFile(file) ? file : null;
+      return file.startsWith(real + path.sep) && isFile(file) ? { file, name: file } : null;
     } catch {
       return null;
     }
@@ -84,11 +94,11 @@ function serveFolder(root: string): Promise<http.Server> {
     // Another site's name can be pointed at 127.0.0.1 to read these files, so only the real address is answered.
     if (req.headers.host !== `127.0.0.1:${port}` && req.headers.host !== `localhost:${port}`) return void res.writeHead(403).end();
     if (req.method !== 'GET' && req.method !== 'HEAD') return void res.writeHead(405).end();
-    const file = find(req.url ?? '/');
-    if (!file) return void res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('This file is not in the project.');
+    const found = find(req.url ?? '/');
+    if (!found) return void res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('This file is not in the project.');
     try {
-      const body = readFileSync(file);
-      res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      const body = readFileSync(found.file);
+      res.writeHead(200, { 'content-type': TYPES[path.extname(found.name).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch {
       res.writeHead(500).end();

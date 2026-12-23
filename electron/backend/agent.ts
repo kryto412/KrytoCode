@@ -29,7 +29,7 @@ export interface ToolContext {
   /** True when the user chose "Always allow" for this command in this project. */
   commandAllowed?(command: string): boolean;
   /** Called once per file before its first change, so the checkpoint can restore it. */
-  beforeWrite(relPath: string): void;
+  beforeWrite(relPath: string): void | Promise<void>;
   /** Shows the user a multiple-choice card; resolves to the picked answers per question, or null if skipped. */
   ask?(questions: AskQuestion[]): Promise<string[][] | null>;
   /** Tools from the user's MCP servers, already connected. */
@@ -524,7 +524,8 @@ export async function runTool(call: ToolCall, ctx: ToolContext): Promise<ToolOut
       if (!(await allowed(ctx, 'edit', `Edit ${rel}`, changedLines(text, text.replace(oldText, () => newText))))) {
         return { result: 'The user declined this edit.', summary: `edit_file ${rel} · declined` };
       }
-      ctx.beforeWrite(rel);
+      await ctx.beforeWrite(rel);
+      ctx.signal?.throwIfAborted();
       atomicWriteFileSync(full, text.replace(oldText, () => newText), 0o644);
       return { result: `Edited ${rel}.`, summary: `edit_file ${rel}` };
     }
@@ -535,7 +536,8 @@ export async function runTool(call: ToolCall, ctx: ToolContext): Promise<ToolOut
       if (!(await allowed(ctx, 'edit', `${existed ? 'Overwrite' : 'Create'} ${rel}`, existed ? changedLines(readFileSync(full, 'utf8'), content) : content))) {
         return { result: 'The user declined this write.', summary: `write_file ${rel} · declined` };
       }
-      ctx.beforeWrite(rel);
+      await ctx.beforeWrite(rel);
+      ctx.signal?.throwIfAborted();
       mkdirSync(path.dirname(full), { recursive: true });
       atomicWriteFileSync(full, content, 0o644);
       return { result: `${existed ? 'Overwrote' : 'Created'} ${rel} (${content.split('\n').length} lines).`, summary: `write_file ${rel}` };

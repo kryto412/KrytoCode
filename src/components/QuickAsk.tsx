@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_PREFS } from '../data';
 import { defaultModel } from '../lib/roles';
 import { platform, type Catalog } from '../lib/platform';
+import { themeOf } from '../lib/themes';
 import { useStored } from '../storage';
 import type { Model } from '../types';
 import Icon from './Icon';
@@ -18,7 +19,7 @@ export default function QuickAsk() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    Object.assign(document.documentElement.dataset, { palette: prefs.theme, theme: prefs.theme === 'light' || prefs.theme === 'sand' ? 'light' : 'dark' });
+    Object.assign(document.documentElement.dataset, { palette: themeOf(prefs.theme).id, theme: themeOf(prefs.theme).light ? 'light' : 'dark' });
     document.body.style.background = 'transparent';
     const off = platform.subscribe(setCatalog);
     void platform.load().then(setCatalog, () => {});

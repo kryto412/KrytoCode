@@ -51,6 +51,7 @@ app.whenReady().then(async () => {
           explains.push({ provider, prompt });
           text = '1: The total is worked out again every time the page asks, so it follows the quantity.';
         } else if (prompt.startsWith('Fix the cart')) text = call('edit_file', { path: 'cart.mjs', old: 'return totalCents;', new: 'return items.reduce((sum, item) => sum + item.priceCents * item.quantity, 0);' });
+        else if (prompt.startsWith('Say hello')) text = call('write_file', { path: 'title.txt', content: 'Hello again' }) + '\n' + call('write_file', { path: 'style.css', content: 'h1 { color: red }' });
         else if (prompt.startsWith('Make a page')) text = call('write_file', { path: 'index.html', content: '<h1>Fresh page</h1>' });
         onDelta?.(text);
         return { text, usage: { input: 1, output: 1 } };
@@ -118,7 +119,7 @@ app.whenReady().then(async () => {
       assert.ok(await run(`document.activeElement === document.querySelector('main textarea')`), 'the cursor stays in the message box');
       await addNotebook();
       assert.equal(await total(), '$7.00', 'the sample is broken until it is fixed');
-      assert.match(await site(`document.querySelector('#items').innerText`), /\$9\.00/);
+      assert.match(await site(`document.querySelector('#items').innerText`), /\$13\.50/);
       assert.equal(await run('document.documentElement.scrollWidth - innerWidth'), 0, 'the page scrolls sideways');
       const home = await run(`document.querySelector('main').innerText`);
       assert.doesNotMatch(home, /New here\?|Try the sample/, 'the sample is not offered while it is open');
@@ -149,10 +150,11 @@ app.whenReady().then(async () => {
       await click('Send');
       await click('Allow this edit');
       await wait(`document.body.innerText.includes('Review changes')`, 'the reply to finish');
-      // Two notebooks were in the cart, so one means it is a fresh page.
-      await until(async () => (await notebooks()) === '1', 'the page to load again');
-      await addNotebook();
+      // Three notebooks were in the cart, so two means it is a fresh page.
+      await until(async () => (await notebooks()) === '2', 'the page to load again');
       assert.equal(await total(), '$11.50');
+      await addNotebook();
+      assert.equal(await total(), '$16.00');
       const label = `document.querySelector('[data-usage]')`;
       await wait(`!!${label}`, 'the model and token label');
       assert.ok((await run(`${label}.getBoundingClientRect().height`)) < 26, 'the label stays on one line');
@@ -162,6 +164,10 @@ app.whenReady().then(async () => {
       await click('Review changes');
       await wait(`!!document.querySelector('[aria-label="Review changes"][role="region"]')`, 'the review');
       assert.equal(await run(`${PANEL}.checkVisibility()`), false, 'the preview makes room for the review');
+      const picture = (side) => `document.querySelector('[aria-label="Review changes"][role="region"] img[alt="Your site ${side} the change"]')`;
+      await wait(`${picture('before')}?.complete && ${picture('after')}?.complete`, 'the pictures of the shop');
+      assert.ok(await run(`${picture('before')}.naturalWidth >= 700 && ${picture('before')}.src !== ${picture('after')}.src`), 'two different pictures');
+      assert.equal(BrowserWindow.getAllWindows().length, 1, 'the windows that took them are gone');
       await click('Explain in plain words');
       await wait(`document.querySelector('[aria-label="Review changes"][role="region"]').innerText.includes('so it follows the quantity')`, 'the explanation');
       assert.deepEqual(explains.map((e) => e.provider), ['lmstudio']);
@@ -169,11 +175,11 @@ app.whenReady().then(async () => {
       assert.equal(await run(`[...document.querySelectorAll('button')].some((b) => b.textContent.includes('Explain in plain words'))`), false);
       await shot('3-explained');
       await click('Close review');
-      assert.equal(await total(), '$11.50', 'the page was kept as it was');
+      assert.equal(await total(), '$16.00', 'the page was kept as it was');
       await click('Review changes');
       await wait(`document.querySelector('[aria-label="Review changes"][role="region"]')?.innerText.includes('so it follows the quantity')`, 'the saved explanation');
       await click('Undo it');
-      await until(async () => (await notebooks()) === '1', 'the page to load again after the undo');
+      await until(async () => (await notebooks()) === '2', 'the page to load again after the undo');
       await addNotebook();
       assert.equal(await total(), '$7.00', 'the old fault is back');
     });
@@ -209,6 +215,22 @@ app.whenReady().then(async () => {
       const { url } = await run('window.krytocode.preview.state()');
       await click('Close preview');
       await until(() => fetch(url).then(() => false, () => true), 'the command to end when the preview closes');
+    });
+    await test("a project with its own command gets both pictures while its preview runs", async () => {
+      const reads = `const s = require('http').createServer((q, r) => r.writeHead(200, { 'content-type': 'text/html' }).end('<h1>' + require('fs').readFileSync('title.txt') + '</h1>')); s.listen(0, '127.0.0.1', () => console.log('Local: http://127.0.0.1:' + s.address().port + '/'));`;
+      await openProject(project('hello', { 'package.json': pkg, 'server.js': reads, 'title.txt': 'Hello' }));
+      await click('Toggle preview');
+      await click('Start the preview');
+      await until(() => site('document.body.innerText').then((t) => t.includes('Hello')), 'the app');
+      await type('Say hello');
+      await click('Send');
+      await click('Allow all edits');
+      await click('Review changes');
+      const src = (side) => `document.querySelector('[aria-label="Review changes"][role="region"] img[alt="Your site ${side} the change"]')?.src`;
+      await wait(`!!${src('before')} && !!${src('after')}`, 'the pictures');
+      assert.ok(await run(`${src('before')} !== ${src('after')}`));
+      await click('Close review');
+      await click('Close preview');
     });
     await test('a site that refuses to be shown says so', async () => {
       await openProject(project('refuses', { 'package.json': pkg, 'server.js': serve({ 'content-type': 'text/html', 'x-frame-options': 'DENY' }) }));

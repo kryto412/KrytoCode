@@ -124,6 +124,16 @@ app.whenReady().then(async () => {
       assert.match(text, /is ready\. It runs on this computer/);
       assert.match(text, /broken-cart/);
       assert.ok(!(await run(`!!document.querySelector('[aria-label="Mode"]')`)), 'no Automation tab that does nothing');
+      assert.match(text, /Every change you keep adds a tile here/, 'an empty wall says what it is for');
+      assert.match(await run(`document.querySelector('[aria-label^="Permission"]').innerText`), /Asks first/);
+      const bar = await run(`[...document.querySelectorAll('main .bezel button')].filter((b) => b.checkVisibility()).length`);
+      assert.ok(bar <= 5, `${bar} buttons in the message box`);
+      await run(`document.querySelector('[aria-label="Add files and tools"]').click()`);
+      await click('Usage and limits', 'button.menu-item');
+      await wait(`document.querySelector('main .bezel').innerText.includes('Back')`, 'the usage page of the menu');
+      await click('Back', 'button.menu-item');
+      await wait(`[...document.querySelectorAll('button.menu-item')].some((b) => b.textContent.includes('Speak instead of typing'))`, 'voice in the menu');
+      await run(`document.body.click(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
       await shot('1-first-visit');
     });
 
@@ -140,6 +150,7 @@ app.whenReady().then(async () => {
       await click('Allow this edit');
       await idle();
       assert.match(await log(), /Changed cart\.mjs/);
+      assert.equal(await run(`document.querySelector('[role=log] h2').textContent`), 'Fix the total', 'the request is the headline');
       assert.doesNotMatch(await log(), /edit_file|read_file/);
     });
 
@@ -173,9 +184,24 @@ app.whenReady().then(async () => {
       await wait(`!${PANEL}`, 'the panel to close');
       assert.match(await run(`document.querySelector('[aria-label="Edit summary"]').innerText`), /Kept/);
       assert.ok(!(await run(`!!document.querySelector('aside [aria-label="Your turn"]')`)));
+      assert.ok(await run(`!!document.querySelector('[aria-label="Edit summary"] .tile-fill')`), 'the tile gets its glaze');
       await click('New task', 'aside button');
       await wait(`document.querySelector('main').innerText.includes('Pick up where you stopped')`);
       assert.match(await run(`document.querySelector('main').innerText`), /1 file changed, kept/);
+    });
+
+    await test('the kept change is a tile on the wall, and the tile opens its task', async () => {
+      const WALL = `document.querySelector('[aria-label="Your changes"]')`;
+      assert.match(await run(`${WALL}.innerText`), /1 change kept/);
+      win.setContentSize(1000, 760);
+      await wait(`!${WALL}.checkVisibility()`, 'a small window to hide the wall');
+      win.setContentSize(1280, 800);
+      await wait(`${WALL}.checkVisibility()`, 'the wall to come back');
+      await wait(`!!document.querySelector('[aria-label="Kept: Fix the total"]')`, 'the tile');
+      await run(`document.querySelector('[aria-label="Kept: Fix the total"]').click()`);
+      await wait(`document.querySelector('[role=log]').innerText.includes('Changed cart.mjs')`, 'its task');
+      assert.ok(!(await run(`!!${WALL}`)), 'the chat has the room to itself');
+      await click('New task', 'aside button');
     });
 
     await test('undo in the review puts the file back', async () => {

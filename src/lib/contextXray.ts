@@ -1,4 +1,4 @@
-import type { ContextXRay } from '../components/composer/QuotaRing';
+import type { ContextXRay } from '../components/composer/UsagePanel';
 import type { Message } from '../types';
 
 /** Rough token breakdown of what the next request will carry (4 characters per token). */

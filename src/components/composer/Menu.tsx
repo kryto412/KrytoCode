@@ -45,7 +45,7 @@ export default function Menu({ label, trigger, triggerClass = 'chip', up, align 
       const trigger = button.current.getBoundingClientRect();
       const room = (up ? trigger.top : window.innerHeight - trigger.bottom) - 16;
       const frame = box.offsetHeight - scroller.offsetHeight;
-      scroller.style.maxHeight = `${Math.max(120, Math.min(384, room - frame))}px`;
+      scroller.style.maxHeight = `${Math.max(120, Math.min(448, room - frame))}px`;
     };
     fit();
     window.addEventListener('resize', fit);

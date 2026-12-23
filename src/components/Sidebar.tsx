@@ -2,19 +2,19 @@ import { SearchField } from 'glisse';
 import { useEffect, useRef, useState } from 'react';
 import { searchChats } from '../lib/chatStore';
 import { projectOf } from '../lib/workspace';
+import type { StarState } from '../lib/tiles';
 import type { Thread } from '../types';
 import AccountMenu from './AccountMenu';
 import Icon from './Icon';
+import { Star } from './Tile';
 import { tr } from '../lib/i18n';
 
 interface Props {
   open: boolean;
   threads: Thread[];
   activeId: string | null;
-  /** The task whose agent is waiting for an answer. */
-  needsYouId?: string;
-  /** The task being worked on right now. */
-  workingId?: string;
+  /** What the star beside a task shows. */
+  starOf: (thread: Thread) => { state: StarState; seed: number };
   searching: boolean;
   onSearching: (on: boolean) => void;
   onClose: () => void;
@@ -26,7 +26,7 @@ interface Props {
   checkFailing: boolean;
 }
 
-export default function Sidebar({ open, threads, activeId, needsYouId, workingId, searching, onSearching, onClose, onNew, onSelect, onSettings, onAutomations, checkFailing }: Props) {
+export default function Sidebar({ open, threads, activeId, starOf, searching, onSearching, onClose, onNew, onSelect, onSettings, onAutomations, checkFailing }: Props) {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggle = (key: string) =>
@@ -107,8 +107,8 @@ export default function Sidebar({ open, threads, activeId, needsYouId, workingId
             <button type="button" className="menu-item text-muted" onClick={onAutomations}>
               <Icon name="clock" /> {tr('Automations')}
               {checkFailing && (
-                <span className="ml-auto flex items-center gap-2 text-sm text-mid">
-                  {tr('Check failed')} <span aria-hidden="true" className="size-2 rounded-full bg-turn" />
+                <span className="ml-auto flex shrink-0 items-center gap-2 text-sm whitespace-nowrap text-mid">
+                  {tr('Check failed')} <Star state="turn" size={14} />
                 </span>
               )}
             </button>
@@ -126,15 +126,17 @@ export default function Sidebar({ open, threads, activeId, needsYouId, workingId
             const row = (t: Thread, depth: number): React.ReactNode => {
               const kids = childrenOf(t.id);
               const kidsClosed = collapsed.has(t.id) && !needle;
+              const star = starOf(t);
               return (
                 <li key={t.id}>
                   <div className="group/row flex items-center">
                     <button
                       type="button"
-                      className={`menu-item min-w-0 flex-1 text-mid aria-[current=page]:bg-surface aria-[current=page]:text-ink ${depth ? 'pl-6' : ''}`}
+                      className={`menu-item min-w-0 flex-1 text-mid aria-[current=page]:bg-surface aria-[current=page]:text-ink ${depth ? 'pl-7' : ''}`}
                       aria-current={t.id === activeId ? 'page' : undefined}
                       onClick={() => onSelect(t.id)}
                     >
+                      <Star {...star} label={star.state === 'turn' ? tr('Your turn') : star.state === 'working' ? tr('Working') : star.state === 'bad' ? tr('Stopped with an error') : undefined} />
                       <span className="flex min-w-0 flex-col items-start">
                         <span className="w-full truncate">{t.title}</span>
                         {needle && inText.has(t.id) && <span className="w-full truncate text-[11px] text-muted">{inText.get(t.id)}</span>}
@@ -168,11 +170,6 @@ export default function Sidebar({ open, threads, activeId, needsYouId, workingId
                             <Icon name="branch" size={11} />
                             <span className="truncate">{t.worktree.branch.split('/').pop()}</span>
                           </span>
-                        )}
-                        {t.id === needsYouId || (t.status === 'review' && t.id !== workingId) ? (
-                          <span role="img" aria-label={tr('Your turn')} title={tr('Your turn')} className="size-2 rounded-full bg-turn" />
-                        ) : (
-                          t.id === workingId && <span role="img" aria-label={tr('Working')} title={tr('Working')} className="spinner" />
                         )}
                       </span>
                     </button>

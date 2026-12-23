@@ -1,11 +1,12 @@
 // The live preview's server side: what it finds in a project, what it serves and how it stops. Offline.
 // Run: npm run build && node test/preview.mjs
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { addressIn, detectPreview, PreviewServer } from '../dist-electron/electron/backend/preview.js';
+import { CheckpointManager } from '../dist-electron/electron/backend/checkpoints.js';
+import { addressIn, detectPreview, PreviewServer, serveFolder } from '../dist-electron/electron/backend/preview.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const project = (files) => {
@@ -126,6 +127,25 @@ await sleep(900);
 assert.equal(now().state, 'off');
 await assert.rejects(server.start(project({ 'notes.txt': 'x' })), /no page/i);
 await assert.rejects(server.start(path.join(outside, 'gone')), /does not exist/);
+// The page as it was before a reply: changed files come from the checkpoint, new ones are not there yet, deleted ones are.
+{
+  const dir = project({ 'index.html': 'old page', 'css/shop.css': 'old style', 'gone.js': 'old script', 'same.txt': 'same' });
+  const saved = new CheckpointManager();
+  for (const file of ['index.html', 'css/shop.css', 'gone.js', 'new.js']) saved.track(dir, 7, file);
+  writeFileSync(path.join(dir, 'index.html'), 'new page');
+  writeFileSync(path.join(dir, 'css', 'shop.css'), 'new style');
+  writeFileSync(path.join(dir, 'new.js'), 'new script');
+  rmSync(path.join(dir, 'gone.js'));
+  const old = await serveFolder(dir, saved.before(dir, 7));
+  const at = `http://127.0.0.1:${old.address().port}/`;
+  assert.deepEqual(await get(at, '/'), { status: 200, type: 'text/html; charset=utf-8', body: 'old page' });
+  assert.deepEqual(await get(at, '/css/shop.css?v=2'), { status: 200, type: 'text/css; charset=utf-8', body: 'old style' });
+  assert.equal((await get(at, '/gone.js')).body, 'old script');
+  assert.equal((await get(at, '/new.js')).status, 404);
+  assert.equal((await get(at, '/same.txt')).body, 'same');
+  assert.equal((await get(at, '/.krytocode/checkpoints/7/manifest.json')).status, 404);
+  old.close();
+}
 assert.ok(states.length > 5);
 console.log('preview: ok');
 process.exit(0);

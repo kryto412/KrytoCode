@@ -51,6 +51,36 @@
   --code-key: #2f5580; --code-str: #3b6330; --code-num: #8f4430; --code-fn: #6b4d10; --code-note: #66666f;
 }
 
+/* Samarkand: the blue, turquoise and gold of glazed tiles. The default look, in dark and light. */
+[data-palette='samarkand'] {
+  --canvas: #0e1c2e; --sidebar: #0a1524; --surface: #152840; --raised: #1f3757;
+  --line: rgb(190 220 235 / .12); --line-strong: rgb(190 220 235 / .2);
+  --border: var(--line); --border-strong: var(--line-strong);
+  --specular: transparent;
+  --ink: #eef2ea; --mid: #c4d0d6; --muted: #93a7b8; --accent: #eef2ea; --accent-ink: #0e1c2e;
+  --turn: #efb65a; --turn-ink: #2a1a05;
+  --good: #5cc7bb; --warn: #e6c98c; --bad: #f0907d;
+  --code-key: #8dbdec; --code-str: #8fd3b4; --code-num: #e3b3a2; --code-fn: #f0d49c; --code-note: #8398a9;
+}
+[data-palette='samarkand-light'] {
+  color-scheme: light;
+  --canvas: #eaf0f0; --sidebar: #dde7e8; --surface: #fbfdfc; --raised: #d3e0e1;
+  --line: rgb(16 38 59 / .13); --line-strong: rgb(16 38 59 / .24);
+  --border: var(--line); --border-strong: var(--line-strong);
+  --specular: transparent;
+  --ink: #10263b; --mid: #33495c; --muted: #4c6272; --accent: #123f77; --accent-ink: #ffffff;
+  --focus-ring: rgb(16 38 59 / .6);
+  --turn: #965607; --turn-ink: #ffffff;
+  --good: #0c6b64; --warn: #7a5209; --bad: #a83a2a;
+  --code-key: #1f5f9c; --code-str: #1c6b4f; --code-num: #934329; --code-fn: #7a5209; --code-note: #566b7a;
+}
+/* The tile wall and the stars follow whichever look is chosen. */
+:root {
+  --grid: color-mix(in srgb, var(--ink) 13%, transparent);
+  --cross: #123f77;
+  --cross-faint: color-mix(in srgb, var(--cross) 26%, var(--sidebar));
+}
+
 @theme inline {
   --font-display: 'Michroma', 'Plus Jakarta Sans Variable', system-ui, sans-serif;
   --font-sans: 'Schibsted Grotesk Variable', 'Plus Jakarta Sans Variable', system-ui, sans-serif;
@@ -280,8 +310,25 @@
 .step { position: relative; display: grid; grid-template-columns: 1.875rem minmax(0, 1fr); gap: .875rem; padding-bottom: .875rem; }
 .step:last-child { padding-bottom: 0; }
 .step:not(:last-child)::before { content: ''; position: absolute; top: 2.125rem; bottom: .25rem; left: .9375rem; width: 1px; background: var(--border-strong); }
-.step-icon { display: grid; width: 1.875rem; height: 1.875rem; place-items: center; border-radius: .5625rem; }
+.step-star { display: grid; width: 1.875rem; height: 1.875rem; place-items: center; }
 .spinner { display: inline-block; width: .75rem; height: .75rem; flex-shrink: 0; border: 1.6px solid var(--muted); border-top-color: transparent; border-radius: 99px; animation: spin 900ms linear infinite; }
+
+/* The AI at work: a light runs round the star's outline. */
+.star-working { stroke-dasharray: 34 66; animation: star-run 1.8s linear infinite; }
+@keyframes star-run { to { stroke-dashoffset: -100; } }
+/* Keeping a change: the glaze runs in over the gold, from the middle outwards. */
+.tile-fill { animation: tile-fill 700ms cubic-bezier(.3, .7, .2, 1) both; transform-origin: center; }
+@keyframes tile-fill { from { clip-path: circle(0% at 50% 50%); transform: rotate(-45deg); } to { clip-path: circle(75% at 50% 50%); transform: none; } }
+
+/* A switch that is on has the colour of a kept change. */
+.lg-switch .lg-switch-fill { background: color-mix(in srgb, var(--good) 72%, var(--canvas)); }
+
+/* The user's wall, beside the message box at home. Smaller windows leave the room to the message box. */
+.tile-wall { display: flex; width: 320px; flex: none; flex-direction: column; margin: 0 .625rem .625rem 0; overflow: hidden; border-radius: 1rem; background: var(--sidebar); }
+@media (max-width: 1180px) { .tile-wall { display: none; } }
+.tile-button { position: absolute; border-radius: 50%; }
+.tile-button:hover { background: rgb(255 255 255 / .14); }
+.tile-button:focus-visible { outline-offset: -3px; outline-width: 3px; }
 
 /* Kerning makes the browser measure an unbroken word again for every line it wraps to, so one long line
    (minified code, a data URL) in a reply could freeze the window for seconds. */

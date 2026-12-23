@@ -22,6 +22,7 @@ import { ModelHealth, withHealth } from './backend/health.js';
 import { log, OpenCodeBackend, openCodeLogin } from './backend/opencode.js';
 import { openRouterQuota, QuotaTracker } from './backend/quota.js';
 import { waitForOAuthCode } from './backend/oauth.js';
+import { Pictures } from './backend/pictures.js';
 import { detectPreview, PreviewServer } from './backend/preview.js';
 import { SymbolIndexer } from './backend/symbols.js';
 import { TaskRunner } from './backend/tasks.js';
@@ -385,8 +386,10 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
             mcpTools,
             signal: controller.signal,
             commandAllowed: (command) => matchesAllowed(config.allowedCommands(workspaceDir), command),
-            beforeWrite: (rel) => {
-              if (Number.isInteger(messageId)) checkpoints.track(workspaceDir, messageId, rel);
+            beforeWrite: async (rel) => {
+              if (!Number.isInteger(messageId)) return;
+              checkpoints.track(workspaceDir, messageId, rel);
+              await pictures.beforeChange(workspaceDir, messageId);
             },
             approve: (ask) =>
               new Promise<boolean>((resolve) => {
@@ -527,6 +530,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     checkpoints.revert(assertText(workspaceDir, 'workspace path', 500), Number(messageId)),
   );
 
+  handle('checkpoints:pictures', (workspaceDir, messageId) => pictures.forReview(assertText(workspaceDir, 'workspace path', 500), Number(messageId)));
   handle('checkpoints:hunks', (workspaceDir, messageId) => checkpoints.hunks(assertText(workspaceDir, 'workspace path', 500), Number(messageId)));
   handle('checkpoints:apply-hunks', (workspaceDir, messageId, rejected) =>
     checkpoints.applyHunks(
@@ -572,6 +576,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
   });
 
   const preview = new PreviewServer((state) => broadcast('preview:changed', state));
+  const pictures = new Pictures(checkpoints, () => preview.state);
   const shown = (url: string) => preview.state.state === 'running' && URL.canParse(url) && new URL(url).origin === new URL(preview.state.url!).origin;
   // The shown page runs in a frame that cannot call the app, so its errors are read from outside.
   app?.on?.('web-contents-created', (_event, contents) => {

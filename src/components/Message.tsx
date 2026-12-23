@@ -4,6 +4,7 @@ import Icon from './Icon';
 import { Code } from './CodeLines';
 import Markdown from './Markdown';
 import StepList from './StepList';
+import { ChangeTile } from './Tile';
 import { langOf } from '../lib/highlight';
 import { replyParts } from '../lib/reply';
 import { describeSteps } from '../lib/steps';
@@ -183,6 +184,8 @@ export function Reply({ text }: { text: string }) {
 
 interface Props {
   message: Message;
+  /** The first message of the task: its headline. */
+  first?: boolean;
   /** True while this reply is still streaming. */
   busy: boolean;
   showNextSteps?: boolean;
@@ -231,19 +234,20 @@ function usageLabel(message: Message, text: string): { label: string; detail: st
   return { label: `${model}${used} · ${formatUsd(cost)}`, detail: `${counts}${basis}` };
 }
 
-export default function MessageItem({ message, busy, showNextSteps, onEdit, onFork, onPin, onRegenerate, onOpenModels, awaitingReview, onViewDiff, onRevert, onRunProjectCheck, projectCheckRunning, onSelectStep }: Props) {
+export default function MessageItem({ message, first, busy, showNextSteps, onEdit, onFork, onPin, onRegenerate, onOpenModels, awaitingReview, onViewDiff, onRevert, onRunProjectCheck, projectCheckRunning, onSelectStep }: Props) {
   const mine = message.from === 'user';
   const { cleanText, steps } = mine ? { cleanText: message.text, steps: [] } : extractNextSteps(message.text);
   const { label: costLabel, detail: costDetail } = mine || !cleanText ? { label: '', detail: '' } : usageLabel(message, cleanText);
 
   return (
-    <article className={`group flex min-w-0 flex-col ${mine ? 'max-w-[85%] self-end items-end' : ''}`}>
+    <article className={`group flex min-w-0 flex-col ${mine && !first ? 'mt-4 border-t border-line pt-7' : ''}`}>
       {!mine && <h2 className={message.agent === 'Compacted Context' ? 'font-semibold' : 'sr-only'}>{tr(message.agent ?? '')}</h2>}
       {mine ? (
         <>
-          <p className="rounded-[14px] rounded-br-[4px] bg-surface px-4 py-2.5 text-base break-words whitespace-pre-wrap">{cleanText}</p>
+          {/* A short request reads as a headline; a long one, or one with code in it, stays text. */}
+          <h2 className={cleanText.length > 160 || cleanText.includes('\n') ? 'text-base font-medium break-words whitespace-pre-wrap' : `max-w-[36ch] leading-[1.28] font-semibold tracking-[-0.012em] break-words ${first ? 'text-[1.625rem]' : 'text-[1.25rem]'}`}>{cleanText}</h2>
           {Boolean(message.attachments?.length) && (
-            <ul aria-label={tr('Attached files')} className="mt-1.5 flex flex-wrap justify-end gap-1.5">
+            <ul aria-label={tr('Attached files')} className="mt-2 flex flex-wrap gap-1.5">
               {message.attachments!.map((a) => (
                 <li key={a.name} title={tr('{name} · {x} characters', { name: a.name, x: a.text.length.toLocaleString('en') })} className="flex items-center gap-1 rounded-lg bg-raised px-2 py-0.5 text-xs text-muted">
                   <Icon name="file" size={12} />
@@ -285,8 +289,9 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
       {!mine && Boolean(message.skills?.length) && <p className="mt-1 text-xs text-muted">{tr('Skills used:')} {message.skills!.join(', ')}</p>}
       {!mine && Boolean(message.rules?.length) && <p className="mt-1 text-xs text-muted">{tr('Project rules:')} {message.rules!.join(', ')}</p>}
       {message.checkpoint && (
-        <div aria-label={tr('Edit summary')} role="group" className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl bg-surface py-2.5 pr-2.5 pl-4 text-sm">
-          <div role="status" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <div aria-label={tr('Edit summary')} role="group" className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[14px] bg-surface py-2.5 pr-3 pl-3 text-sm">
+          {!message.checkpoint.reverted && <ChangeTile messageId={message.id} kept={Boolean(message.checkpoint.kept)} />}
+          <div role="status" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             {message.checkpoint.reverted ? (
               <span className="font-medium text-ink">{tr('Reverted')}</span>
             ) : (
@@ -296,7 +301,7 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
                     ? trn(message.checkpoint.filesCount, '{n} file changed', '{n} files changed')
                     : tr('Changes to review')}
                 </span>
-                                <span
+                <span
                   title={[message.checkpoint.check?.command, message.checkpoint.check?.detail].filter(Boolean).join('\n') || undefined}
                   className={message.checkpoint.check?.state === 'passed' ? 'text-good' : message.checkpoint.check?.state === 'failed' ? 'text-bad' : 'text-muted'}
                 >
@@ -320,7 +325,7 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
         </div>
       )}
       <div
-        className={`flex min-h-8 flex-wrap items-center gap-1 transition-opacity duration-[180ms] ${
+        className={`${mine ? '-mb-3 ' : ''}flex min-h-8 flex-wrap items-center gap-1 transition-opacity duration-[180ms] ${
           busy ? 'invisible' : mine ? 'opacity-0 group-hover:opacity-100 focus-within:opacity-100' : 'opacity-80 group-hover:opacity-100 focus-within:opacity-100'
         }`}
       >

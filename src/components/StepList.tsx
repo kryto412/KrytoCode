@@ -1,14 +1,18 @@
 import type { ReactNode } from 'react';
 import type { Step } from '../lib/steps';
-import Icon, { type IconName } from './Icon';
+import type { StarState } from '../lib/tiles';
+import { Star } from './Tile';
 import { tr } from '../lib/i18n';
 
-/** One row in the timeline of a reply. `turn` marks the step that waits for the user. */
-export function StepRow({ icon, title, detail, bad, turn, children }: { icon: IconName; title: ReactNode; detail?: string; bad?: boolean; turn?: boolean; children?: ReactNode }) {
+/** What a step's star shows: something was changed or checked, it went wrong, or it only looked. */
+const starOf = (step: Step): StarState => (step.bad ? 'bad' : step.icon === 'pencil' || step.icon === 'check' ? 'kept' : 'quiet');
+
+/** One row in the timeline of a reply. */
+export function StepRow({ star, title, detail, children }: { star: StarState; title: ReactNode; detail?: string; children?: ReactNode }) {
   return (
     <li className="step">
-      <span aria-hidden="true" className={`step-icon ${turn ? 'bg-turn text-turn-ink' : bad ? 'bg-surface text-bad' : 'bg-surface text-muted'}`}>
-        <Icon name={icon} size={15} />
+      <span className="step-star">
+        <Star state={star} size={26} />
       </span>
       <div className="min-w-0">
         <p className="leading-[1.875rem] font-semibold break-words">{title}</p>
@@ -23,7 +27,7 @@ export default function StepList({ steps }: { steps: Step[] }) {
   return (
     <ol className="steps">
       {steps.map((step, i) => (
-        <StepRow key={i} icon={step.icon} title={step.title} detail={step.detail} bad={step.bad}>
+        <StepRow key={i} star={starOf(step)} title={step.title} detail={step.detail}>
           {step.more && (
             <details className="text-sm text-muted">
               <summary>{tr('Show more')}</summary>

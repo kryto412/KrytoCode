@@ -100,8 +100,11 @@ app.whenReady().then(async () => {
 
     assert.match(cartCheck().stdout, /700 !== 1600/);
     await win.loadFile(indexHtml);
-    await wait(`() => Boolean(document.querySelector('[aria-label="Agent: Default"]'))`);
-    await run(`document.querySelector('[aria-label="Agent: Default"]').click()`);
+    await wait(`() => Boolean(document.querySelector('[aria-label="Add files and tools"]'))`);
+    await run(`document.querySelector('[aria-label="Add files and tools"]').click()`);
+    await wait(`() => [...document.querySelectorAll('button.menu-item')].some((b) => b.textContent.includes('Agent: Default'))`);
+    await run(`[...document.querySelectorAll('button.menu-item')].find((b) => b.textContent.includes('Agent: Default')).click()`);
+    await wait(`() => [...document.querySelectorAll('button.menu-item')].some((b) => b.firstElementChild?.firstElementChild?.textContent === 'Build')`);
     await run(`[...document.querySelectorAll('button.menu-item')].find((b) => b.firstElementChild?.firstElementChild?.textContent === 'Build').click()`);
     await wait(`() => Boolean(document.querySelector('[aria-label="Agent: Build"]'))`);
     await run(`(() => {

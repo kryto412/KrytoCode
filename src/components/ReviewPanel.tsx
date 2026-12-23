@@ -4,7 +4,7 @@ import { partKey } from '../lib/explain';
 import { langOf } from '../lib/highlight';
 import { closingWords } from '../lib/reply';
 import type { Message } from '../types';
-import type { HunkLine } from '../types/ipc';
+import type { ChangePictures, HunkLine } from '../types/ipc';
 import CodeLines from './CodeLines';
 import Icon from './Icon';
 import Markdown from './Markdown';
@@ -56,6 +56,49 @@ const CHECK_TEXT = {
   unavailable: msg('The project check could not run.'),
 };
 
+/** Pictures of the site before and after. 'taking' only once they take a moment, so projects without a site show nothing. */
+function usePictures(message: Message, wanted: boolean): ChangePictures | 'taking' | null {
+  const [pictures, setPictures] = useState<ChangePictures | 'taking' | null>(null);
+  const dir = message.checkpoint?.workspaceDir;
+  useEffect(() => {
+    if (!wanted || !dir || !window.krytocode) return;
+    let open = true;
+    const timer = setTimeout(() => setPictures('taking'), 150);
+    const done = (result: ChangePictures | null) => {
+      clearTimeout(timer);
+      if (open) setPictures(result);
+    };
+    window.krytocode.checkpoints.pictures(dir, message.id).then(done, () => done(null));
+    return () => {
+      open = false;
+      clearTimeout(timer);
+    };
+  }, [dir, message.id, wanted]);
+  return pictures;
+}
+
+/** Two pictures side by side; a click on one shows them large, one above the other. */
+function BeforeAfter({ pictures }: { pictures: Exclude<ChangePictures, { same: true }> | 'taking' }) {
+  const [large, setLarge] = useState(false);
+  const taking = pictures === 'taking';
+  return (
+    <div role={taking ? 'status' : undefined} aria-label={taking ? tr('Taking pictures of your site…') : undefined} className={`mt-5 grid gap-3 ${large ? '' : 'grid-cols-2'}`}>
+      {(['before', 'after'] as const).map((side) => (
+        <figure key={side} className="min-w-0">
+          <figcaption className={`pb-1.5 text-sm font-medium ${side === 'before' ? 'text-muted' : ''}`}>{side === 'before' ? tr('Before') : tr('After')}</figcaption>
+          {taking ? (
+            <div className="aspect-3/2 animate-pulse rounded-[10px] bg-raised" />
+          ) : (
+            <button type="button" aria-pressed={large} title={large ? tr('Show smaller') : tr('Show larger')} className="block w-full overflow-hidden rounded-[10px] border border-line" onClick={() => setLarge(!large)}>
+              <img src={pictures[side]} alt={side === 'before' ? tr('Your site before the change') : tr('Your site after the change')} className={`block w-full ${side === 'before' ? 'opacity-60' : ''}`} />
+            </button>
+          )}
+        </figure>
+      ))}
+    </div>
+  );
+}
+
 /** Shows one reply's changes beside the chat: what changed, the code, and the choice to keep or undo it. */
 export default function ReviewPanel({ review, message, checking, onCheck, onExplain, explaining, explainHint, onKeep, onUndo, onClose }: Props) {
   const [tab, setTab] = useState<'changes' | 'check'>('changes');
@@ -70,6 +113,7 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
   }, []);
 
   const files = reviewFiles(review);
+  const pictures = usePictures(message, files.length > 0);
   const explained = message.checkpoint?.explained ?? {};
   const parts = files.flatMap((f) => f.hunks);
   const unexplained = files.some((f) => f.hunks.some((h) => !explained[partKey({ path: f.path, lines: h.lines })]));
@@ -123,11 +167,13 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
               ? tr('{lines} in {file}', { lines: lineLabel(total), file: names[0].split('/').pop() })
               : trn(names.length, '{lines} in {n} file', '{lines} in {n} files', { lines: lineLabel(total) })}
           </h2>
+          {tab === 'changes' && pictures && (pictures === 'taking' || !pictures.same) && <BeforeAfter pictures={pictures} />}
           {tab === 'changes' && words && (
-            <div className="mt-2.5 max-w-[62ch] text-mid">
+            <div className="mt-3.5 max-w-[62ch] text-mid">
               <Markdown text={words} />
             </div>
           )}
+          {tab === 'changes' && pictures && pictures !== 'taking' && pictures.same && <p className="mt-2 text-sm text-muted">{tr('Your site looks the same when it opens. Use Preview to try the change.')}</p>}
           {tab === 'changes' && onExplain && unexplained && parts.length > 0 && (
             <button type="button" className="btn mt-3" disabled={explaining} title={explainHint} onClick={onExplain}>
               <Icon name="wand" size={15} />
@@ -152,7 +198,7 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
                   return (
                     <div key={i}>
                     {words && <p className="max-w-[62ch] px-6 pt-1 pb-3">{words}</p>}
-                    <div className="mb-1 bg-canvas">
+                    <div className="mx-6 mb-2 overflow-hidden rounded-[10px] bg-canvas">
                       <div className={out ? 'opacity-40' : ''}>
                         <CodeLines lines={hunk.lines} lang={langOf(file.path)} oldStart={hunk.oldStart} newStart={hunk.newStart} />
                       </div>

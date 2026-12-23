@@ -39,6 +39,9 @@
         { id: 'pen', priceCents: 125, quantity: 2 },
       ]);
 
+      // This shopper already took a second notebook.
+      cart.setQuantity('notebook', 2);
+
       function show() {
         document.querySelector('#items').innerHTML = cart
           .getItems()

@@ -1,5 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import type { Agent, Playbook, ThemeId } from '../types';
+import { THEMES } from '../lib/themes';
 import Icon from './Icon';
 import Modal from './Modal';
 
@@ -29,15 +30,6 @@ interface Props {
   onSelectAgent: (id: string) => void;
   onClose: () => void;
 }
-
-const THEMES: { id: ThemeId; name: string }[] = [
-  { id: 'obsidian', name: 'Kryto Studio' },
-  { id: 'light', name: 'Crisp Light' },
-  { id: 'midnight', name: 'Midnight Slate' },
-  { id: 'sand', name: 'Warm Sand' },
-  { id: 'nord', name: 'Nord Frost' },
-  { id: 'rose', name: 'Graphite Rose' },
-];
 
 export default function CommandPaletteModal({
   agents,

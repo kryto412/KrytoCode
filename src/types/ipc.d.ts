@@ -387,6 +387,9 @@ export type PreviewPlan =
   | { kind: 'static'; root: string; page: string }
   | { kind: 'command'; command: string; installs: boolean; reloadsItself: boolean };
 
+/** Two pictures as data URLs, or `same` when the change does not show on the page as it opens. */
+export type ChangePictures = { same: true } | { same?: undefined; before: string; after: string };
+
 export interface PreviewState {
   state: 'off' | 'starting' | 'running' | 'failed';
   /** Goes up with every change; a new number while running means the page should load again. */
@@ -502,6 +505,8 @@ export interface KrytoCodeApi {
     finalize(workspaceDir: string, messageId: number): Promise<{ filesCount: number }>;
     diff(workspaceDir: string, messageId: number): Promise<CheckpointDiff>;
     revert(workspaceDir: string, messageId: number): Promise<{ ok: boolean; restoredCount: number }>;
+    /** The site before and after this change; null when the project has no page that can be photographed. */
+    pictures(workspaceDir: string, messageId: number): Promise<ChangePictures | null>;
     /** The checkpoint's changes grouped into hunks. */
     hunks(workspaceDir: string, messageId: number): Promise<FileHunks[]>;
     /** Reverts the rejected hunks on disk; accepted hunks stay as written. */

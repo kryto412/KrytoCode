@@ -1,17 +1,11 @@
-import type { Prefs, ThemeId } from '../../types';
+import type { Prefs } from '../../types';
+import { THEMES } from '../../lib/themes';
+import { Star } from '../Tile';
 import { LANGUAGES, tr, type Language } from '../../lib/i18n';
 import Select from '../Select';
 import Switch from '../Switch';
 import type { PaneProps } from './SettingsModal';
 
-const THEMES: { id: ThemeId; name: string }[] = [
-  { id: 'obsidian', name: 'Kryto Studio' },
-  { id: 'light', name: 'Crisp Light' },
-  { id: 'midnight', name: 'Midnight Slate' },
-  { id: 'sand', name: 'Warm Sand' },
-  { id: 'nord', name: 'Nord Frost' },
-  { id: 'rose', name: 'Graphite Rose' },
-];
 // All dark enough for white text on top.
 const ACCENTS = [
   { value: '#2563eb', name: 'Blue' },
@@ -47,7 +41,7 @@ export default function AppearancePane({ prefs, onPrefs }: PaneProps) {
               {/* data-palette scopes the tokens, so each swatch shows its own colours. */}
               <span data-palette={t.id} aria-hidden="true" className="mb-2 flex h-12 overflow-hidden rounded-lg border border-line-strong bg-canvas">
                 <span className="w-1/4 bg-sidebar" />
-                <span className="m-auto h-3 w-1/2 rounded bg-accent" />
+                <span className="m-auto flex w-1/2 items-center gap-2"><Star state="turn" size={14} /><span className="h-2.5 flex-1 rounded bg-accent" /></span>
               </span>
               <span className="font-medium">{t.name}</span>
             </button>
@@ -106,15 +100,15 @@ export default function AppearancePane({ prefs, onPrefs }: PaneProps) {
 
       <div className="divide-y divide-[var(--border)]">
         <Switch
-          label="Show token & quota indicator"
-          about="Show the circular token/quota ring in the composer bar."
+          label="Show usage and limits"
+          about="Adds “Usage and limits” to the Add files menu, under the message box."
           checked={prefs.showQuotaIndicator}
           onChange={(v) => set('showQuotaIndicator', v)}
         />
       </div>
 
       <label className="grid gap-1 font-medium">
-        Indicator mode
+        Usage shows
         <Select
           className="font-normal"
           value={prefs.quotaIndicatorMode}

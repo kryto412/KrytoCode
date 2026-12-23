@@ -2,8 +2,10 @@ import { cleanName } from '../../lib/brand';
 import { PROVIDER_NAMES } from '../../lib/platform';
 import type { Outcome } from '../../lib/reply';
 import { onThisComputer } from '../../lib/roles';
+import type { StarState } from '../../lib/tiles';
 import type { Model, Thread } from '../../types';
 import Icon from '../Icon';
+import { Star } from '../Tile';
 import { tr } from '../../lib/i18n';
 
 interface Props {
@@ -22,6 +24,8 @@ interface Props {
   onChangeModel: () => void;
   tasks: (Outcome & { thread: Thread; project: string })[];
   workingId?: string;
+  /** What the star beside a task shows. */
+  starOf: (thread: Thread) => { state: StarState; seed: number };
   onOpen: (thread: Thread) => void;
   onReview: (thread: Thread, review: NonNullable<Outcome['review']>) => void;
 }
@@ -35,7 +39,7 @@ function modelLine(model: Model): string {
 }
 
 /** Under the message box on the home screen: the model in use and the work to go back to. */
-export default function HomePanel({ docked, model, loading, localMissing, opening, sampleOpen, onSample, onOpenFolder, onSetUpModel, onChangeModel, tasks, workingId, onOpen, onReview }: Props) {
+export default function HomePanel({ docked, model, loading, localMissing, opening, sampleOpen, onSample, onOpenFolder, onSetUpModel, onChangeModel, tasks, workingId, starOf, onOpen, onReview }: Props) {
   const ready = model && model.health?.status !== 'down';
   return (
     <div inert={docked} className={`min-h-0 basis-0 overflow-y-auto transition-[flex-grow,opacity] duration-[180ms] ease-out ${docked ? 'grow-0 opacity-0' : 'grow opacity-100'}`}>
@@ -57,17 +61,17 @@ export default function HomePanel({ docked, model, loading, localMissing, openin
         </section>
 
         {tasks.length > 0 ? (
-          <section aria-labelledby="pick-up" className="mt-11">
-            <h2 id="pick-up" className="mb-1.5 text-[1.0625rem] font-semibold">
+          <section aria-labelledby="pick-up" className="mt-9">
+            <h2 id="pick-up" className="sr-only">
               {tr('Pick up where you stopped')}
             </h2>
             <ul>
               {tasks.map(({ thread, project, text, review }) => (
-                <li key={thread.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line px-1 py-3 sm:grid-cols-[8.5rem_minmax(0,1fr)_auto]">
-                  <span className="truncate text-sm text-muted max-sm:hidden" title={project}>{project}</span>
+                <li key={thread.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line px-1 py-4">
+                  <Star {...starOf(thread)} size={34} />
                   <span className="min-w-0">
-                    <span className="block truncate font-medium">{thread.title}</span>
-                    <span className="block truncate text-sm text-muted">{thread.id === workingId ? tr('Working on it now') : text}</span>
+                    <span className="block truncate text-[1.0625rem] font-semibold">{thread.title}</span>
+                    <span className="line-clamp-2 text-muted">{project}. {thread.id === workingId ? tr('Working on it now') : text}</span>
                   </span>
                   {review && thread.id !== workingId ? (
                     <button type="button" aria-label={tr('Review change: {title}', { title: thread.title })} className="btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90" onClick={() => onReview(thread, review)}>

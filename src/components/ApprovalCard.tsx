@@ -52,12 +52,12 @@ export default function ApprovalCard({ request, queued, onAnswer, onAllowEdits }
     <section ref={card} aria-label={title} className="animate-pop w-full">
       <p role="status" className="sr-only">{title}. {tr('Waiting for your answer.')}</p>
       <ol className="steps">
-        <StepRow turn icon={request.tool === 'edit' ? 'pencil' : request.tool === 'command' ? 'terminal' : 'bolt'} title={title}>
-          <div className="mt-2 rounded-xl bg-surface p-3.5">
-            <div className="max-h-64 overflow-auto rounded-lg">
-              {lines ? <CodeLines lines={lines} lang={lang} /> : <pre className="font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">{request.detail}</pre>}
+        <StepRow star="turn" title={title}>
+          <div className="mt-2 rounded-[14px] bg-surface p-1.5">
+            <div className="max-h-64 overflow-auto rounded-[10px] bg-sidebar">
+              {lines ? <CodeLines lines={lines} lang={lang} /> : <pre className="p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">{request.detail}</pre>}
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 px-2 pt-3 pb-2">
               <button type="button" className="btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90" title={tr('Ctrl+Enter')} onClick={() => onAnswer(true)}>
                 {request.tool === 'edit' ? tr('Allow this edit') : request.tool === 'command' ? tr('Allow this command') : tr('Allow')}
               </button>

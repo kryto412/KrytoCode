@@ -19,11 +19,11 @@ function createWindow() {
     height: 900,
     minWidth: 1080,
     minHeight: 640,
-    backgroundColor: '#050506',
+    backgroundColor: '#0e1c2e',
     autoHideMenuBar: true,
     title: 'KrytoCode',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#050506', symbolColor: '#F2F3F5', height: 48 },
+    titleBarOverlay: { color: '#0e1c2e', symbolColor: '#F2F3F5', height: 48 },
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

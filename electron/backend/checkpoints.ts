@@ -66,7 +66,7 @@ function simpleLineDiff(before: string, after: string): { type: 'ctx' | 'add' | 
 }
 
 export class CheckpointManager {
-  private dirFor(workspaceDir: string, messageId: number): string {
+  dirFor(workspaceDir: string, messageId: number): string {
     return path.join(path.resolve(workspaceDir), '.krytocode', 'checkpoints', String(messageId));
   }
 
@@ -191,6 +191,15 @@ export class CheckpointManager {
         after: existsSync(full) ? readFileSync(full, 'utf8') : '',
       };
     });
+  }
+
+  /** Each file the reply changed, with the saved copy from before; null when the file was not there yet. */
+  before(workspaceDir: string, messageId: number): Map<string, string | null> {
+    const cpDir = this.dirFor(workspaceDir, messageId);
+    const manifestPath = path.join(cpDir, 'manifest.json');
+    if (!existsSync(manifestPath)) return new Map();
+    const { files } = JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest;
+    return new Map(files.map((f) => [f.relPath.replace(/\\/g, '/'), f.existed && f.backupRel ? path.join(cpDir, 'files', path.basename(f.backupRel)) : null]));
   }
 
   hunks(workspaceDir: string, messageId: number): FileHunks[] {

@@ -125,6 +125,7 @@ const api: KrytoCodeApi = {
     finalize: (workspaceDir, messageId) => call('checkpoints:finalize', workspaceDir, messageId),
     diff: (workspaceDir, messageId) => call('checkpoints:diff', workspaceDir, messageId),
     revert: (workspaceDir, messageId) => call('checkpoints:revert', workspaceDir, messageId),
+    pictures: (workspaceDir, messageId) => call('checkpoints:pictures', workspaceDir, messageId),
     hunks: (workspaceDir, messageId) => call('checkpoints:hunks', workspaceDir, messageId),
     applyHunks: (workspaceDir, messageId, rejected) => call('checkpoints:apply-hunks', workspaceDir, messageId, rejected),
   },

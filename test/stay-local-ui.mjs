@@ -89,6 +89,7 @@ app.whenReady().then(async () => {
     });
     await test('a planning agent stays local too', async () => {
       await click('New task');
+      await click('Add files');
       await click('Agent:');
       await click('Plan', 'button.menu-item');
       await send('Plan this');

@@ -13,7 +13,7 @@ import { brandOf, cleanName } from '../../lib/brand';
 import ModelList, { HealthDot } from './ModelList';
 import AgentContextMenu from './AgentContextMenu';
 import CheckCommandField from './CheckCommandField';
-import QuotaRing, { type ContextXRay } from './QuotaRing';
+import UsagePanel, { type ContextXRay } from './UsagePanel';
 import { language, msg, tr } from '../../lib/i18n';
 
 interface Props {
@@ -91,10 +91,10 @@ function fuzzyScore(name: string, query: string): number | null {
   return gaps + (n.startsWith(q) ? -5 : 0) + n.length * 0.01;
 }
 
-const PERMISSIONS: { id: Prefs['permission']; name: string; about: string }[] = [
-  { id: 'edit', name: msg('Auto'), about: msg('Edits apply without asking; commands still ask') },
-  { id: 'ask', name: msg('Ask'), about: msg('Approve each edit and command') },
-  { id: 'read', name: msg('Read-Only'), about: msg('Read and search only; no edits or commands') },
+const PERMISSIONS: { id: Prefs['permission']; name: string; short: string; about: string }[] = [
+  { id: 'edit', name: msg('Auto'), short: msg('Edits by itself'), about: msg('Edits apply without asking; commands still ask') },
+  { id: 'ask', name: msg('Ask'), short: msg('Asks first'), about: msg('Approve each edit and command') },
+  { id: 'read', name: msg('Read-Only'), short: msg('Only reads'), about: msg('Read and search only; no edits or commands') },
 ];
 
 const VOICE_LANGS = ['en-US', 'ru-RU', 'uz-UZ'] as const;
@@ -104,6 +104,21 @@ function defaultVoiceLang(): (typeof VOICE_LANGS)[number] {
   if (nav.startsWith('uz')) return 'uz-UZ';
   if (nav.startsWith('ru')) return 'ru-RU';
   return 'en-US';
+}
+
+/** The Add files menu holds two more lists. It always opens on its first page. */
+function Pages({ children }: { children: (page: 'main' | 'agent' | 'usage', setPage: (page: 'agent' | 'usage') => void) => ReactNode }) {
+  const [page, setPage] = useState<'main' | 'agent' | 'usage'>('main');
+  return (
+    <>
+      {page !== 'main' && (
+        <button type="button" autoFocus className="menu-item mb-1 text-muted" onClick={() => setPage('main')}>
+          <span className="rotate-180"><Icon name="chevronRight" size={14} /></span> {tr('Back')}
+        </button>
+      )}
+      {children(page, setPage)}
+    </>
+  );
 }
 
 export default function Composer(props: Props) {
@@ -332,6 +347,45 @@ export default function Composer(props: Props) {
     { label: tr('Browser'), icon: 'globe', run: () => insert('@browser ') },
   ];
 
+  const agentList = (close: () => void) => (
+    <>
+      {agents.map((a) => (
+        <button
+          key={a.id}
+          type="button"
+          className="menu-item py-1"
+          aria-pressed={a.id === agent.id}
+          onClick={() => {
+            props.onAgent(a.id);
+            close();
+          }}
+          onContextMenu={(e) => {
+            if (!props.onAgentModel) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setAgentMenu({ agent: a, x: e.clientX, y: e.clientY });
+          }}
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium">{tr(a.name)}</span>
+            <span className="block truncate text-xs text-muted">{tr(a.about)}</span>
+          </span>
+          {a.id === agent.id && <Icon name="check" />}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="menu-item mt-1 border-t border-line"
+        onClick={() => {
+          close();
+          props.onNewAgent();
+        }}
+      >
+        <Icon name="plus" /> {tr('New custom agent')}
+      </button>
+    </>
+  );
+
   return (
     <>
       {props.compare && props.onCompareModel && (
@@ -529,145 +583,160 @@ export default function Composer(props: Props) {
         {/* Wraps when a panel beside the chat leaves little room. */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           {props.lead}
-          <Menu label={tr('Add files and tools')} triggerClass="chip shrink-0 px-2" up={docked} width="w-60" trigger={<><Icon name="clip" /><span className="hidden @xl:inline">{tr('Add files')}</span></>}>
+          <Menu label={tr('Add files and tools')} triggerClass="chip shrink-0 px-2" up={docked} width="w-80" trigger={<><Icon name="clip" /><span className="hidden @xl:inline">{tr('Add files')}</span></>}>
             {(close) => (
-              <>
-                {actions.map((a) => (
-                  <button
-                    key={a.label}
-                    type="button"
-                    className="menu-item"
-                    onClick={() => {
-                      close();
-                      a.run();
-                    }}
-                  >
-                    <Icon name={a.icon} /> {a.label}
-                  </button>
-                ))}
-                <div className="my-1 border-t border-[var(--border)]" />
-                <button
-                  type="button"
-                  className="menu-item justify-between"
-                  disabled={!text.trim() || enhancing}
-                  onClick={() => {
-                    close();
-                    void enhancePrompt();
-                  }}
-                >
-                  <span className="flex items-center gap-2">
-                    <Icon name="wand" /> {enhancing ? tr('Enhancing…') : tr('Enhance prompt')}
-                  </span>
-                </button>
-                {props.onVerify && (
-                  <div className="px-2">
-                    <Switch label={tr('Verify until green')} checked={Boolean(props.verify)} onChange={props.onVerify} />
-                    {props.verify && props.workspaceDir && <CheckCommandField workspaceDir={props.workspaceDir} />}
-                  </div>
-                )}
-                {props.onToggleCompare && (
-                  <button
-                    type="button"
-                    className="menu-item justify-between"
-                    aria-pressed={Boolean(props.compare)}
-                    onClick={() => {
-                      close();
-                      props.onToggleCompare!();
-                    }}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Icon name="columns2" /> {tr('Compare (2-Model)')}
-                    </span>
-                    {props.compare && <Icon name="check" size={14} />}
-                  </button>
-                )}
-                {props.playbooks && props.playbooks.length > 0 && props.onRunPlaybook && (
-                  <>
-                    <div className="my-1 border-t border-[var(--border)]" />
-                    <p className="px-2 py-0.5 text-[11px] font-medium text-muted">{tr('Playbooks')}</p>
-                    {props.playbooks.map((pb) => (
+              <Pages>
+                {(page, setPage) =>
+                  page === 'agent' ? (
+                    agentList(close)
+                  ) : page === 'usage' && props.quotaIndicatorMode !== 'off' ? (
+                    <UsagePanel
+                      models={models}
+                      model={model}
+                      contextTokens={props.contextTokens}
+                      xray={props.xray}
+                      onPruneAttachment={props.onPruneAttachment}
+                      onCompactHistory={props.onCompactHistory}
+                      compacting={props.compacting}
+                      mode={props.quotaIndicatorMode}
+                    />
+                  ) : (
+                    <>
+                      {actions.map((a) => (
+                        <button
+                          key={a.label}
+                          type="button"
+                          className="menu-item"
+                          onClick={() => {
+                            close();
+                            a.run();
+                          }}
+                        >
+                          <Icon name={a.icon} /> {a.label}
+                        </button>
+                      ))}
+                      <div className="my-1 border-t border-[var(--border)]" />
                       <button
-                        key={pb.id}
                         type="button"
                         className="menu-item justify-between"
+                        disabled={!text.trim() || enhancing}
                         onClick={() => {
                           close();
-                          props.onRunPlaybook!(pb);
+                          void enhancePrompt();
                         }}
                       >
-                        <span className="truncate">{pb.name}</span>
-                        <span className="text-[11px] text-muted">{pb.steps.length}</span>
+                        <span className="flex items-center gap-2">
+                          <Icon name="wand" /> {enhancing ? tr('Enhancing…') : tr('Enhance prompt')}
+                        </span>
                       </button>
-                    ))}
-                    {props.onNewPlaybook && (
-                      <button
-                        type="button"
-                        className="menu-item text-muted"
-                        onClick={() => {
-                          close();
-                          props.onNewPlaybook!();
-                        }}
-                      >
-                        <Icon name="plus" size={14} /> {tr('New Playbook')}
+                      {props.onVerify && (
+                        <div className="px-2">
+                          <Switch label={tr('Verify until green')} checked={Boolean(props.verify)} onChange={props.onVerify} />
+                          {props.verify && props.workspaceDir && <CheckCommandField workspaceDir={props.workspaceDir} />}
+                        </div>
+                      )}
+                      {props.onToggleCompare && (
+                        <button
+                          type="button"
+                          className="menu-item justify-between"
+                          aria-pressed={Boolean(props.compare)}
+                          onClick={() => {
+                            close();
+                            props.onToggleCompare!();
+                          }}
+                        >
+                          <span className="flex items-center gap-2">
+                            <Icon name="columns2" /> {tr('Compare (2-Model)')}
+                          </span>
+                          {props.compare && <Icon name="check" size={14} />}
+                        </button>
+                      )}
+                      <div className="my-1 border-t border-[var(--border)]" />
+                      <button type="button" className="menu-item justify-between" onClick={() => setPage('agent')}>
+                        <span className="flex items-center gap-2"><Icon name="bolt" /> {tr('Agent: {name}', { name: tr(agent.name) })}</span>
+                        <Icon name="chevronRight" size={14} />
                       </button>
-                    )}
-                  </>
-                )}
-              </>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          className="menu-item"
+                          title={tr('Voice input ({voiceLang}, Ctrl+Shift+M)', { voiceLang })}
+                          onClick={() => {
+                            close();
+                            toggleVoice();
+                          }}
+                        >
+                          <Icon name="mic" /> {recording ? tr('Stop voice input ({voiceLang})', { voiceLang }) : tr('Speak instead of typing')}
+                        </button>
+                        <span role="group" aria-label={tr('Language you speak')} className="flex shrink-0">
+                          {VOICE_LANGS.map((l) => (
+                            <button key={l} type="button" aria-pressed={l === voiceLang} className="chip px-1.5 text-xs uppercase aria-pressed:text-ink aria-pressed:underline aria-pressed:underline-offset-4" onClick={() => setVoiceLang(l)}>
+                              {l.slice(0, 2)}
+                            </button>
+                          ))}
+                        </span>
+                      </div>
+                      {props.showQuotaIndicator && props.quotaIndicatorMode !== 'off' && (
+                        <button type="button" className="menu-item justify-between" onClick={() => setPage('usage')}>
+                          <span className="flex items-center gap-2"><Icon name="clock" /> {tr('Usage and limits')}</span>
+                          <Icon name="chevronRight" size={14} />
+                        </button>
+                      )}
+                      {props.playbooks && props.playbooks.length > 0 && props.onRunPlaybook && (
+                        <>
+                          <div className="my-1 border-t border-[var(--border)]" />
+                          <p className="px-2 py-0.5 text-[11px] font-medium text-muted">{tr('Playbooks')}</p>
+                          {props.playbooks.map((pb) => (
+                            <button
+                              key={pb.id}
+                              type="button"
+                              className="menu-item justify-between"
+                              onClick={() => {
+                                close();
+                                props.onRunPlaybook!(pb);
+                              }}
+                            >
+                              <span className="truncate">{pb.name}</span>
+                              <span className="text-[11px] text-muted">{pb.steps.length}</span>
+                            </button>
+                          ))}
+                          {props.onNewPlaybook && (
+                            <button
+                              type="button"
+                              className="menu-item text-muted"
+                              onClick={() => {
+                                close();
+                                props.onNewPlaybook!();
+                              }}
+                            >
+                              <Icon name="plus" size={14} /> {tr('New Playbook')}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </>
+                  )
+                }
+              </Pages>
             )}
           </Menu>
 
-          <Menu
-            label={tr('Agent: {name}', { name: agent.name })}
-            up={docked}
-            triggerClass="chip px-2"
-            width="w-64"
-            trigger={
-              <>
-                <span className="max-w-20 truncate @xl:max-w-28">{tr(agent.name)}</span>
-                <Icon name="chevron" size={14} />
-              </>
-            }
-          >
-            {(close) => (
-              <>
-                {agents.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    className="menu-item py-1"
-                    aria-pressed={a.id === agent.id}
-                    onClick={() => {
-                      props.onAgent(a.id);
-                      close();
-                    }}
-                    onContextMenu={(e) => {
-                      if (!props.onAgentModel) return;
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setAgentMenu({ agent: a, x: e.clientX, y: e.clientY });
-                    }}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{tr(a.name)}</span>
-                      <span className="block truncate text-xs text-muted">{tr(a.about)}</span>
-                    </span>
-                    {a.id === agent.id && <Icon name="check" />}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="menu-item mt-1 border-t border-line"
-                  onClick={() => {
-                    close();
-                    props.onNewAgent();
-                  }}
-                >
-                  <Icon name="plus" /> {tr('New custom agent')}
-                </button>
-              </>
-            )}
-          </Menu>
+          {agent.id !== 'default' && (
+            <Menu
+              label={tr('Agent: {name}', { name: agent.name })}
+              up={docked}
+              triggerClass="chip px-2"
+              width="w-64"
+              trigger={
+                <>
+                  <span className="max-w-20 truncate @xl:max-w-28">{tr(agent.name)}</span>
+                  <Icon name="chevron" size={14} />
+                </>
+              }
+            >
+              {agentList}
+            </Menu>
+          )}
 
           <Menu
             label={tr('Model: {modelName}', { modelName })}
@@ -717,7 +786,8 @@ export default function Composer(props: Props) {
             trigger={
               <>
                 <Icon name="shield" size={14} />
-                <span className="hidden @2xl:inline">{tr(permission.name)}</span>
+                <span className="hidden @xl:inline">{tr(permission.short)}</span>
+                <Icon name="chevron" size={14} />
               </>
             }
           >
@@ -742,34 +812,17 @@ export default function Composer(props: Props) {
               ))
             }
           </Menu>
-          <button
-            type="button"
-            aria-label={recording ? tr('Stop voice input ({voiceLang})', { voiceLang }) : tr('Voice input ({voiceLang}, Ctrl+Shift+M)', { voiceLang })}
-            aria-pressed={recording}
-            title={recording ? tr('Listening ({voiceLang}) — click to stop', { voiceLang }) : tr('Voice input ({voiceLang} · right-click to switch EN/RU/UZ · Ctrl+Shift+M)', { voiceLang })}
-            onClick={toggleVoice}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              const next = VOICE_LANGS[(VOICE_LANGS.indexOf(voiceLang) + 1) % VOICE_LANGS.length];
-              setVoiceLang(next);
-            }}
-            className={`icon-btn relative rounded-full ${recording ? 'bg-bad/15 text-bad' : ''}`}
-          >
-            <Icon name="mic" size={16} />
-            {recording && <span aria-hidden="true" className="absolute top-1 right-1 size-2 animate-pulse rounded-full bg-bad" />}
-          </button>
-          {props.showQuotaIndicator && props.quotaIndicatorMode !== 'off' && (
-            <QuotaRing
-              models={models}
-              model={model}
-              contextTokens={props.contextTokens}
-              xray={props.xray}
-              onPruneAttachment={props.onPruneAttachment}
-              onCompactHistory={props.onCompactHistory}
-              compacting={props.compacting}
-              mode={props.quotaIndicatorMode}
-              up={docked}
-            />
+          {recording && (
+            <button
+              type="button"
+              aria-label={tr('Stop voice input ({voiceLang})', { voiceLang })}
+              title={tr('Listening ({voiceLang}) — click to stop', { voiceLang })}
+              onClick={toggleVoice}
+              className="icon-btn relative bg-bad/15 text-bad"
+            >
+              <Icon name="mic" size={16} />
+              <span aria-hidden="true" className="absolute top-1 right-1 size-2 animate-pulse rounded-full bg-bad" />
+            </button>
           )}
           {props.streaming ? (
             <div className="flex shrink-0 items-center gap-1">

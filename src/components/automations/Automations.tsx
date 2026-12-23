@@ -9,10 +9,12 @@ import { folderName } from '../../lib/workspace';
 import type { Model } from '../../types';
 import type { AutomationInput, AutomationSchedule, AutomationView, TaskView } from '../../types/ipc';
 import Icon from '../Icon';
+import { Star } from '../Tile';
 import Modal from '../Modal';
 import Select from '../Select';
 import { STATUS_LABEL } from '../tasks/TaskBoard';
 import { msg, tr } from '../../lib/i18n';
+import type { StarState } from '../../lib/tiles';
 
 interface Props {
   list: AutomationView[];
@@ -80,6 +82,14 @@ function lastText(a: AutomationView, task: TaskView | undefined): { text: string
   return { text: tr('{status}, started {when}', { status: tr(STATUS_LABEL[task.status]), when }), tone: task.status === 'failed' ? 'text-bad' : 'text-mid' };
 }
 
+/** A failed check waits for the user; a finished AI task does too, until it is merged. */
+function starOf(a: AutomationView, task: TaskView | undefined): { state: StarState; seed: number } {
+  if (a.running || task?.status === 'running' || task?.status === 'queued') return { state: 'working', seed: 0 };
+  if (task?.status === 'waiting' || task?.status === 'review' || (a.kind === 'check' && a.last?.status === 'failed')) return { state: 'turn', seed: 0 };
+  if (a.last?.status === 'failed' || task?.status === 'failed') return { state: 'bad', seed: 0 };
+  return { state: a.last?.status === 'passed' || task?.status === 'merged' || task?.status === 'pushed' ? 'kept' : 'quiet', seed: 0 };
+}
+
 function Row({ automation: a, task, onEdit, onFix, onOpenTask }: { automation: AutomationView; task: TaskView | undefined; onEdit: () => void; onFix: () => void; onOpenTask: (id: string) => void }) {
   const api = window.krytocode!.automations;
   const [error, setError] = useState('');
@@ -95,13 +105,14 @@ function Row({ automation: a, task, onEdit, onFix, onOpenTask }: { automation: A
   return (
     <li aria-label={title} className="grid gap-2 border-t border-line py-4">
       <div className="flex items-start gap-4">
+        <Star {...starOf(a, task)} size={34} />
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-semibold" title={a.kind === 'task' ? a.prompt : a.command}>{title}</h3>
           <p className="text-sm text-muted">
             <span title={a.workspaceDir}>{folderName(a.workspaceDir)}</span>. {scheduleText(a.schedule)}. {next}.
           </p>
           {a.running ? (
-            <p role="status" className="mt-1 flex items-center gap-2 text-sm"><span aria-hidden="true" className="spinner" /> {tr('Running now')}</p>
+            <p role="status" className="mt-1 flex items-center gap-2 text-sm">{tr('Running now')}</p>
           ) : (
             last && <p className={`mt-1 text-sm ${last.tone}`}>{last.text}</p>
           )}

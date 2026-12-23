@@ -5,7 +5,7 @@ import type { EffortLevel, ModelHealthEntry, Usage } from './types/ipc';
 export type { EffortLevel };
 
 export type Tier = 'free' | 'local' | 'paid';
-export type ThemeId = 'obsidian' | 'light' | 'midnight' | 'sand' | 'nord' | 'rose';
+export type ThemeId = 'samarkand' | 'samarkand-light' | 'obsidian' | 'light' | 'midnight' | 'sand' | 'nord' | 'rose';
 
 /** Never, only when the message matches, or on every message. */
 export type SkillMode = 'off' | 'auto' | 'always';

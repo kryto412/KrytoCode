@@ -50,6 +50,8 @@ import { contextXray } from './lib/contextXray';
 import type { AutomationView, SymbolInfo } from './types/ipc';
 import type { Attachment, EffortLevel, Message, Playbook, Thread } from './types';
 import { answerIn, language, msg, setLanguage, tr, trn } from './lib/i18n';
+import { taskStar, wallTiles } from './lib/tiles';
+import { Star, TileWall } from './components/Tile';
 
 export default function App() {
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('quickAsk') === '1') {
@@ -476,6 +478,8 @@ function MainApp() {
 
   // Only the reply in flight can ask, so the task it belongs to is the one that needs the user.
   const needsYouId = waiting.length || questions.length ? pending?.threadId : undefined;
+  const now = { workingId: pending?.threadId, needsYouId };
+  const starOf = (t: Thread) => taskStar(t, messagesByThread[t.id], now);
   const askHere = Boolean(waiting[0]) && !questions[0] && pending?.threadId === activeId;
   const approvalCard = waiting[0] && !questions[0] && (
     <ApprovalCard
@@ -518,8 +522,7 @@ function MainApp() {
         open={sidebar && !zen}
         threads={threads}
         activeId={activeId}
-        needsYouId={needsYouId}
-        workingId={pending?.threadId}
+        starOf={starOf}
         searching={searching}
         onSearching={openSearch}
         onClose={() => setSidebar(false)}
@@ -567,7 +570,7 @@ function MainApp() {
 
         {/* The composer stays one element; the spacer below it collapses to dock it. */}
         <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col px-4">
+        <div className={`flex min-w-0 flex-1 flex-col ${docked ? 'px-4' : 'px-[clamp(1rem,3.5%,3rem)]'}`}>
           <ConversationStream
             streamRef={stream}
             docked={docked}
@@ -583,6 +586,7 @@ function MainApp() {
               <MessageItem
                 key={m.id}
                 message={m}
+                first={i === 0}
                 busy={pending?.replyId === m.id}
                 showNextSteps={prefs.showNextSteps && i === messages.length - 1}
                 onSelectStep={(prompt) => send(prompt)}
@@ -620,7 +624,7 @@ function MainApp() {
             )}
             {askHere && approvalCard}
             {pending && pending.threadId === activeId && !askHere && !questions[0] && (
-              <p className="flex items-center gap-2.5 text-muted"><span aria-hidden="true" className="spinner ml-2" /> {tr('Working…')}</p>
+              <p className="flex items-center gap-3.5 text-muted"><span className="step-star"><Star state="working" size={26} /></span> {tr('Working…')}</p>
             )}
           </ConversationStream>
 
@@ -725,6 +729,7 @@ function MainApp() {
             onChangeModel={() => setModelSignal((n) => n + 1)}
             tasks={docked ? [] : pickups(threads, messagesByThread, 3).map((p) => ({ ...p, project: projectOf(p.thread).name }))}
             workingId={pending?.threadId}
+            starOf={starOf}
             onOpen={(t) => openThread(t.id)}
             onReview={(t, { checkpoint, messageId }) => {
               openThread(t.id);
@@ -733,6 +738,9 @@ function MainApp() {
             }}
           />
         </div>
+        {!docked && !review && !preview.open && !sideChat && !zen && (
+          <TileWall tiles={wallTiles(threads, messagesByThread, now)} onOpen={openThread} />
+        )}
         {review && reviewed && (
           <ReviewPanel
             key={reviewed.id}

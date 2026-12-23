@@ -146,7 +146,8 @@ app.whenReady().then(async () => {
       await send('Big answer');
       await send('Second');
       const before = calls.length;
-      await run(`[...document.querySelectorAll('main button.icon-btn.rounded-full')].at(-1).click()`); // the token ring
+      await run(`document.querySelector('[aria-label="Add files and tools"]').click()`);
+      await click('Usage and limits');
       await click('Compact Older Turns');
       await wait(`document.querySelector('[role=log]').innerText.includes('SUMMARY')`);
       assert.match(calls.slice(before).map((c) => c.prompt).join(''), /TAIL-MARK/);
