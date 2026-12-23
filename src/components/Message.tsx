@@ -194,6 +194,8 @@ interface Props {
   onOpenModels?: () => void;
   onViewDiff?: () => void;
   onRevert?: () => void;
+  onRunProjectCheck?: () => void;
+  projectCheckRunning?: boolean;
   onSelectStep?: (prompt: string) => void;
 }
 
@@ -204,6 +206,7 @@ const CHECK_LABEL = {
   running: 'Running project check…',
   passed: 'Project check passed',
   failed: 'Project check failed',
+  unconfigured: 'No project check configured',
   unavailable: 'Project check unavailable',
 };
 
@@ -227,7 +230,7 @@ function usageLabel(message: Message, text: string): { label: string; detail: st
   return { label: `${model}${used} · ${formatUsd(cost)}`, detail: `${counts}${basis}` };
 }
 
-export default function MessageItem({ message, busy, showNextSteps, onEdit, onFork, onPin, onRegenerate, onOpenModels, onViewDiff, onRevert, onSelectStep }: Props) {
+export default function MessageItem({ message, busy, showNextSteps, onEdit, onFork, onPin, onRegenerate, onOpenModels, onViewDiff, onRevert, onRunProjectCheck, projectCheckRunning, onSelectStep }: Props) {
   const mine = message.from === 'user';
   const { cleanText, steps } = mine ? { cleanText: message.text, steps: [] } : extractNextSteps(message.text);
   const { label: costLabel, detail: costDetail } = mine || !cleanText ? { label: '', detail: '' } : usageLabel(message, cleanText);
@@ -294,10 +297,10 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
                 </span>
                 <span aria-hidden="true" className="text-muted">·</span>
                 <span
-                  title={message.checkpoint.check?.command}
+                  title={[message.checkpoint.check?.command, message.checkpoint.check?.detail].filter(Boolean).join('\n') || undefined}
                   className={message.checkpoint.check?.state === 'passed' ? 'text-good' : message.checkpoint.check?.state === 'failed' ? 'text-bad' : 'text-muted'}
                 >
-                  {message.checkpoint.check?.state === 'running' && !busy
+                  {message.checkpoint.check?.state === 'running' && !busy && !projectCheckRunning
                     ? 'Project check interrupted'
                     : message.checkpoint.check ? CHECK_LABEL[message.checkpoint.check.state] : 'Project check status unknown'}
                 </span>
@@ -306,6 +309,9 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
           </div>
           {!message.checkpoint.reverted && (
             <div className="flex flex-wrap gap-1.5">
+              {onRunProjectCheck && (
+                <button type="button" className="btn bg-raised text-xs" disabled={!onRevert} onClick={onRunProjectCheck}>Run project check</button>
+              )}
               <button type="button" className="btn bg-raised text-xs" disabled={!onViewDiff} onClick={onViewDiff}>Review changes</button>
               <button type="button" className="btn text-xs" disabled={!onRevert} onClick={onRevert}>Undo this edit</button>
             </div>

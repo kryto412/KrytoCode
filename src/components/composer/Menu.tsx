@@ -1,4 +1,3 @@
-import { Glass } from 'glisse';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 interface Props {
@@ -85,14 +84,8 @@ export default function Menu({ label, trigger, triggerClass = 'chip', up, align 
         {trigger}
       </button>
       {open && (
-        <div ref={panel} className={`animate-pop absolute z-20 max-w-[calc(100vw-32px)] ${width} ${up ? 'bottom-full mb-2' : 'top-full mt-2'} ${align === 'left' ? 'left-0' : 'right-0'}`}>
-          <Glass className="glass-panel" style={{ borderRadius: 20, padding: 0 }}>
-            {/* Solid backing: menus sit over chat text, which must not show through the list. */}
-            <div className="overflow-hidden rounded-[20px] bg-surface">
-              {/* The padding sits inside the scroller so focus outlines are not clipped. */}
-              <div ref={list} className="overflow-x-hidden overflow-y-auto overscroll-contain p-1.5">{children(close)}</div>
-            </div>
-          </Glass>
+        <div ref={panel} className={`studio-menu absolute z-20 max-w-[calc(100vw-32px)] ${width} ${up ? 'bottom-full mb-2' : 'top-full mt-2'} ${align === 'left' ? 'left-0' : 'right-0'}`}>
+          <div ref={list} className="overflow-x-hidden overflow-y-auto overscroll-contain p-1.5">{children(close)}</div>
         </div>
       )}
     </div>

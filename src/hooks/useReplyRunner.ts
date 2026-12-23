@@ -6,6 +6,7 @@ import { failReason, fallbackOrder, retellIdentity, shouldFailover } from '../li
 import { platform, PROVIDER_NAMES, type Request } from '../lib/platform';
 import type { Agent, Message, Model, Prefs, Thread } from '../types';
 import type { ToastState } from './useToast';
+import { projectCheckStatus } from './useCheckpoints';
 
 export type PendingReply = { threadId: string; replyId: number; text: string; request: Request | null };
 
@@ -136,10 +137,9 @@ export function useReplyRunner({
         if (verifier && ws) {
           const result = await verifier.run(ws).catch(() => null);
           if (controller.signal.aborted) return;
-          const state = !result ? 'unavailable' : result.skipped ? 'idle' : result.ok ? 'passed' : 'failed';
           if (review) {
             patch(threadId, replyId, (m) => m.checkpoint && !m.checkpoint.reverted
-              ? { ...m, checkpoint: { ...m.checkpoint, check: { state, command: result?.command } } }
+              ? { ...m, checkpoint: { ...m.checkpoint, check: projectCheckStatus(result) } }
               : m);
           }
           if (!result) return;
