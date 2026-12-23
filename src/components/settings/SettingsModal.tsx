@@ -117,7 +117,7 @@ export default function SettingsModal({ prefs, onPrefs, catalog, onCatalog, init
         </div>
       </div>
       <p className="shrink-0 border-t border-[var(--border)] px-5 py-2 text-xs text-muted">
-        Choices are saved on this device. App and notification switches are saved but not active yet.
+        {activeName === 'Application' ? 'These switches are saved but not active yet.' : 'Choices are saved on this device.'}
       </p>
     </Modal>
   );

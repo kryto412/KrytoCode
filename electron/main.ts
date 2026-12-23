@@ -146,6 +146,7 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   if (!isFirstCopy) return;
+  app.setAppUserModelId('com.krytocode.app'); // Windows shows notifications only for a known app id
   const { refresh, unloadLocal } = registerIpc({
     dataDir: app.getPath('userData'),
     appUrl: pathToFileURL(indexHtml).href,

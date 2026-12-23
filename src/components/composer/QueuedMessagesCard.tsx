@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import type { Attachment } from '../../types';
 import Icon from '../Icon';
 
 export interface QueuedItem {
   id: number;
   threadId: string;
   text: string;
+  attachments?: Attachment[];
 }
 
 interface Props {

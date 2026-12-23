@@ -30,6 +30,9 @@ import { readProjectRules } from './backend/rules.js';
 import { Vault } from './backend/vault.js';
 import { assertThreadId, ChatStore } from './backend/chats.js';
 
+/** Room for project rules (up to 40,000 characters), two folder skills (24,000) and the agent's own text. */
+const MAX_SYSTEM_CHARS = 100_000;
+
 export interface IpcOptions {
   dataDir: string;
   /** Only frames loaded from this URL may call the handlers. */
@@ -343,7 +346,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
       const clean: ChatRequest = {
         provider: assertProvider(provider),
         modelId: assertText(modelId, 'model id'),
-        system: assertText(system, 'instructions', 8000),
+        system: assertText(system, 'instructions', MAX_SYSTEM_CHARS),
         messages: messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: assertText(m.content, 'message', 200_000) })),
         effort: effort && EFFORTS.has(effort) ? effort : undefined,
         strict: strict === true,

@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { ToolSpec, ToolUse } from '../../src/lib/llm.js';
 import type { AgentPermission, ApprovalRequest, AskQuestion } from '../../src/types/ipc.js';
 import type { McpTool } from './mcp.js';
+import { killTree, OWN_GROUP } from './killTree.js';
 import { atomicWriteFileSync } from './store.js';
 
 export const MAX_STEPS = 15;
@@ -372,8 +373,9 @@ function searchFiles(root: string, dir: string, needle: string, out: string[], s
 }
 
 function runShell(command: string, cwd: string, signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) return Promise.resolve('Stopped before it started.');
   return new Promise((resolve) => {
-    const child = spawn(command, { cwd, shell: true, windowsHide: true });
+    const child = spawn(command, { cwd, shell: true, windowsHide: true, ...OWN_GROUP });
     let output = '';
     const collect = (chunk: Buffer) => {
       output += chunk.toString('utf8');
@@ -381,7 +383,7 @@ function runShell(command: string, cwd: string, signal?: AbortSignal): Promise<s
     };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
-    const kill = () => child.kill();
+    const kill = () => killTree(child);
     signal?.addEventListener('abort', kill, { once: true });
     const timer = setTimeout(kill, 120_000);
     child.on('error', (error) => resolve(`Failed to start: ${error.message}`));
@@ -481,7 +483,7 @@ export async function runTool(call: ToolCall, ctx: ToolContext): Promise<ToolOut
         return { result: 'The user declined this edit.', summary: `edit_file ${rel} · declined` };
       }
       ctx.beforeWrite(rel);
-      atomicWriteFileSync(full, text.replace(oldText, newText), 0o644);
+      atomicWriteFileSync(full, text.replace(oldText, () => newText), 0o644);
       return { result: `Edited ${rel}.`, summary: `edit_file ${rel}` };
     }
     case 'write_file': {

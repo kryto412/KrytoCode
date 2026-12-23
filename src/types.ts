@@ -28,10 +28,17 @@ export interface Agent {
   modelId: string;
 }
 
+/** A file added to a message, with the text the model reads. */
+export interface Attachment {
+  name: string;
+  text: string;
+}
+
 export interface Message {
   id: number;
   from: 'user' | 'agent';
   text: string;
+  attachments?: Attachment[];
   agent?: string;
   tier?: Tier;
   /** The model that wrote this reply, so it can be shown in that vendor's style. */
@@ -76,7 +83,6 @@ export interface Playbook {
 
 export interface Prefs {
   theme: ThemeId;
-  layout: 'knowledge' | 'engineering';
   permission: 'ask' | 'edit' | 'read';
   /** Old global switch; now only the default for built-in skills with no choice yet. */
   autoSkills: boolean;

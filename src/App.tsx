@@ -26,8 +26,10 @@ import { useCheckpoints } from './hooks/useCheckpoints';
 import { useClipboardErrorHint } from './hooks/useClipboardErrorHint';
 import { useCompare } from './hooks/useCompare';
 import { useConversations } from './hooks/useConversations';
+import { useFollowScroll } from './hooks/useFollowScroll';
 import { useGlobalShortcuts, type AppModal } from './hooks/useGlobalShortcuts';
 import { useModels } from './hooks/useModels';
+import { useNotifications } from './hooks/useNotifications';
 import { useQuestions } from './hooks/useQuestions';
 import { useQueue, useQueueDrain } from './hooks/useQueue';
 import { useReplyRunner, type PendingReply } from './hooks/useReplyRunner';
@@ -35,9 +37,11 @@ import { useScratchpad } from './hooks/useScratchpad';
 import { useToast } from './hooks/useToast';
 import { useUpdateNotice } from './hooks/useUpdateNotice';
 import { useWorktrees } from './hooks/useWorktrees';
+import { messageContent, withAttachments } from './lib/attachments';
+import { transcriptParts } from './lib/compact';
 import { contextXray } from './lib/contextXray';
 import type { SymbolInfo } from './types/ipc';
-import type { EffortLevel, Message, Mode, Playbook, Thread } from './types';
+import type { Attachment, EffortLevel, Message, Mode, Playbook, Thread } from './types';
 
 export default function App() {
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('quickAsk') === '1') {
@@ -56,6 +60,7 @@ function MainApp() {
   const [mode, setMode] = useState<Mode>('chat');
   const [editing, setEditing] = useState<{ threadId: string; messageId: number } | null>(null);
   const [draft, setDraft] = useState('');
+  const [attached, setAttached] = useState<Attachment[]>([]);
   const [pending, setPending] = useState<PendingReply | null>(null);
   const [searching, setSearching] = useState(false);
   const [modal, setModal] = useState<AppModal>(null);
@@ -87,8 +92,8 @@ function MainApp() {
   // Checkpoints use message IDs on disk, so a new session must not reuse the old counter.
   const nextId = useRef(Date.now());
 
-  const { queue, setQueue, queuePaused, setQueuePaused, threadQueue, editQueued, deleteQueued } = useQueue({ activeId, setDraft, input });
-  const contextTokens = messages.reduce((sum, m) => sum + Math.ceil(m.text.length / 4), 0) + Math.ceil(draft.length / 4);
+  const { queue, setQueue, queuePaused, setQueuePaused, threadQueue, editQueued, deleteQueued } = useQueue({ activeId, setDraft, setAttached, input });
+  const contextTokens = messages.reduce((sum, m) => sum + Math.ceil(messageContent(m).length / 4), 0) + Math.ceil(withAttachments(draft, attached).length / 4);
   const wsDir = thread?.worktree?.path ?? workspaceDir;
   const projectKey = wsDir || 'default';
   const customPlaybooks = Array.isArray(playbooksByProject[projectKey]) ? playbooksByProject[projectKey] : [];
@@ -164,22 +169,21 @@ function MainApp() {
     };
   }, [wsDir, pending === null]);
 
-  const latestEditId = messages.filter((message) => message.checkpoint).at(-1)?.id;
-  useEffect(() => {
-    const el = stream.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, activeId, latestEditId]);
+  useFollowScroll(stream, messages, activeId, messages.length);
+  const workingTitle = threads.find((t) => t.id === pending?.threadId)?.title ?? '';
+  useNotifications({ flags: prefs.flags, working: Boolean(pending) || (queue.length > 0 && !queuePaused), title: workingTitle, approvals, questions });
 
   useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
 
   const { compareMode, setCompareMode, compareRun, setCompareRun, keepCompareReply } = useCompare({ prefs, effortByModel, setMessagesByThread, nextId });
 
   /** `keep` replaces the thread's messages first: used by edit and regenerate. */
-  const dispatch = (threadId: string, text: string, keep?: Message[]) => {
+  const dispatch = (threadId: string, text: string, attachments?: Attachment[], keep?: Message[]) => {
+    const files = attachments?.length ? { attachments } : {};
     const base = keep ?? messagesByThread[threadId] ?? [];
     const history = base
       .filter((m) => !m.error && m.text)
-      .map((m) => ({ role: m.from === 'user' ? ('user' as const) : ('assistant' as const), content: m.text }));
+      .map((m) => ({ role: m.from === 'user' ? ('user' as const) : ('assistant' as const), content: messageContent(m) }));
     const userId = nextId.current++;
     const nextStepsHint = prefs.showNextSteps
       ? '\n\nAt the end of substantive replies, append 1 to 3 concise follow-up suggestions inside <next_steps>[{"label":"Short 5-8 word card label","prompt":"Full self-contained follow-up prompt"}]</next_steps>. Do not mention these tags in your prose.'
@@ -187,12 +191,12 @@ function MainApp() {
     const builtIn = skillPrompt(prefs, text);
     const identity = model ? ` The model answering is ${model.name}. If earlier replies in this chat name a different model, they came from another model; do not repeat that claim.` : '';
     const system = `You are the ${agent.name} agent. ${agent.about}.${identity}${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : prefs.permission === 'ask' ? ' Ask before proposing file edits.' : ''}${builtIn.text}${nextStepsHint}`;
-    const turns = [...history.slice(-40), { role: 'user' as const, content: text }];
+    const turns = [...history.slice(-40), { role: 'user' as const, content: withAttachments(text, attachments) }];
 
     if (compareMode && model && compareModel) {
       setMessagesByThread((all) => ({
         ...all,
-        [threadId]: [...(keep ?? all[threadId] ?? []), { id: userId, from: 'user', text }],
+        [threadId]: [...(keep ?? all[threadId] ?? []), { id: userId, from: 'user', text, ...files }],
       }));
       setThreads((all) =>
         all.map((t) => (t.id === threadId && t.title === 'New conversation' ? { ...t, title: text.slice(0, 48) } : t)),
@@ -211,7 +215,7 @@ function MainApp() {
 
     const replyId = nextId.current++;
     const added: Message[] = [
-      { id: userId, from: 'user', text },
+      { id: userId, from: 'user', text, ...files },
       { id: replyId, from: 'agent', agent: agent.name, tier: model?.tier, provider: model?.provider, modelId: model?.modelId, modelName: model?.name, text: '', skills: builtIn.names },
     ];
     setMessagesByThread((all) => ({
@@ -241,7 +245,7 @@ function MainApp() {
 
   useQueueDrain({ pending, queuePaused, queue, setQueue, dispatch });
 
-  const send = (text: string) => {
+  const send = (text: string, attachments: Attachment[] = []) => {
     verifyAttempts.current = 0;
     let threadId = thread?.id;
     if (!threadId) {
@@ -256,13 +260,13 @@ function MainApp() {
       const at = all.findIndex((m) => m.id === editing.messageId);
       setEditing(null);
       setQueue((q) => q.filter((item) => item.threadId !== threadId));
-      if (at >= 0) return dispatch(threadId, text, all.slice(0, at));
+      if (at >= 0) return dispatch(threadId, text, attachments, all.slice(0, at));
     }
     setQueuePaused(false);
     if (pending && prefs.whileBusy === 'queue') {
-      setQueue((q) => [...q, { id: nextId.current++, threadId, text }]);
+      setQueue((q) => [...q, { id: nextId.current++, threadId, text, attachments }]);
     } else {
-      dispatch(threadId, text); // idle, or interrupting the reply in flight
+      dispatch(threadId, text, attachments); // idle, or interrupting the reply in flight
     }
   };
 
@@ -272,7 +276,7 @@ function MainApp() {
     setQueue((q) => q.filter((x) => x.id !== id));
     setQueuePaused(false);
     setCompareRun(null);
-    dispatch(item.threadId, item.text);
+    dispatch(item.threadId, item.text, item.attachments);
   };
 
 
@@ -297,6 +301,7 @@ function MainApp() {
   const pruneAttachment = (messageId: number, label: string) => {
     if (!activeId) return;
     patch(activeId, messageId, (m) => {
+      if (m.attachments?.some((a) => a.name === label)) return { ...m, attachments: m.attachments.filter((a) => a.name !== label) };
       const idx = m.text.indexOf('\n\nAttached: ');
       if (idx < 0) return m;
       const body = m.text.slice(0, idx);
@@ -320,27 +325,33 @@ function MainApp() {
     if (!fastModel) return;
     setCompacting(true);
     const older = messages.slice(0, -2);
-    const kept = messages.slice(-2);
-    const transcript = older.map((m) => `${m.from}: ${m.text}`).join('\n\n').slice(0, 16_000);
-    let summary = '';
+    const olderIds = new Set(older.map((m) => m.id));
     try {
-      await platform.chat(
-        {
-          provider: fastModel.provider,
-          modelId: fastModel.modelId,
-          system: 'Summarize this conversation history concisely in bullet points, preserving key technical decisions, file paths, and open questions.',
-          messages: [{ role: 'user', content: transcript }],
-        },
-        (d) => {
-          summary += d;
-        },
-        AbortSignal.timeout(30_000),
-      );
-      if (summary.trim()) {
-        const compacted: Message = { id: nextId.current++, from: 'agent', agent: 'Compacted Context', text: summary.trim() };
-        setMessagesByThread((all) => ({ ...all, [activeId]: [compacted, ...kept] }));
-        setToast({ text: `Compacted ${older.length} older turns` });
+      // Long chats are summarised part by part. If any part fails, the chat stays as it was.
+      const summaries: string[] = [];
+      for (const part of transcriptParts(older.map((m) => ({ from: m.from, text: messageContent(m) })), 16_000)) {
+        let summary = '';
+        await platform.chat(
+          {
+            provider: fastModel.provider,
+            modelId: fastModel.modelId,
+            system: 'Summarize this conversation history concisely in bullet points, preserving key technical decisions, file paths, and open questions.',
+            messages: [{ role: 'user', content: part }],
+          },
+          (d) => {
+            summary += d;
+          },
+          AbortSignal.timeout(60_000),
+        );
+        if (!summary.trim()) throw new Error('The model returned an empty summary, so nothing was compacted.');
+        summaries.push(summary.trim());
       }
+      const compacted: Message = { id: nextId.current++, from: 'agent', agent: 'Compacted Context', text: summaries.join('\n\n') };
+      setMessagesByThread((all) => ({ ...all, [activeId]: [compacted, ...(all[activeId] ?? []).filter((m) => !olderIds.has(m.id))] }));
+      setToast({
+        text: `Compacted ${older.length} older turns`,
+        undo: () => setMessagesByThread((all) => ({ ...all, [activeId]: [...older, ...(all[activeId] ?? []).filter((m) => m.id !== compacted.id)] })),
+      });
     } catch (err) {
       setToast({ text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -351,6 +362,7 @@ function MainApp() {
   const cancelEdit = () => {
     setEditing(null);
     setDraft('');
+    setAttached([]);
   };
 
   const regenerate = () => {
@@ -358,7 +370,7 @@ function MainApp() {
     const list = messagesByThread[thread.id] ?? [];
     let at = list.length - 1;
     while (at >= 0 && list[at].from !== 'user') at--;
-    if (at >= 0) dispatch(thread.id, list[at].text, list.slice(0, at));
+    if (at >= 0) dispatch(thread.id, list[at].text, list[at].attachments, list.slice(0, at));
   };
 
   const newChat = () => {
@@ -369,6 +381,7 @@ function MainApp() {
     setActiveId(id);
     setEditing(null);
     setDraft('');
+    setAttached([]);
     input.current?.focus();
   };
 
@@ -391,6 +404,7 @@ function MainApp() {
     setActiveId(forkedId);
     setEditing(null);
     setDraft('');
+    setAttached([]);
     input.current?.focus();
   };
 
@@ -485,6 +499,7 @@ function MainApp() {
                     ? () => {
                         setEditing({ threadId: thread!.id, messageId: m.id });
                         setDraft(m.text);
+                        setAttached(m.attachments ?? []);
                         input.current?.focus();
                       }
                     : undefined
@@ -550,6 +565,8 @@ function MainApp() {
               inputRef={input}
               text={draft}
               onText={setDraft}
+              attached={attached}
+              onAttached={setAttached}
               docked={docked}
               queued={threadQueue.length}
               streaming={Boolean((pending && pending.threadId === activeId) || (compareRun && compareRun.threadId === activeId && (!compareRun.left.done || !compareRun.right.done)))}

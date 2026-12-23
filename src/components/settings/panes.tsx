@@ -4,13 +4,6 @@ import Switch from '../Switch';
 import AllowedCommands from './AllowedCommands';
 import type { PaneProps } from './SettingsModal';
 
-const LAYOUTS: { id: Prefs['layout']; name: string; about: string }[] = [
-  { id: 'knowledge', name: 'Knowledge Work', about: 'Writing, research and planning first.' },
-  { id: 'engineering', name: 'Software Engineering', about: 'Repositories, diffs and terminals first.' },
-];
-
-const choice = 'rounded-xl border border-line-strong p-3 text-left hover:bg-raised active:scale-[0.97] aria-checked:border-ink aria-checked:bg-raised';
-
 function Flags({ prefs, onPrefs, items }: PaneProps & { items: { id: string; name: string; about: string }[] }) {
   return (
     <div className="divide-y divide-[var(--border)]">
@@ -32,18 +25,6 @@ export function General({ prefs, onPrefs }: PaneProps) {
 
   return (
     <div className="grid gap-5">
-      <fieldset>
-        <legend className="mb-2 font-medium">Layout</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {LAYOUTS.map((l) => (
-            <button key={l.id} type="button" role="radio" aria-checked={prefs.layout === l.id} onClick={() => set('layout', l.id)} className={choice}>
-              <span className="block font-medium">{l.name}</span>
-              <span className="block text-muted">{l.about}</span>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
       <label className="grid gap-1 font-medium">
         Global permissions
         <Select
@@ -178,7 +159,7 @@ export function Notifications(props: PaneProps) {
     <Flags
       {...props}
       items={[
-        { id: 'notify.done', name: 'Task finished', about: 'Tell me when an agent completes its work.' },
+        { id: 'notify.done', name: 'Task finished', about: 'Tell me when a reply or background task is done and I am in another app.' },
         { id: 'notify.approval', name: 'Approval needed', about: 'Tell me when an agent is waiting for me.' },
         { id: 'notify.quota', name: 'Quota running low', about: 'Warn when a provider drops below 20%.' },
         { id: 'notify.sound', name: 'Play a sound', about: 'Add a sound to notifications.' },

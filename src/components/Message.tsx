@@ -236,7 +236,19 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
     <article className={`group flex min-w-0 flex-col ${mine ? 'max-w-[85%] self-end items-end' : ''}`}>
       {!mine && <h3 className="font-medium">{message.agent}</h3>}
       {mine ? (
-        <p className="rounded-2xl bg-surface px-4 py-2 break-words whitespace-pre-wrap">{cleanText}</p>
+        <>
+          <p className="rounded-2xl bg-surface px-4 py-2 break-words whitespace-pre-wrap">{cleanText}</p>
+          {Boolean(message.attachments?.length) && (
+            <ul aria-label="Attached files" className="mt-1.5 flex flex-wrap justify-end gap-1.5">
+              {message.attachments!.map((a) => (
+                <li key={a.name} title={`${a.name} · ${a.text.length.toLocaleString('en')} characters`} className="flex items-center gap-1 rounded-lg bg-raised px-2 py-0.5 text-xs text-muted">
+                  <Icon name="file" size={12} />
+                  <span className="max-w-48 truncate">{a.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       ) : message.error && message.setup ? (
         <div className="grid gap-2.5 rounded-xl border border-line-strong bg-surface p-3.5">
           <p className="leading-relaxed break-words whitespace-pre-wrap text-bad">{cleanText}</p>

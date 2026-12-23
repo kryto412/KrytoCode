@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { killTree, OWN_GROUP } from './killTree.js';
 import type { CheckCommand, VerifyResult } from '../../src/types/ipc.js';
 
 /** Used only when nothing better is found and the project has a tsconfig.json. */
@@ -176,22 +177,27 @@ export function runCheck(workspaceDir: string, command?: string | null, timeoutM
   return new Promise((resolve) => {
     // CI=1 keeps test runners such as Vitest and Jest from waiting in watch mode.
     const env = { ...process.env, CI: '1', FORCE_COLOR: '0', NO_COLOR: '1' };
-    const child = spawn(cmd, { cwd, shell: true, windowsHide: true, env });
+    const child = spawn(cmd, { cwd, shell: true, windowsHide: true, env, ...OWN_GROUP });
     let output = '';
     const collect = (chunk: Buffer) => {
       if (output.length < 400_000) output += chunk.toString('utf8');
     };
     child.stdout.on('data', collect);
     child.stderr.on('data', collect);
-    const timer = setTimeout(() => child.kill(), timeoutMs);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killTree(child);
+    }, timeoutMs);
     child.on('error', (error) => {
       clearTimeout(timer);
       resolve({ ok: false, exitCode: -1, errors: [error.message], command: cmd });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      const exitCode = code ?? -1;
-      resolve({ ok: exitCode === 0, exitCode, errors: exitCode === 0 ? [] : failingLines(output), command: cmd });
+      const exitCode = timedOut ? -1 : (code ?? -1);
+      const late = timedOut ? [`The check took longer than ${Math.round(timeoutMs / 1000)} seconds and was stopped.`] : [];
+      resolve({ ok: exitCode === 0, exitCode, errors: exitCode === 0 ? [] : [...late, ...failingLines(output)], command: cmd });
     });
   });
 }

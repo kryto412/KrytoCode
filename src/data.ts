@@ -47,7 +47,6 @@ export const MODES: Record<Mode, { label: string; heading: string; suggestions: 
 
 export const DEFAULT_PREFS: Prefs = {
   theme: 'obsidian',
-  layout: 'engineering',
   permission: 'ask',
   autoSkills: true,
   skillModes: {},

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ChangeEvent, type Ref } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type Dispatch, type Ref, type SetStateAction } from 'react';
+import { MAX_ATTACHED_CHARS, readAttachments } from '../../lib/attachments';
 import { effortLabel } from '../../lib/effort';
 import { platform } from '../../lib/platform';
-import type { Agent, EffortLevel, Model, Playbook, Prefs } from '../../types';
+import type { Agent, Attachment, EffortLevel, Model, Playbook, Prefs } from '../../types';
 import type { SymbolInfo } from '../../types/ipc';
 import Switch from '../Switch';
 import Icon, { type IconName } from '../Icon';
@@ -51,7 +52,10 @@ interface Props {
   onModel: (id: string) => void;
   /** Right-click an agent to change the model it uses (empty id = auto). */
   onAgentModel?: (agentId: string, modelId: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, attachments: Attachment[]) => void;
+  /** Files added to the message being written. */
+  attached: Attachment[];
+  onAttached: Dispatch<SetStateAction<Attachment[]>>;
   onStop?: () => void;
   workspaceDir?: string | null;
   symbols?: SymbolInfo[];
@@ -99,7 +103,8 @@ export default function Composer(props: Props) {
   const modelName = model?.name ?? (props.loading ? 'Loading models…' : 'No model');
   const activeEffort = model ? effortLabel(model.provider, model.modelId, effortByModel[model.id]) : null;
   const permission = PERMISSIONS.find((p) => p.id === props.permission) ?? PERMISSIONS[1];
-  const [attached, setAttached] = useState<string[]>([]);
+  const { attached, onAttached: setAttached } = props;
+  const [attachNote, setAttachNote] = useState('');
   const [mentions, setMentions] = useState<SymbolInfo[]>([]);
   const [caret, setCaret] = useState(0);
   const [pick, setPick] = useState(0);
@@ -244,14 +249,17 @@ export default function Composer(props: Props) {
     }
   };
 
-  const addNames = (names: string[]) => {
-    if (names.length) setAttached((prev) => [...new Set([...prev, ...names])]);
+  const addFiles = async (picked: File[]) => {
+    if (!picked.length) return;
+    const room = MAX_ATTACHED_CHARS - attached.reduce((sum, a) => sum + a.text.length, 0);
+    const { attachments, problems } = await readAttachments(picked, room);
+    const names = new Set(attachments.map((a) => a.name));
+    setAttached((prev) => [...prev.filter((a) => !names.has(a.name)), ...attachments]);
+    setAttachNote(problems.length > 3 ? `${problems.slice(0, 3).join(' ')} And ${problems.length - 3} more.` : problems.join(' '));
   };
 
   const attach = (e: ChangeEvent<HTMLInputElement>) => {
-    // A folder pick lists every file inside it; show the folder once.
-    const names = [...(e.target.files ?? [])].map((f) => (f.webkitRelativePath ? `${f.webkitRelativePath.split('/')[0]}/` : f.name));
-    addNames(names);
+    void addFiles([...(e.target.files ?? [])]);
     e.target.value = '';
   };
 
@@ -305,9 +313,10 @@ export default function Composer(props: Props) {
       }
       if (blocks.length) body = `${body}\n\n${blocks.join('\n\n')}`;
     }
-    props.onSend(attached.length ? `${body}\n\nAttached: ${attached.join(', ')}` : body);
+    props.onSend(body, attached);
     onText('');
     setAttached([]);
+    setAttachNote('');
     setMentions([]);
   };
 
@@ -385,8 +394,7 @@ export default function Composer(props: Props) {
           e.preventDefault();
           dragDepth.current = 0;
           setDragging(false);
-          const dropped = [...(e.dataTransfer?.files ?? [])].map((f) => f.name).filter(Boolean);
-          addNames(dropped);
+          void addFiles([...(e.dataTransfer?.files ?? [])]);
         }}
       >
         <div className="rounded-[23px] bg-surface/80 p-2.5 shadow-[inset_0_1px_0_0_var(--specular)]">
@@ -395,15 +403,24 @@ export default function Composer(props: Props) {
 
       {attached.length > 0 && (
         <ul className="flex flex-wrap gap-1.5 px-1 pb-1">
-          {attached.map((name) => (
+          {attached.map(({ name }) => (
             <li key={name} className="flex items-center gap-1 rounded-lg bg-raised py-0.5 pr-1 pl-2 text-xs">
               <span className="max-w-48 truncate">{name}</span>
-              <button type="button" aria-label={`Remove ${name}`} className="grid size-6 place-items-center" onClick={() => setAttached(attached.filter((n) => n !== name))}>
+              <button type="button" aria-label={`Remove ${name}`} className="grid size-6 place-items-center" onClick={() => setAttached((prev) => prev.filter((a) => a.name !== name))}>
                 <Icon name="close" size={12} />
               </button>
             </li>
           ))}
         </ul>
+      )}
+
+      {attachNote && (
+        <p role="status" className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-raised/60 px-2.5 py-1 text-xs text-warn">
+          <span>{attachNote}</span>
+          <button type="button" aria-label="Dismiss file note" onClick={() => setAttachNote('')} className="hover:text-ink">
+            <Icon name="close" size={12} />
+          </button>
+        </p>
       )}
 
       {preEnhanceText !== null && !enhancing && (

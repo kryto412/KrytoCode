@@ -8,6 +8,12 @@ export function contextXray(messages: Message[], agentAbout: string): ContextXRa
   let historyTokens = 0;
   const attachedItems: { messageId: number; label: string; tokens: number }[] = [];
   for (const m of messages) {
+    for (const a of m.attachments ?? []) {
+      const tokens = Math.max(1, Math.ceil(a.text.length / 4));
+      attachedTokens += tokens;
+      attachedItems.push({ messageId: m.id, label: a.name, tokens });
+    }
+    // Older chats stored only the file names, inside the text.
     const idx = m.text.indexOf('\n\nAttached: ');
     if (m.from === 'user' && idx >= 0) {
       const body = m.text.slice(0, idx);
