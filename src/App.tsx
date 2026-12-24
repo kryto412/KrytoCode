@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import ApprovalCard from './components/ApprovalCard';
 import CompareView from './components/CompareView';
 import AppHeader from './components/app/AppHeader';
@@ -6,6 +6,8 @@ import AppModals from './components/app/AppModals';
 import ClipboardErrorBanner from './components/app/ClipboardErrorBanner';
 import ConversationStream from './components/app/ConversationStream';
 import HomePanel from './components/app/HomePanel';
+import ModelPlace from './components/app/ModelPlace';
+import SidePanel, { type PanelTab } from './components/app/SidePanel';
 import QuestionCard from './components/QuestionCard';
 import QuickAsk from './components/QuickAsk';
 import SideChatDrawer from './components/SideChatDrawer';
@@ -18,11 +20,11 @@ import ReviewPanel from './components/ReviewPanel';
 import { skillPrompt } from './components/settings/catalog';
 import Sidebar from './components/Sidebar';
 import { DEFAULT_PREFS, STARTER_PLAYBOOKS } from './data';
-import { needsReview, pickups } from './lib/reply';
+import { needsReview, outcome } from './lib/reply';
 import { errorMessage, platform } from './lib/platform';
 import { helperModel, onThisComputer } from './lib/roles';
 import { shortTitle } from './lib/title';
-import { isSample, projectOf, workspaceOf } from './lib/workspace';
+import { isSample, workspaceOf } from './lib/workspace';
 import { useStored } from './storage';
 import { useAppearance } from './hooks/useAppearance';
 import { useApprovals } from './hooks/useApprovals';
@@ -51,7 +53,6 @@ import type { AutomationView, SymbolInfo } from './types/ipc';
 import type { Attachment, EffortLevel, Message, Playbook, Thread } from './types';
 import { answerIn, language, msg, setLanguage, tr, trn } from './lib/i18n';
 import { taskState } from './lib/status';
-import TaskList, { type TaskRow } from './components/app/TaskList';
 
 export default function App() {
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('quickAsk') === '1') {
@@ -103,6 +104,8 @@ function MainApp() {
   const [modelSignal, setModelSignal] = useState(0);
   /** The reply whose later edits the user allowed in one go. */
   const [editsAllowedFor, setEditsAllowedFor] = useState<number | null>(null);
+  /** The Changes tab is open with nothing to show yet. */
+  const [noChanges, setNoChanges] = useState(false);
   const [sideChat, setSideChat] = useState(false);
   const [sideChatTab, setSideChatTab] = useState<'chat' | 'scratchpad'>('chat');
   const input = useRef<HTMLTextAreaElement>(null);
@@ -427,6 +430,7 @@ function MainApp() {
   const newChat = () => {
     // The task is created with its first message, so unused ones never fill the list.
     setActiveId(null);
+    setNoChanges(false);
     setEditing(null);
     setDraft('');
     setAttached([]);
@@ -474,15 +478,39 @@ function MainApp() {
   const needsYouId = waiting.length || questions.length ? pending?.threadId : undefined;
   const now = { workingId: pending?.threadId, needsYouId };
   const stateOf = (t: Thread) => taskState(t, messagesByThread[t.id], now);
-  const homeTasks: TaskRow[] = docked
-    ? []
-    : pickups(threads, messagesByThread, 40).map((p) => {
-        const last = messagesByThread[p.thread.id].filter((m) => m.from === 'user').at(-1);
-        return { ...p, project: projectOf(p.thread).name, state: stateOf(p.thread), at: last?.at ?? (last && last.id > 1.6e12 ? last.id : undefined) }; // Older messages: ids count up from the time the app started.
-      }).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
-  const firstStart = !docked && !homeTasks.length;
-  /** The newest reply here that changed files, for "Changes" in the title bar. */
+  /** When the user last wrote in a task. Messages from older versions have no time, but their ids count up from when the app started. */
+  const atOf = (t: Thread) => {
+    const last = messagesByThread[t.id]?.filter((m) => m.from === 'user').at(-1);
+    return last?.at ?? (last && last.id > 1.6e12 ? last.id : undefined);
+  };
+  const firstStart = !docked && !threads.some((t) => messagesByThread[t.id]?.length);
+
+  /** The newest reply here that changed files, for the Changes tab. */
   const changed = messages.filter((m) => m.checkpoint && !m.checkpoint.reverted).at(-1);
+  const canReview = Boolean(changed) && !pending && !checkRunning;
+  const reviewOpen = Boolean(review && reviewed);
+  const panelTab: PanelTab | null = reviewOpen || noChanges ? 'changes' : preview.open && !zen ? 'preview' : null;
+  const showChanges = async () => {
+    setSideChat(false);
+    if (!canReview) return setNoChanges(true);
+    await openReview(changed!.checkpoint!, changed!.id);
+    setNoChanges(false);
+  };
+  const showPreview = () => {
+    setReview(null);
+    setNoChanges(false);
+    setSideChat(false);
+    preview.show();
+  };
+  const closePanel = () => {
+    setReview(null);
+    setNoChanges(false);
+    preview.close();
+  };
+  // Someone waiting on the empty Changes tab sees the change as soon as there is one.
+  useEffect(() => {
+    if (noChanges && canReview) void showChanges();
+  }, [noChanges, canReview, changed?.id]);
   const askHere = Boolean(waiting[0]) && !questions[0] && pending?.threadId === activeId;
   const approvalCard = waiting[0] && !questions[0] && (
     <ApprovalCard
@@ -496,17 +524,21 @@ function MainApp() {
       }}
     />
   );
-  const projectBar = (part: 'project' | 'details', up = false) => (
+  const projectBar = (part: 'project' | 'details', look?: 'heading' | 'crumb') => (
     <ProjectBar
       part={part}
+      look={look}
       workspaceDir={workspaceDir}
       onWorkspace={selectWorkspace}
       recent={recentProjects}
       onPickWorkspace={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
-      up={up}
+      up={docked && part === 'details'}
       branchLocked={Boolean(thread?.worktree)}
     />
   );
+
+  /** Uzbek puts the project first, so the name goes wherever the sentence has room for it. */
+  const [askBefore, askAfter] = tr('What should we build in {project}?').split('{project}');
 
   return (
     <div className="studio-stage flex h-full overflow-hidden" data-glisse-backdrop="">
@@ -526,6 +558,14 @@ function MainApp() {
         threads={threads}
         activeId={activeId}
         stateOf={stateOf}
+        atOf={atOf}
+        noteOf={(t) => outcome(messagesByThread[t.id] ?? [], t.status).text}
+        workspaceDir={workspaceDir}
+        onOpenFolder={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
+        onNewIn={(dir) => {
+          newChat();
+          openProject(dir);
+        }}
         onSearch={() => setModal('palette')}
         onOpenTasks={() => setModal('tasks')}
         onClose={() => setSidebar(false)}
@@ -542,48 +582,37 @@ function MainApp() {
         checkFailing={automations.some(isFailing)}
       />
 
-      <main className="relative flex min-w-0 flex-1 flex-col">
+      <main
+        className={`sheet relative flex min-w-0 flex-1 overflow-hidden ${panelTab ? 'with-panel' : ''}`}
+        style={{ '--controls': window.krytocode?.window ? '144px' : '12px' } as CSSProperties}
+      >
+        <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader
           zen={zen}
           sidebar={sidebar}
           onOpenSidebar={() => setSidebar(true)}
-          title={docked ? thread?.title : firstStart ? undefined : tr('Tasks')}
+          title={docked ? thread?.title : undefined}
           mergeBranch={thread?.worktree && workspaceDir && window.krytocode?.worktrees ? thread.worktree.branch : undefined}
           onMerge={() => void mergeWorktree()}
           toast={toast}
           onToastDone={() => setToast(null)}
-          previewOpen={preview.open && !review}
-          onTogglePreview={
-            preview.available
-              ? () => {
-                  if (preview.open && !review) return preview.close();
-                  setReview(null);
-                  setSideChat(false);
-                  preview.show();
-                }
-              : undefined
+          panelOpen={panelTab !== null}
+          onTogglePanel={
+            panelTab ? closePanel : canReview ? () => void showChanges() : preview.available ? showPreview : docked ? () => void showChanges() : undefined
           }
-          changesOpen={Boolean(review && reviewed)}
-          changesDisabled={Boolean(pending) || checkRunning}
-          onToggleChanges={changed && (() => {
-            if (review) return setReview(null);
-            setSideChat(false);
-            void openReview(changed.checkpoint!, changed.id);
-          })}
         >
-          {docked && projectBar('project')}
-          {projectBar('details')}
+          {docked && projectBar('project', 'crumb')}
+          {docked && <span aria-hidden="true" className="text-muted">/</span>}
         </AppHeader>
 
-        {/* The composer stays one element; the spacer below it collapses to dock it. */}
-        <div className="flex min-h-0 flex-1">
-        <div className={`flex min-w-0 flex-1 flex-col px-5 ${firstStart ? 'justify-center overflow-y-auto pb-16' : ''}`}>
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col px-5 ${docked ? '' : 'overflow-y-auto'}`}>
+          <div className={docked ? 'contents' : 'my-auto w-full pt-4 pb-[8vh]'}>
           <ConversationStream
             streamRef={stream}
             docked={docked}
             forkedFrom={thread?.forkedFrom}
             onJumpToParent={openThread}
-            heading={firstStart ? tr('What should we build or fix?') : undefined}
+            heading={docked ? undefined : workspaceDir ? <>{askBefore}{projectBar('project', 'heading')}{askAfter}</> : tr('What should we build?')}
             hiddenCount={hiddenCount}
             onShowEarlier={() => setVisibleCount((n) => n + 60)}
           >
@@ -634,19 +663,7 @@ function MainApp() {
             )}
           </ConversationStream>
 
-          {homeTasks.length > 0 && (
-            <TaskList
-              tasks={homeTasks}
-              onOpen={(t) => openThread(t.id)}
-              onReview={(t, { checkpoint, messageId }) => {
-                openThread(t.id);
-                setSideChat(false);
-                if (!pending) void openReview(checkpoint, messageId, t.id);
-              }}
-            />
-          )}
-
-          <div className={`mx-auto w-full shrink-0 ${docked ? 'max-w-[47.5rem] pb-4' : firstStart ? 'max-w-[40rem] pb-1' : 'max-w-[47.5rem] pb-1'}`}>
+          <div className={`mx-auto w-full max-w-[45rem] shrink-0 ${docked ? 'pb-2.5' : ''}`}>
             {editing && (
               <p className="mb-1 flex items-center justify-between px-2 text-xs text-muted">
                 {tr('Sending replaces that message and everything after it.')}
@@ -682,9 +699,8 @@ function MainApp() {
               onText={setDraft}
               attached={attached}
               onAttached={setAttached}
-              docked={!firstStart}
-              lead={docked ? undefined : projectBar('project', !firstStart)}
-              placeholder={review ? tr('Ask for a change') : docked ? tr('Add something, or change direction') : firstStart ? tr('Describe it in your own words') : tr('Start a new task')}
+              docked={docked}
+              placeholder={docked ? tr('Ask for a follow-up change') : tr('Describe it in your own words')}
               modelSignal={modelSignal}
               queued={threadQueue.length}
               streaming={Boolean((pending && pending.threadId === activeId) || (compareRun && compareRun.threadId === activeId && (!compareRun.left.done || !compareRun.right.done)))}
@@ -732,49 +748,60 @@ function MainApp() {
                 setCompareRun(null);
               }}
             />
+            <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2 px-1 pt-1.5">
+              <ModelPlace model={model} loading={loading} localMissing={localMissing} short={docked} onSetUpModel={openModelSetup} onChangeModel={() => setModelSignal((n) => n + 1)} />
+              {workspaceDir || docked ? projectBar('details') : projectBar('project')}
+            </div>
           </div>
 
           {!docked && (
             <HomePanel
-              model={model}
-              loading={loading}
-              localMissing={localMissing}
-              onSetUpModel={openModelSetup}
-              onChangeModel={() => setModelSignal((n) => n + 1)}
+              hasProject={Boolean(workspaceDir)}
               firstStart={firstStart}
               opening={openingProject}
               sampleOpen={isSample(wsDir)}
               onSample={workspaceApi?.openSample ? () => void openWelcomeProject('sample') : undefined}
               onOpenFolder={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
+              onSuggest={(text) => {
+                setDraft(text);
+                input.current?.focus();
+              }}
             />
           )}
+          </div>
         </div>
-        {review && reviewed && (
-          <ReviewPanel
-            key={reviewed.id}
-            review={review}
-            message={reviewed}
-            checking={checkRunning}
-            onCheck={activeId && window.krytocode?.verify ? () => void runProjectCheck(activeId, reviewed.id, review.workspaceDir) : undefined}
-            onExplain={model && review.threadId ? () => void explainReview(model) : undefined}
-            explaining={explaining}
-            explainHint={model && `${tr('{name} explains it.', { name: model.name })} ${onThisComputer(model) ? tr('The code stays on this computer.') : tr('These lines are sent to its online service.')}`}
-            onKeep={(leftOut) => void keepReview(leftOut)}
-            onUndo={() => void revertCheckpoint(review.workspaceDir, reviewed.id, review.threadId)}
-            onClose={() => setReview(null)}
-          />
-        )}
-        {preview.open && !zen && (
-          <PreviewPanel
-            preview={preview}
-            hidden={Boolean(review && reviewed)}
-            onAskFix={(text) => {
-              setDraft((current) => (current.trim() ? `${current}\n\n${text}` : text));
-              input.current?.focus();
-            }}
-          />
-        )}
         </div>
+
+        {panelTab && (
+          <SidePanel tab={panelTab} files={changed?.checkpoint?.files} onChanges={() => void showChanges()} onPreview={preview.available ? showPreview : undefined} onClose={closePanel}>
+            {review && reviewed ? (
+              <ReviewPanel
+                key={reviewed.id}
+                review={review}
+                message={reviewed}
+                checking={checkRunning}
+                onCheck={activeId && window.krytocode?.verify ? () => void runProjectCheck(activeId, reviewed.id, review.workspaceDir) : undefined}
+                onExplain={model && review.threadId ? () => void explainReview(model) : undefined}
+                explaining={explaining}
+                explainHint={model && `${tr('{name} explains it.', { name: model.name })} ${onThisComputer(model) ? tr('The code stays on this computer.') : tr('These lines are sent to its online service.')}`}
+                onKeep={(leftOut) => void keepReview(leftOut)}
+                onUndo={() => void revertCheckpoint(review.workspaceDir, reviewed.id, review.threadId)}
+              />
+            ) : (
+              panelTab === 'changes' && <p className="px-5 pt-3 text-mid">{pending ? tr('Changes show up here when the reply is finished.') : tr('This task has not changed any files.')}</p>
+            )}
+            {preview.open && !zen && (
+              <PreviewPanel
+                preview={preview}
+                hidden={panelTab !== 'preview'}
+                onAskFix={(text) => {
+                  setDraft((current) => (current.trim() ? `${current}\n\n${text}` : text));
+                  input.current?.focus();
+                }}
+              />
+            )}
+          </SidePanel>
+        )}
       </main>
 
       <SideChatDrawer

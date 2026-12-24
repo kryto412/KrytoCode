@@ -37,7 +37,7 @@
       "!node_modules/@vscode/tree-sitter-wasm/wasm/tree-sitter-{bash,cpp,css,ini,javascript,php,powershell,python,regex,ruby,tsx,typescript}.wasm"
     ],
     "win": {
-      "icon": "build/icon.ico",
+      "icon": "assets/icon.ico",
       "target": [
         {
           "target": "nsis",

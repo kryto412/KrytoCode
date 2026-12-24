@@ -2,7 +2,7 @@
 // Run: node test/status.mjs
 import assert from 'node:assert/strict';
 import { adoptNewLook } from '../src/lib/look.ts';
-import { dayText } from '../src/lib/schedule.ts';
+import { ageText } from '../src/lib/schedule.ts';
 import { taskState } from '../src/lib/status.ts';
 
 const ask = (id, text = 'Fix it') => ({ id, from: 'user', text });
@@ -19,10 +19,9 @@ assert.equal(state([ask(1), { ...reply(2), error: true, text: 'HTTP 500' }]), 'b
 assert.equal(state([ask(1), { ...reply(2), error: true, text: 'Stopped.' }]), 'quiet', 'you stopped it yourself');
 assert.equal(state(undefined), 'quiet');
 
-// Thursday 24 December 2026.
-const now = new Date(2026, 11, 24, 10).getTime();
-const day = (d, m = 11) => dayText(new Date(2026, m, d, 23, 30).getTime(), now);
-assert.deepEqual([day(24), day(23), day(21), day(18), day(17), day(3, 10)], ['Today', 'Yesterday', 'Monday', 'Friday', '17 December', '3 November']);
+// How long ago, short enough to sit beside a task's name.
+const MIN = 60_000;
+assert.deepEqual([-5, 0, 1, 59, 60, 23 * 60, 24 * 60, 6 * 1440, 7 * 1440, 30 * 1440].map((m) => ageText(0, m * MIN)), ['now', 'now', '1m', '59m', '1h', '23h', '1d', '6d', '1w', '4w']);
 
 // Old defaults move to the quiet look once; a theme picked by hand, also later, stays.
 const store = (theme, look) => {

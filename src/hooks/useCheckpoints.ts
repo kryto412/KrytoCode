@@ -1,5 +1,6 @@
 import { explainSystem, explainRequest, partKey, readExplanations } from '../lib/explain';
 import { errorMessage, platform } from '../lib/platform';
+import { countChanges } from '../lib/reply';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { CheckpointDiff, DiffHunk, FileHunks, VerifyResult } from '../types/ipc';
 import type { Message, Model, Thread } from '../types';
@@ -79,11 +80,12 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
     const { workspaceDir, threadId, diff: { messageId } } = review;
     try {
       const removed = leftOut.length ? (await window.krytocode.checkpoints.applyHunks(workspaceDir, messageId, leftOut)).revertedCount : 0;
+      const files = removed ? await window.krytocode.checkpoints.hunks(workspaceDir, messageId).then(countChanges, () => undefined) : undefined;
       setReview(null);
       if (threadId) {
         // Leaving parts out changes the files again, so an earlier check result no longer counts.
         patch(threadId, messageId, (m) => m.checkpoint
-          ? { ...m, checkpoint: { ...m.checkpoint, kept: true, ...(removed && m.checkpoint.check ? { check: { state: 'idle' as const } } : {}) } }
+          ? { ...m, checkpoint: { ...m.checkpoint, kept: true, ...(files && { files, filesCount: files.length }), ...(removed && m.checkpoint.check ? { check: { state: 'idle' as const } } : {}) } }
           : m);
         setStatus(threadId, 'done');
       }
@@ -132,7 +134,7 @@ export function useCheckpoints({ activeId, setStatus, setToast, patch }: Deps) {
     try {
       const result = await verifier.run(workspaceDir);
       update(projectCheckStatus(result));
-      if (result.skipped) setToast({ text: tr('Set a check command under Add files, Verify until green.') });
+      if (result.skipped) setToast({ text: tr('Set a check command under +, Verify until green.') });
     } catch (error) {
       update({ state: 'unavailable', detail: error instanceof Error ? error.message : String(error) });
     } finally {

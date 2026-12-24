@@ -11,7 +11,7 @@ type Props = {
   onAskFix: (text: string) => void;
 };
 
-const PRIMARY = 'btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90';
+const PRIMARY = 'btn btn-primary';
 export const fixRequest = (what: string, details: string) => `${what}\n\n\`\`\`\n${details}\n\`\`\`\n\n${tr('Find the cause and fix it.')}`;
 
 /** The user's own site beside the chat. It loads again after each change. */
@@ -38,18 +38,11 @@ export default function PreviewPanel({ preview, hidden, onAskFix }: Props) {
       role="region"
       aria-label={tr('Preview')}
       hidden={hidden}
-      className="review-panel"
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return;
-        e.stopPropagation();
-        preview.close();
-      }}
+      className="side-body"
     >
-      <div className="flex shrink-0 items-center gap-1 px-4 py-3">
-        <h2 className="px-1 font-semibold">{tr('Preview')}</h2>
         {running && (
-          <>
-            <span className="min-w-0 flex-1 truncate px-2 font-mono text-[13px] text-muted" title={state.url}>
+          <div className="flex shrink-0 items-center gap-1 border-y border-line px-2.5 py-1.5">
+            <span className="min-w-0 flex-1 truncate rounded-lg bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] px-3 py-1 text-[13px] text-mid" title={state.url}>
               {state.url!.replace(/^https?:\/\//, '')}
             </span>
             <button type="button" className="icon-btn" aria-label={tr('Phone width')} aria-pressed={phone} title={phone ? tr('Use the full width') : tr('Show as on a phone')} onClick={() => setPhone(!phone)}>
@@ -70,12 +63,8 @@ export default function PreviewPanel({ preview, hidden, onAskFix }: Props) {
             <button type="button" className="icon-btn" aria-label={tr('Open in your browser')} title={tr('Open in your browser')} onClick={preview.openInBrowser}>
               <Icon name="external" />
             </button>
-          </>
+          </div>
         )}
-        <button type="button" className={`icon-btn ${running ? '' : 'ml-auto'}`} aria-label={tr('Close preview')} title={tr('Close and stop the preview (Esc)')} onClick={preview.close}>
-          <Icon name="close" />
-        </button>
-      </div>
 
       {running ? (
         <>
@@ -109,7 +98,7 @@ export default function PreviewPanel({ preview, hidden, onAskFix }: Props) {
           )}
         </>
       ) : (
-        <div className="grid min-h-0 flex-1 content-start justify-items-start gap-3 overflow-y-auto px-6 pt-4 pb-6">
+        <div className="grid min-h-0 flex-1 content-start justify-items-start gap-3 overflow-y-auto px-5 pt-4 pb-6">
           {state.state === 'starting' ? (
             <>
               <p role="status" className="flex items-center gap-2.5 text-lg font-semibold">

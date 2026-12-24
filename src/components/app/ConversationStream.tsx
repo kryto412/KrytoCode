@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from 'react';
 import Icon from '../Icon';
+import Logo from '../Logo';
 import type { Thread } from '../../types';
 import { tr } from '../../lib/i18n';
 
@@ -9,7 +10,7 @@ type Props = {
   forkedFrom?: Thread['forkedFrom'];
   onJumpToParent: (id: string) => void;
   /** Shown above an empty conversation. */
-  heading?: string;
+  heading?: ReactNode;
   hiddenCount: number;
   onShowEarlier: () => void;
   /** The messages, Compare view and working line. */
@@ -20,7 +21,7 @@ type Props = {
 export default function ConversationStream({ streamRef, docked, forkedFrom, onJumpToParent, heading, hiddenCount, onShowEarlier, children }: Props) {
   return (
     <div ref={streamRef} role="log" aria-label={tr('Conversation')} className={docked ? 'flex min-h-0 flex-[1_1_0] flex-col overflow-y-auto' : 'shrink-0'}>
-      <div className={`mx-auto flex w-full flex-col ${docked ? 'max-w-[47.5rem] gap-4 pt-6 pb-4' : 'max-w-[40rem]'}`}>
+      <div className={`mx-auto flex w-full flex-col ${docked ? 'max-w-[45rem] gap-3.5 pt-4 pb-5' : 'max-w-[45rem]'}`}>
         {forkedFrom && (
           <div className="flex items-center justify-center">
             <button
@@ -34,7 +35,12 @@ export default function ConversationStream({ streamRef, docked, forkedFrom, onJu
             </button>
           </div>
         )}
-        {heading !== undefined && <h1 className="pb-3.5 text-[1.375rem] leading-[1.3] font-semibold text-balance">{heading}</h1>}
+        {heading !== undefined && (
+          <div className="grid justify-items-center gap-4 pb-6">
+            <Logo size={36} />
+            <h1 className="max-w-full text-center text-[1.75rem] leading-[1.25] font-semibold tracking-[-.012em] text-balance break-words">{heading}</h1>
+          </div>
+        )}
         {hiddenCount > 0 && (
           <button type="button" className="chip mx-auto text-xs" onClick={onShowEarlier}>
             {tr('Show earlier messages ({hiddenCount})', { hiddenCount })}

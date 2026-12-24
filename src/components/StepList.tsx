@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import type { Step } from '../lib/steps';
+import { stepsSummary, type Step } from '../lib/steps';
 import type { State } from '../lib/status';
+import Icon from './Icon';
 import StateMark from './StateMark';
 import { tr } from '../lib/i18n';
 
@@ -22,8 +23,9 @@ export function StepRow({ state, title, detail, children }: { state: State; titl
   );
 }
 
+/** One step is shown as it is. Several fold into one line, which opens. */
 export default function StepList({ steps }: { steps: Step[] }) {
-  return (
+  const list = (
     <ol className="steps">
       {steps.map((step, i) => (
         <StepRow key={i} state={step.bad ? 'bad' : 'kept'} title={step.title} detail={step.detail}>
@@ -36,5 +38,14 @@ export default function StepList({ steps }: { steps: Step[] }) {
         </StepRow>
       ))}
     </ol>
+  );
+  if (steps.length < 2) return list;
+  return (
+    <details className="fold">
+      <summary>
+        <Icon name="chevronRight" size={12} /> <span className="min-w-0">{stepsSummary(steps)}</span>
+      </summary>
+      {list}
+    </details>
   );
 }

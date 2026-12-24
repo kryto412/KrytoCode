@@ -54,31 +54,34 @@
 
 :is([data-palette='midnight'], [data-palette='nord'], [data-palette='rose']) { --turn: #efba78; --turn-ink: #21180e; }
 
-/* Quiet: plain greys and one blue. The default look, in dark and light. */
+/* Plain greys, white or black buttons, and blue only for "your turn". The default look, in dark and light. */
 [data-palette='quiet'] {
-  --canvas: #18191b; --sidebar: #131416; --surface: #202124; --raised: #292a2e;
-  --line: #2a2b2f; --line-strong: #393a3f;
+  --canvas: #1c1c1c; --sidebar: #141414; --surface: #272727; --raised: #333333;
+  --line: rgb(255 255 255 / .09); --line-strong: rgb(255 255 255 / .16);
   --border: var(--line); --border-strong: var(--line-strong);
   --specular: transparent;
-  --ink: #ededef; --mid: #b0b1b7; --muted: #909198; --accent: #ededef; --accent-ink: #18191b;
-  --turn: #5b9bff; --turn-ink: #0c1a30;
-  --good: #b0b1b7; --warn: #d9bd8b; --bad: #f0908a;
-  --added: #30a46c; --removed: #e5484d;
-  --code-key: #a9bfe0; --code-str: #b3c9ab; --code-num: #d3b8ab; --code-fn: #dcd3bd; --code-note: #85868d;
+  --ink: #ededed; --mid: #b4b4b4; --muted: #979797; --accent: #f2f2f2; --accent-ink: #161616;
+  --turn: #5b9dff; --turn-ink: #0c1a30;
+  --good: #b4b4b4; --warn: #d9bd8b; --bad: #f0908a;
+  --added: #30a46c; --removed: #e5484d; --plus: #5bd08a; --minus: #ff7f7a;
+  --code-key: #a9bfe0; --code-str: #b3c9ab; --code-num: #d3b8ab; --code-fn: #dcd3bd; --code-note: #8c8c8c;
 }
 [data-palette='quiet-light'] {
   color-scheme: light;
-  --canvas: #ffffff; --sidebar: #f6f6f7; --surface: #ffffff; --raised: #ececee;
-  --line: #e3e3e6; --line-strong: #d2d2d7;
+  --canvas: #ffffff; --sidebar: #f1f1f0; --surface: #ffffff; --raised: #e6e6e5;
+  --line: rgb(0 0 0 / .1); --line-strong: rgb(0 0 0 / .18);
   --border: var(--line); --border-strong: var(--line-strong);
   --specular: transparent;
-  --ink: #1b1c1e; --mid: #4d4e55; --muted: #686970; --accent: #1b1c1e; --accent-ink: #ffffff;
+  --ink: #1b1b1b; --mid: #4c4c4c; --muted: #666666; --accent: #1b1b1b; --accent-ink: #ffffff;
   --focus-ring: rgb(27 28 30 / .6);
-  --turn: #1f66d6; --turn-ink: #ffffff;
-  --good: #4d4e55; --warn: #7a5209; --bad: #b3261e;
-  --added: #30a46c; --removed: #e5484d;
+  --turn: #1f6feb; --turn-ink: #ffffff;
+  --good: #4c4c4c; --warn: #7a5209; --bad: #b3261e;
+  --added: #30a46c; --removed: #e5484d; --plus: #157a3c; --minus: #c22f2a;
   --code-key: #2f5580; --code-str: #3b6330; --code-num: #8f4430; --code-fn: #6b4d10; --code-note: #686970;
 }
+
+:root { --logo: #5b9dff; }
+:root[data-theme='light'] { --logo: #1f6feb; }
 
 @theme inline {
   /* Windows' own fonts: sharp at small sizes, and they have Russian letters. */
@@ -141,7 +144,7 @@
 
 @utility btn {
   display: inline-flex; min-height: 1.875rem; align-items: center; justify-content: center; gap: .375rem;
-  border-radius: .375rem; padding-inline: .75rem; font-size: .8125rem; font-weight: 600; white-space: nowrap;
+  border-radius: .5rem; padding-inline: .75rem; font-size: .8125rem; font-weight: 600; white-space: nowrap;
   background-color: var(--raised);
   &:hover:not(:disabled) { background-color: color-mix(in srgb, var(--ink) 8%, var(--raised)); }
   &:active:not(:disabled) { transform: scale(0.97); }
@@ -165,7 +168,7 @@
   &:is(textarea) { border-radius: .375rem; padding-block: .5rem; }
 }
 @utility menu-item {
-  display: flex; min-height: 1.875rem; width: 100%; align-items: center; gap: .5625rem; border-radius: .375rem;
+  display: flex; min-height: 2rem; width: 100%; align-items: center; gap: .625rem; border-radius: .5rem;
   padding-inline: .5rem; text-align: left;
   &:hover { background-color: color-mix(in srgb, var(--ink) 8%, transparent); }
   &:active:not(:disabled) { transform: scale(0.97); }
@@ -184,8 +187,10 @@
 .app-drag { -webkit-app-region: drag; }
 .app-drag button, .app-drag a, .app-drag input, .app-drag select, .app-drag [role='status'] { -webkit-app-region: no-drag; }
 
-/* Studio light: soft light from above and a faint floor reflection, so the glass has something to bend. */
-.studio-stage { background: var(--canvas); }
+.studio-stage { background: var(--sidebar); }
+/* The work sits on a sheet of its own; the sidebar is the desk under it. */
+.sheet { background: var(--canvas); }
+aside:not([inert]) + .sheet { border-radius: .75rem 0 0 .75rem; box-shadow: 0 0 0 1px var(--line); }
 
 /* Glisse reads its colours from these, so its glass follows the chosen palette. */
 :root[data-theme] {
@@ -303,9 +308,8 @@
 ::selection { background: color-mix(in srgb, var(--ink) 26%, transparent); }
 :is(input, textarea) { caret-color: var(--ink); }
 
-/* What the user asked for. On white, a grey bubble shows better than a white one. */
-.request { background: var(--surface); }
-:root[data-theme='light'] .request { background: var(--raised); }
+/* What the user asked for. */
+.request { background: color-mix(in srgb, var(--ink) 9%, var(--canvas)); }
 
 /* A reply's steps: one short line each. */
 .steps { display: grid; }
@@ -315,6 +319,15 @@
 .state-mark[data-state='bad'] { color: var(--bad); }
 .turn-dot { width: .4375rem; height: .4375rem; border-radius: 50%; background: var(--turn); }
 .spinner { display: inline-block; width: .75rem; height: .75rem; flex-shrink: 0; border: 1.6px solid var(--muted); border-top-color: transparent; border-radius: 99px; animation: spin 900ms linear infinite; }
+
+/* Several steps in one line that opens. */
+.fold > summary { display: inline-flex; max-width: 100%; align-items: center; gap: .375rem; border-radius: .375rem; color: var(--mid); font-size: .84375rem; line-height: 1.75rem; list-style: none; }
+.fold > summary:hover { color: var(--ink); }
+.fold > summary svg { transition: transform 150ms ease; }
+.fold[open] > summary > svg { transform: rotate(90deg); }
+.fold > .steps { margin-left: .375rem; padding-left: .875rem; border-left: 1px solid var(--line); }
+.plus { color: var(--plus, var(--good)); }
+.minus { color: var(--minus, var(--bad)); }
 
 .lg-switch .lg-switch-fill { background: color-mix(in srgb, var(--ink) 50%, var(--canvas)); }
 
@@ -339,24 +352,34 @@
 .code-number { display: inline-block; width: 3.25rem; padding-right: .75rem; text-align: right; color: var(--muted); user-select: none; }
 .code-sign { display: inline-block; width: 1.75ch; padding-left: .25ch; color: var(--muted); user-select: none; }
 
-/* The review sits beside the chat, and covers it only when there is no room for both. */
-.review-panel { display: flex; flex-direction: column; flex: 0 0 max(26rem, 100% - 27.5rem); min-width: 0; overflow: hidden; border-left: 1px solid var(--line); }
-.review-panel[hidden] { display: none; }
-.review-panel .bg-canvas { overflow-x: auto; }
-@media (max-width: 1080px) { .review-panel { position: absolute; inset: 2.75rem 0 0; z-index: 30; border-left: 0; background: var(--canvas); } }
+/* Changes and preview share one panel beside the chat, which covers it only when there is no room for both. */
+.side-panel { display: flex; flex-direction: column; flex: 0 0 max(26rem, 52%); min-width: 0; overflow: hidden; border-left: 1px solid var(--line); }
+.side-body { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.side-body[hidden] { display: none; }
+/* Windows draws its three buttons over the top right corner, whichever bar is under it. */
+.title-bar { padding-right: var(--controls); }
+@media (min-width: 1081px) {
+  .with-panel .title-bar { padding-right: .75rem; }
+  .side-panel > .side-tabs { padding-right: var(--controls); }
+}
+@media (max-width: 1080px) { .side-panel { position: absolute; inset: 2.75rem 0 0; z-index: 30; border-left: 0; background: var(--canvas); } }
 :root .glass-panel.lg-glass {
   --lg-glass: var(--surface);
   --lg-blur: 0px;
   border-radius: .75rem;
 }
 :root :is(.btn, .chip, .field, .icon-btn, .lg-btn, .lg-input, .lg-modal-card) {
-  border-radius: .375rem;
+  border-radius: .5rem;
 }
+/* The one action a screen is waiting for: white on dark, black on light. */
+:root .btn.btn-primary { background: var(--accent); color: var(--accent-ink); }
+:root .btn.btn-primary:hover:not(:disabled) { background: var(--accent); opacity: .88; }
 :root .bezel {
-  border-radius: .625rem;
+  border-radius: 1.125rem;
   background: var(--surface);
-  box-shadow: none;
+  box-shadow: 0 8px 28px -14px rgb(0 0 0 / .4);
 }
+:root .bezel:focus-within { border-color: color-mix(in srgb, var(--ink) 34%, transparent); }
 :root :is(.brand-chip, .brand-banner, .quota-card) {
   border: 1px solid var(--border);
   border-radius: .55rem;
@@ -399,4 +422,6 @@
   background: var(--surface);
   box-shadow: 0 12px 32px rgb(0 0 0 / .3);
 }
-.studio-sidebar { border-right: 1px solid var(--line); background: var(--sidebar); }
+.studio-sidebar { background: var(--sidebar); }
+/* A menu can open from a heading; it keeps the size of every other menu. */
+.studio-menu { color: var(--ink); font-size: .875rem; font-weight: 400; line-height: 1.5; letter-spacing: 0; text-align: left; }

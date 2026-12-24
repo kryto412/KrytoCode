@@ -2,8 +2,10 @@ import { useEffect, useRef } from 'react';
 import { langOf } from '../lib/highlight';
 import type { ApprovalRequest, HunkLine } from '../types/ipc';
 import CodeLines from './CodeLines';
+import PlusMinus from './PlusMinus';
 import StateMark from './StateMark';
-import { tr, trn } from '../lib/i18n';
+import { countChanges } from '../lib/reply';
+import { tr } from '../lib/i18n';
 
 interface Props {
   request: ApprovalRequest;
@@ -25,9 +27,8 @@ function explain(request: ApprovalRequest): { title: string; lines?: HunkLine[];
   const all = request.detail.split('\n');
   if (verb === 'Create') return { title: tr('Create {file}?', { file }), lines: all.map((text) => ({ type: 'add', text })), lang };
   const lines = all.map((text): HunkLine => ({ type: text.startsWith('- ') ? 'del' : text.startsWith('+ ') ? 'add' : 'ctx', text: text.replace(/^[-+ ] /, '') }));
-  const count = Math.max(lines.filter((l) => l.type === 'del').length, lines.filter((l) => l.type === 'add').length);
-  if (!count) return { title: tr('Save {file} again without changing its text?', { file }), lang };
-  return { title: trn(count, 'Change {n} line in {file}?', 'Change {n} lines in {file}?', { file }), lines, lang };
+  if (lines.every((l) => l.type === 'ctx')) return { title: tr('Save {file} again without changing its text?', { file }), lang };
+  return { title: tr('Edit {file}?', { file }), lines, lang };
 }
 
 /** The step where the agent waits for a yes or no before it edits a file or runs a command. */
@@ -51,15 +52,15 @@ export default function ApprovalCard({ request, queued, onAnswer, onAllowEdits }
   return (
     <section ref={card} aria-label={title} className="animate-pop w-full">
       <p role="status" className="sr-only">{title}. {tr('Waiting for your answer.')}</p>
-      <div className="rounded-[.625rem] border border-line bg-surface p-3.5">
-        <p className="flex items-center gap-2 pb-2.5 font-semibold break-words">
-          <StateMark state="turn" /> <span className="min-w-0">{title}</span>
+      <div className="overflow-hidden rounded-xl border border-line bg-surface">
+        <p className="flex items-center gap-2.5 px-3.5 py-2.5 font-semibold break-words">
+          <StateMark state="turn" /> <span className="min-w-0">{title}</span> {lines && <span className="font-normal"><PlusMinus files={countChanges([{ path: '', hunks: [{ lines }] }])} /></span>}
         </p>
-        <div className="max-h-64 overflow-auto rounded-[.4375rem] bg-sidebar">
+        <div className="max-h-64 overflow-auto border-y border-line bg-canvas">
           {lines ? <CodeLines lines={lines} lang={lang} /> : <pre className="p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">{request.detail}</pre>}
         </div>
-        <div className="flex flex-wrap items-center gap-2 pt-3">
-          <button type="button" className="btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90" title={tr('Ctrl+Enter')} onClick={() => onAnswer(true)}>
+        <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
+          <button type="button" className="btn btn-primary" title={tr('Ctrl+Enter')} onClick={() => onAnswer(true)}>
             {tr('Allow')}
           </button>
           <button type="button" className="btn" onClick={() => onAnswer(false)}>

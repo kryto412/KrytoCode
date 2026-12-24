@@ -12,15 +12,14 @@ export function scheduleText(s: AutomationSchedule): string {
   return tr('{days} at {time}', { days, time: s.time });
 }
 
-/** The day something happened, as short as people say it: "Yesterday", "Monday", "3 November". */
-export function dayText(ms: number, now = Date.now()): string {
-  const date = new Date(ms);
-  const today = new Date(now);
-  // Counted in calendar days, so a clock change never shifts it.
-  const ago = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())) / 86_400_000);
-  if (ago <= 0) return tr('Today');
-  if (ago === 1) return tr('Yesterday');
-  return ago < 7 ? tr(DAYS[date.getDay()]) : tr('{date} {month}', { date: date.getDate(), month: tr(MONTHS[date.getMonth()]) });
+/** How long ago, short enough to sit beside a task's name: "now", "5m", "2h", "3d", "4w". */
+export function ageText(ms: number, now = Date.now()): string {
+  const minutes = Math.floor((now - ms) / 60_000);
+  if (minutes < 1) return tr('now');
+  if (minutes < 60) return tr('{n}m', { n: minutes });
+  if (minutes < 1440) return tr('{n}h', { n: Math.floor(minutes / 60) });
+  const days = Math.floor(minutes / 1440);
+  return days < 7 ? tr('{n}d', { n: days }) : tr('{n}w', { n: Math.floor(days / 7) });
 }
 
 /** A moment as people say it: "tomorrow at 09:00". */

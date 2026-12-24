@@ -112,6 +112,8 @@ app.whenReady().then(async () => {
       writeFileSync(path.join(process.env.SHOTS, `${name}.png`), (await win.webContents.capturePage()).toPNG());
     };
     const PANEL = `document.querySelector('[aria-label="Review changes"][role="region"]')`;
+    const SUMMARY = `document.querySelector('[aria-label="Edit summary"]')`;
+    const REVIEW = '[aria-label="Edit summary"] button';
     const noSideScroll = async () => assert.equal(await run('document.documentElement.scrollWidth - innerWidth'), 0, 'the page scrolls sideways');
 
     await win.loadFile(indexHtml);
@@ -120,9 +122,8 @@ app.whenReady().then(async () => {
 
     await test('home asks one question and says where the model runs', async () => {
       const text = await run(`document.querySelector('main').innerText`);
-      assert.match(text, /What should we build or fix\?/);
+      assert.match(text, /What should we build in\s+broken-cart\s*\?/);
       assert.match(text, /Runs on this computer\. Free/);
-      assert.match(text, /broken-cart/);
       assert.ok(!(await run(`!!document.querySelector('[aria-label="Mode"]')`)), 'no Automation tab that does nothing');
       assert.match(text, /Open the sample/);
       const box = await run(`document.querySelector('main .bezel').getBoundingClientRect().toJSON()`);
@@ -142,7 +143,7 @@ app.whenReady().then(async () => {
 
     await test('an edit asks in the chat, in plain words, and typing cannot approve it', async () => {
       await send('Fix the total');
-      await wait(`document.querySelector('[role=log]').innerText.includes('Change 1 line in cart.mjs?')`, 'the request in the chat');
+      await wait(`/Edit cart\\.mjs\\?\\s*\\+1\\s*-1/.test(document.querySelector('[role=log]').innerText)`, 'the request in the chat');
       assert.match(await log(), /Read cart\.mjs and cart\.test\.mjs/);
       assert.ok(await run(`!!document.querySelector('aside [aria-label="Your turn"]')`), 'the task list marks your turn');
       assert.equal(await run('document.activeElement.tagName'), 'TEXTAREA', 'the cursor stays in the message box');
@@ -158,8 +159,12 @@ app.whenReady().then(async () => {
     });
 
     await test('the review opens beside the chat and explains the change', async () => {
-      await click('Review changes');
+      assert.match(await run(`${SUMMARY}.innerText`), /1 file changed\s+\+1\s+-1[\s\S]*cart\.mjs/, 'which file, and how much');
+      const [mine, answer] = await run(`['h2.request', '.md'].map((q) => document.querySelector('[role=log] ' + q).getBoundingClientRect()).map((r) => [r.left, r.right])`);
+      assert.ok(mine[0] > answer[0] + 100, 'what you asked sits on the right');
+      await click('Review', REVIEW);
       await wait(`!!${PANEL}`, 'the review panel');
+      assert.equal(await run(`(() => { const log = document.querySelector('[role=log]'); return log.scrollWidth - log.clientWidth; })()`), 0, 'the chat beside the panel does not scroll sideways');
       const text = await run(`${PANEL}.innerText`);
       assert.match(text, /1 line changed in cart\.mjs/);
       assert.match(text, /works out its total each time it is asked/);
@@ -188,11 +193,10 @@ app.whenReady().then(async () => {
       assert.match(await run(`document.querySelector('[aria-label="Edit summary"]').innerText`), /Kept/);
       assert.ok(!(await run(`!!document.querySelector('aside [aria-label="Your turn"]')`)));
       await click('New task', 'aside button');
-      await wait(`document.querySelector('main').innerText.includes('Recent')`);
-      assert.match(await run(`document.querySelector('main').innerText`), /1 file changed, kept[\s\S]*Today/);
+      assert.match(await run(`document.querySelector('aside section').innerText`), /broken-cart\s+Fix the total\s+now/, 'the task sits under its project, with its age');
     });
 
-    await test('Search finds a task by what was said in it, and Changes opens its review', async () => {
+    await test('Search finds a task by what was said in it, and the side panel opens its changes', async () => {
       const key = (key) => run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, ctrlKey: true }))`);
       await key('k');
       await wait(`!!document.querySelector('dialog[open] input[type=search]')`, 'Search');
@@ -202,12 +206,17 @@ app.whenReady().then(async () => {
       await wait(`document.querySelectorAll('dialog[open] li button').length === 1`, 'only the task that says it');
       await click('Fix the total', 'dialog[open] button');
       await wait(`document.querySelector('[role=log]').innerText.includes('Changed cart.mjs')`, 'the task');
-      await click('Changes', 'header button');
-      await wait(`!!${PANEL}`, 'the review');
-      await click('Changes', 'header button');
-      await wait(`!${PANEL}`, 'the review to close');
+      const side = `document.querySelector('header [aria-label="Side panel"]')`;
+      await run(`${side}.click()`);
+      await wait(`!!${PANEL}`, 'the changes');
+      await click('Preview', '[role=tab]');
+      await wait(`!${PANEL} && !!document.querySelector('[role=region][aria-label="Preview"]')`, 'the preview in the same panel');
+      await click('Changes', '[role=tab]');
+      await wait(`!!${PANEL}`, 'the changes again');
+      await run(`${side}.click()`);
+      await wait(`!document.querySelector('.side-panel')`, 'the panel to close');
       await key('n');
-      await wait(`!!document.querySelector('main ul')`, 'the home screen after Ctrl+N');
+      await wait(`document.querySelector('main').innerText.includes('Explain how this project works')`, 'the home screen after Ctrl+N');
     });
 
     await test('undo in the review puts the file back', async () => {
@@ -216,11 +225,11 @@ app.whenReady().then(async () => {
       await click('Allow');
       await idle();
       await click('New task', 'aside button');
-      await wait(`document.querySelector('main').innerText.includes('waiting for your review')`);
+      await wait(`!!document.querySelector('aside [aria-label="Your turn"]')`, 'the mark on the task that waits');
       await shot('5-home');
-      assert.match(await run(`document.querySelector('main').innerText`), /Waiting for you[\s\S]*Fix the total again[\s\S]*Review[\s\S]*Recent/, 'what waits comes first');
-      await click('Review', 'main li button');
-      await wait(`!!${PANEL}`, 'the review from the home screen');
+      await click('Fix the total again', 'aside button');
+      await click('Review', REVIEW);
+      await wait(`!!${PANEL}`, 'the review');
       await click('Undo it');
       await wait(`!${PANEL}`, 'the panel to close');
       assert.equal(readFileSync(cart, 'utf8'), original);
@@ -233,14 +242,15 @@ app.whenReady().then(async () => {
       await send('Both ends');
       await click('Allow');
       await idle();
-      await click('Review changes');
+      assert.match(await run(`${SUMMARY}.innerText`), /\+2\s+-2/);
+      await click('Review', REVIEW);
       await wait(`!!${PANEL}`, 'the review panel');
       assert.match(await run(`${PANEL}.innerText`), /2 lines changed in parts\.txt/);
       await click('Leave this part out');
       await click('Keep the rest');
       await wait(`!${PANEL}`, 'the panel to close');
       assert.equal(readFileSync(file, 'utf8').trimEnd(), PARTS.replace('line 20', 'last'));
-      assert.match(await run(`document.querySelector('[aria-label="Edit summary"]').innerText`), /Kept/);
+      assert.match(await run(`${SUMMARY}.innerText`), /\+1\s+-1\s+Kept/, 'the counts follow what was kept');
     });
 
     await test('allowing all edits lasts for one reply only', async () => {

@@ -60,8 +60,6 @@ interface Props {
   attached: Attachment[];
   onAttached: Dispatch<SetStateAction<Attachment[]>>;
   onStop?: () => void;
-  /** Shown first in the bottom row, such as the project on the home screen. */
-  lead?: ReactNode;
   placeholder: string;
   /** Opens the model list each time this number goes up. */
   modelSignal?: number;
@@ -455,7 +453,7 @@ export default function Composer(props: Props) {
           void addFiles([...(e.dataTransfer?.files ?? [])]);
         }}
       >
-        <div className="p-3">
+        <div className="px-2.5 pt-3 pb-2">
       <input ref={files} type="file" multiple hidden onChange={attach} />
       <input ref={folder} type="file" hidden onChange={attach} {...{ webkitdirectory: '' }} />
 
@@ -545,7 +543,7 @@ export default function Composer(props: Props) {
         value={text}
         aria-label={tr('Message {name}', { name: agent.name })}
         placeholder={props.placeholder}
-        className={`field-sizing-content max-h-48 w-full resize-none bg-transparent px-1.5 pt-1 pb-2 text-base outline-none ${docked ? '' : 'min-h-24'}`}
+        className={`field-sizing-content max-h-48 w-full resize-none bg-transparent px-2 pt-0.5 pb-2 text-base outline-none ${docked ? '' : 'min-h-16'}`}
         onChange={(e) => {
           onText(e.target.value);
           setCaret(e.target.selectionStart);
@@ -579,11 +577,9 @@ export default function Composer(props: Props) {
       />
       </div>
 
-      <div className="flex items-end justify-between gap-1.5">
-        {/* Wraps when a panel beside the chat leaves little room. */}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          {props.lead}
-          <Menu label={tr('Add files and tools')} triggerClass="chip shrink-0 px-2" up={docked} width="w-80" trigger={<><Icon name="clip" /><span className="hidden @xl:inline">{tr('Add files')}</span></>}>
+      <div className="flex items-center justify-between gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
+          <Menu label={tr('Add files and tools')} triggerClass="icon-btn size-8" up={docked} width="w-80" trigger={<Icon name="plus" />}>
             {(close) => (
               <Pages>
                 {(page, setPage) =>
@@ -739,8 +735,46 @@ export default function Composer(props: Props) {
           )}
 
           <Menu
+            label={tr('Permission: {name}', { name: tr(permission.name) })}
+            up={docked}
+            width="w-64"
+            triggerClass="chip px-2"
+            trigger={
+              <>
+                <Icon name="shield" size={14} />
+                <span className="hidden @md:inline">{tr(permission.short)}</span>
+                <Icon name="chevron" size={12} />
+              </>
+            }
+          >
+            {(close) =>
+              PERMISSIONS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="menu-item py-1"
+                  aria-pressed={p.id === permission.id}
+                  onClick={() => {
+                    props.onPermission(p.id);
+                    close();
+                  }}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{tr(p.name)}</span>
+                    <span className="block text-xs text-muted">{tr(p.about)}</span>
+                  </span>
+                  {p.id === permission.id && <Icon name="check" />}
+                </button>
+              ))
+            }
+          </Menu>
+        </div>
+
+        <div className="flex min-w-0 items-center justify-end gap-1.5">
+          <Menu
             label={tr('Model: {modelName}', { modelName })}
             up={docked}
+            align="right"
             width="w-96"
             openSignal={props.modelSignal}
             triggerClass={model ? `chip px-2 brand-${brandOf(model.provider, model.modelId).id}` : 'chip px-2'}
@@ -774,44 +808,6 @@ export default function Composer(props: Props) {
               />
             )}
           </Menu>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Menu
-            label={tr('Permission: {name}', { name: tr(permission.name) })}
-            up={docked}
-            align="right"
-            width="w-64"
-            triggerClass="chip px-2"
-            trigger={
-              <>
-                <Icon name="shield" size={14} />
-                <span className="hidden @xl:inline">{tr(permission.short)}</span>
-                <Icon name="chevron" size={14} />
-              </>
-            }
-          >
-            {(close) =>
-              PERMISSIONS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="menu-item py-1"
-                  aria-pressed={p.id === permission.id}
-                  onClick={() => {
-                    props.onPermission(p.id);
-                    close();
-                  }}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{tr(p.name)}</span>
-                    <span className="block text-xs text-muted">{tr(p.about)}</span>
-                  </span>
-                  {p.id === permission.id && <Icon name="check" />}
-                </button>
-              ))
-            }
-          </Menu>
           {recording && (
             <button
               type="button"
@@ -827,16 +823,16 @@ export default function Composer(props: Props) {
           {props.streaming ? (
             <div className="flex shrink-0 items-center gap-1">
               {text.trim() && (
-                <button type="button" aria-label={tr('Queue or send message')} title={tr('Queue / Send')} onClick={() => void send()} className="grid size-7 shrink-0 place-items-center rounded-[.375rem] bg-accent text-accent-ink">
+                <button type="button" aria-label={tr('Queue or send message')} title={tr('Queue / Send')} onClick={() => void send()} className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-ink">
                   <Icon name="send" size={14} />
                 </button>
               )}
-              <button type="button" aria-label={tr('Stop generating')} title={tr('Stop generating')} onClick={props.onStop} className="grid size-7 shrink-0 place-items-center rounded-[.375rem] bg-raised text-ink">
+              <button type="button" aria-label={tr('Stop generating')} title={tr('Stop generating')} onClick={props.onStop} className="grid size-8 shrink-0 place-items-center rounded-full bg-raised text-ink">
                 <Icon name="stop" size={14} />
               </button>
             </div>
           ) : (
-            <button type="button" aria-label={tr('Send')} onClick={() => void send()} disabled={!text.trim() || props.sendBlocked} className="grid size-7 shrink-0 place-items-center rounded-[.375rem] bg-accent text-accent-ink disabled:bg-raised disabled:text-muted">
+            <button type="button" aria-label={tr('Send')} onClick={() => void send()} disabled={!text.trim() || props.sendBlocked} className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-ink disabled:bg-raised disabled:text-muted">
               <Icon name="send" />
             </button>
           )}

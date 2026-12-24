@@ -1,5 +1,5 @@
 // Reads a model's reply: the parts the chat draws differently, and how a task ended.
-import type { Message, Thread } from '../types';
+import type { FileCount, Message, Thread } from '../types';
 import { msg, tr, trn } from './i18n.ts';
 
 /** Reasoning and tool blocks, and fenced code. Unclosed blocks run to the end, so streaming renders correctly. */
@@ -70,8 +70,9 @@ export function outcome(messages: Message[], status: Thread['status'] = 'review'
   return { text: words.replace(/^[#>\-*\s]+/, '').replace(/[*_`]+/g, '').trim().slice(0, 140) || (last.text.trim() ? tr('Ended without a closing message') : tr('Stopped before it answered')) };
 }
 
-/** The tasks to offer on the home screen: those waiting for a review first, then the newest. */
-export function pickups(threads: Thread[], messages: Record<string, Message[]>, limit: number) {
-  const all = threads.filter((t) => messages[t.id]?.length).map((thread) => ({ thread, ...outcome(messages[thread.id], thread.status) }));
-  return [...all.filter((p) => p.review), ...all.filter((p) => !p.review)].slice(0, limit);
-}
+/** How many lines each file gained and lost. */
+export const countChanges = (files: { path: string; hunks: { lines: { type: string }[] }[] }[]): FileCount[] =>
+  files.map(({ path, hunks }) => {
+    const of = (type: string) => hunks.reduce((sum, h) => sum + h.lines.filter((l) => l.type === type).length, 0);
+    return { path, add: of('add'), del: of('del') };
+  });

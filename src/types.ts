@@ -54,6 +54,8 @@ export interface Message {
   checkpoint?: {
     workspaceDir: string;
     filesCount: number;
+    /** Lines gained and lost in each file. Missing in chats from older versions. */
+    files?: FileCount[];
     /** Absent on older replies whose checkpoint count included unchanged files. */
     check?: { state: 'idle' | 'running' | 'passed' | 'failed' | 'unconfigured' | 'unavailable'; command?: string; detail?: string };
     reverted?: boolean;
@@ -123,4 +125,10 @@ export interface Prefs {
   clipboardErrorHint: boolean;
   quickAskShortcut: string;
   customMcps: { name: string; command: string }[];
+}
+
+export interface FileCount {
+  path: string;
+  add: number;
+  del: number;
 }

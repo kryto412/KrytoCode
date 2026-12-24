@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { projectOf } from '../lib/workspace';
+import { ageText } from '../lib/schedule';
+import { folderName, projectOf } from '../lib/workspace';
 import type { State } from '../lib/status';
 import type { Thread } from '../types';
 import AccountMenu from './AccountMenu';
 import Icon from './Icon';
+import Logo from './Logo';
 import StateMark from './StateMark';
 import TasksButton from './tasks/TasksButton';
 import { tr } from '../lib/i18n';
@@ -13,6 +15,15 @@ interface Props {
   threads: Thread[];
   activeId: string | null;
   stateOf: (thread: Thread) => State;
+  /** When the user last wrote in a task, if known. */
+  atOf: (thread: Thread) => number | undefined;
+  /** One line on how a task ended. */
+  noteOf: (thread: Thread) => string;
+  /** The open project, listed even before it has a task. */
+  workspaceDir: string | null;
+  /** Absent in the browser build, which cannot open folders. */
+  onOpenFolder?: () => void;
+  onNewIn: (dir: string) => void;
   onSearch: () => void;
   onClose: () => void;
   onNew: () => void;
@@ -24,7 +35,7 @@ interface Props {
   onOpenTasks: () => void;
 }
 
-export default function Sidebar({ open, threads, activeId, stateOf, onSearch, onClose, onNew, onSelect, onSettings, onAutomations, checkFailing, onOpenTasks }: Props) {
+export default function Sidebar({ open, threads, activeId, stateOf, atOf, noteOf, workspaceDir, onOpenFolder, onNewIn, onSearch, onClose, onNew, onSelect, onSettings, onAutomations, checkFailing, onOpenTasks }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggle = (key: string) =>
     setCollapsed((s) => {
@@ -32,7 +43,7 @@ export default function Sidebar({ open, threads, activeId, stateOf, onSearch, on
       if (!next.delete(key)) next.add(key);
       return next;
     });
-  const groups = new Map(threads.map((t) => [projectOf(t).key, projectOf(t).name]));
+  const groups = new Map([...(workspaceDir ? [[workspaceDir, folderName(workspaceDir)] as const] : []), ...threads.map((t) => [projectOf(t).key, projectOf(t).name] as const)]);
 
   return (
     <>
@@ -41,20 +52,20 @@ export default function Sidebar({ open, threads, activeId, stateOf, onSearch, on
         onClick={onClose}
         className={`fixed inset-0 z-30 bg-black/50 backdrop-blur-[2px] transition-opacity duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:hidden ${open ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
       />
-      {/* The width collapses while the inner column keeps its fixed 236px size, so text never squishes mid-motion. */}
+      {/* The width collapses while the inner column keeps its fixed 264px size, so text never squishes mid-motion. */}
       <aside
         inert={!open}
         aria-label={tr('Sidebar')}
         className={`fixed inset-y-0 left-0 z-40 shrink-0 overflow-hidden transition-[width,opacity,transform] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:static ${
-          open ? 'w-[236px] translate-x-0 opacity-100' : 'pointer-events-none w-[236px] -translate-x-full opacity-0 md:w-0 md:-translate-x-4'
+          open ? 'w-[264px] translate-x-0 opacity-100' : 'pointer-events-none w-[264px] -translate-x-full opacity-0 md:w-0 md:-translate-x-4'
         }`}
       >
-        <div className="h-full w-[236px] shrink-0">
+        <div className="h-full w-[264px] shrink-0">
         <div className="studio-sidebar h-full overflow-hidden">
         <div className="flex h-full flex-col">
         <div className="app-drag flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
-          <span className="font-semibold" translate="no">
-            KrytoCode
+          <span className="flex items-center gap-2.5 font-semibold" translate="no">
+            <Logo /> KrytoCode
           </span>
           <button type="button" className="icon-btn" aria-label={tr('Close sidebar')} title={tr('Close sidebar (Ctrl+B)')} onClick={onClose}>
             <Icon name="panel" />
@@ -63,7 +74,7 @@ export default function Sidebar({ open, threads, activeId, stateOf, onSearch, on
 
         <nav aria-label={tr('Primary')} className="grid gap-0.5 px-2">
           <button type="button" className="menu-item text-mid aria-[current=page]:bg-raised aria-[current=page]:text-ink" aria-current={activeId ? undefined : 'page'} onClick={onNew}>
-            <Icon name="plus" /> {tr('New task')} <kbd aria-hidden="true" className="ml-auto font-sans text-xs text-muted">Ctrl N</kbd>
+            <Icon name="compose" /> {tr('New task')} <kbd aria-hidden="true" className="ml-auto font-sans text-xs text-muted">Ctrl N</kbd>
           </button>
           <button type="button" className="menu-item text-mid" onClick={onSearch}>
             <Icon name="search" /> {tr('Search')} <kbd aria-hidden="true" className="ml-auto font-sans text-xs text-muted">Ctrl K</kbd>
@@ -81,7 +92,15 @@ export default function Sidebar({ open, threads, activeId, stateOf, onSearch, on
           <TasksButton onOpen={onOpenTasks} />
         </nav>
 
-        <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2">
+        <div className="mt-4 flex h-7 shrink-0 items-center justify-between pr-2 pl-4 text-xs text-muted">
+          {tr('Projects')}
+          {onOpenFolder && (
+            <button type="button" className="icon-btn size-6" aria-label={tr('Add a project')} title={tr('Add a project')} onClick={onOpenFolder}>
+              <Icon name="plus" size={14} />
+            </button>
+          )}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-2">
           {[...groups].map(([folder, name]) => {
             const inFolder = threads.filter((t) => projectOf(t).key === folder);
             const ids = new Set(inFolder.map((t) => t.id));
@@ -93,12 +112,14 @@ export default function Sidebar({ open, threads, activeId, stateOf, onSearch, on
               const kids = childrenOf(t.id);
               const kidsClosed = collapsed.has(t.id);
               const state = stateOf(t);
+              const at = atOf(t);
               return (
                 <li key={t.id}>
                   <div className="group/row flex items-center">
                     <button
                       type="button"
-                      className={`menu-item min-w-0 flex-1 text-mid aria-[current=page]:bg-raised aria-[current=page]:text-ink ${depth ? 'pl-7' : ''}`}
+                      className={`menu-item min-w-0 flex-1 text-mid aria-[current=page]:bg-raised aria-[current=page]:text-ink ${depth ? 'pl-12' : 'pl-[2.125rem]'}`}
+                      title={`${t.title}\n${noteOf(t)}`}
                       aria-current={t.id === activeId ? 'page' : undefined}
                       onClick={() => onSelect(t.id)}
                     >
@@ -133,8 +154,12 @@ export default function Sidebar({ open, threads, activeId, stateOf, onSearch, on
                             <span className="truncate">{t.worktree.branch.split('/').pop()}</span>
                           </span>
                         )}
-                        {/* Only what needs attention is marked; a finished task is just its name. */}
-                        {state !== 'kept' && <StateMark state={state} label={state === 'turn' ? tr('Your turn') : state === 'working' ? tr('Working') : tr('Stopped with an error')} />}
+                        {/* What needs attention is marked; a finished task says how long ago it was. */}
+                        {state === 'turn' || state === 'working' || state === 'bad' ? (
+                          <StateMark state={state} label={state === 'turn' ? tr('Your turn') : state === 'working' ? tr('Working') : tr('Stopped with an error')} />
+                        ) : (
+                          at && <time className="text-xs text-muted">{ageText(at)}</time>
+                        )}
                       </span>
                     </button>
                   </div>
@@ -143,14 +168,22 @@ export default function Sidebar({ open, threads, activeId, stateOf, onSearch, on
               );
             };
             return (
-              <section key={folder} aria-label={name} className="mb-4">
-                <button type="button" aria-expanded={!closed} className="group/head flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs text-muted hover:text-ink" title={folder} onClick={() => toggle(folder)}>
+              <section key={folder} aria-label={name} className="mb-1.5">
+                <div className="group/head relative">
+                <button type="button" aria-expanded={!closed} className="menu-item pr-9 text-mid" title={folder} onClick={() => toggle(folder)}>
+                  <Icon name="folder" />
                   <span className="truncate">{name}</span>
                   <span className={`opacity-0 transition-[transform,opacity] group-hover/head:opacity-100 group-focus-visible/head:opacity-100 ${closed ? 'opacity-100' : ''} duration-150 ${closed ? '-rotate-90' : ''}`}>
                     <Icon name="chevron" size={12} />
                   </span>
                 </button>
-                {!closed && <ul className="mt-0.5">{roots.map((t) => row(t, 0))}</ul>}
+                {/[\\/]/.test(folder) && (
+                  <button type="button" className="icon-btn absolute top-0.5 right-1 opacity-0 group-hover/head:opacity-100 focus-visible:opacity-100" aria-label={tr('New task in {project}', { project: name })} title={tr('New task in {project}', { project: name })} onClick={() => onNewIn(folder)}>
+                    <Icon name="compose" size={14} />
+                  </button>
+                )}
+                </div>
+                {!closed && (roots.length ? <ul>{roots.map((t) => row(t, 0))}</ul> : <p className="py-1 pl-[2.125rem] text-sm text-muted">{tr('No tasks yet')}</p>)}
               </section>
             );
           })}

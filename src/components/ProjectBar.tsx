@@ -7,8 +7,10 @@ import Menu from './composer/Menu';
 import { tr, trn } from '../lib/i18n';
 
 interface Props {
-  /** The project picker sits in the message box at home; the branch and rules stay in the title bar. */
+  /** The project picker, or the branch and rules under the message box. */
   part: 'project' | 'details';
+  /** The picker in the home heading, before a task's title, or on its own. */
+  look?: 'heading' | 'crumb';
   workspaceDir: string | null;
   onWorkspace: (dir: string | null) => void;
   recent: string[];
@@ -22,7 +24,7 @@ interface Props {
 const trigger = 'chip max-w-44 px-2';
 
 /** Where the work happens: the project folder, or its git branch and rule files. */
-export default function ProjectBar({ part, workspaceDir, onWorkspace, recent, onPickWorkspace, up, branchLocked }: Props) {
+export default function ProjectBar({ part, look, workspaceDir, onWorkspace, recent, onPickWorkspace, up, branchLocked }: Props) {
   const [git, setGit] = useState<{ current: string | null; branches: string[] }>({ current: null, branches: [] });
   const [error, setError] = useState('');
   const api = window.krytocode;
@@ -46,18 +48,23 @@ export default function ProjectBar({ part, workspaceDir, onWorkspace, recent, on
   useEffect(loadRules, [workspaceDir]);
 
   return (
-    <div className="flex min-w-0 items-center gap-0.5">
+    <div className={look === 'heading' ? 'contents' : 'flex min-w-0 items-center gap-0.5'}>
       {part === 'project' && <Menu
         label={tr('Project')}
         up={up}
-        triggerClass={trigger}
+        inline={look === 'heading'}
+        triggerClass={look === 'heading' ? 'max-w-full truncate align-bottom text-mid underline decoration-line-strong decoration-1 underline-offset-[.22em] hover:text-ink' : look === 'crumb' ? 'max-w-44 truncate rounded-md text-muted hover:text-ink' : trigger}
         width="w-64"
         trigger={
-          <>
-            <Icon name="folder" size={16} />
-            <span className="truncate">{workspaceDir ? nameOf(workspaceDir) : tr('Choose a project')}</span>
-            <Icon name="chevron" size={12} />
-          </>
+          look ? (
+            workspaceDir ? nameOf(workspaceDir) : tr('No project')
+          ) : (
+            <>
+              <Icon name="folder" size={14} />
+              <span className="truncate">{workspaceDir ? nameOf(workspaceDir) : tr('Choose a project')}</span>
+              <Icon name="chevron" size={12} />
+            </>
+          )
         }
       >
         {(close) => (

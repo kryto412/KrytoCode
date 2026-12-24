@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Message } from '../types';
-import Icon from './Icon';
+import Icon, { type IconName } from './Icon';
+import PlusMinus from './PlusMinus';
 import { Code } from './CodeLines';
 import Markdown from './Markdown';
 import StepList from './StepList';
@@ -38,8 +39,18 @@ function CopyButton({ text }: { text: string }) {
       .finally(() => setTimeout(() => setState(''), 1500));
 
   return (
-    <button type="button" className="chip text-xs" onClick={copy}>
-      <span aria-live="polite">{state || tr('Copy')}</span>
+    <>
+      <Tool icon={state === tr('Copied ✓') ? 'check' : 'copy'} label={tr('Copy')} onClick={copy} />
+      <span aria-live="polite" className={state === tr('Copy failed') ? 'text-xs text-bad' : 'sr-only'}>{state}</span>
+    </>
+  );
+}
+
+/** A small button that is only a picture; its name shows on hover. */
+function Tool({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="icon-btn" aria-label={label} title={label} onClick={onClick}>
+      <Icon name={icon} size={14} />
     </button>
   );
 }
@@ -124,10 +135,7 @@ function CodeBlock({ language, code, onPin }: { language: string; code: string; 
             </button>
           )}
           {onPin && (
-            <button type="button" className="chip text-xs" title={tr('Pin to Scratchpad')} onClick={() => onPin(code)}>
-              <Icon name="pin" size={12} />
-              {tr('Pin')}
-            </button>
+            <Tool icon="pin" label={tr('Pin to Scratchpad')} onClick={() => onPin(code)} />
           )}
           <CopyButton text={code} />
         </span>
@@ -237,14 +245,16 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
   const { cleanText, steps } = mine ? { cleanText: message.text, steps: [] } : extractNextSteps(message.text);
   const { label: costLabel, detail: costDetail } = mine || !cleanText ? { label: '', detail: '' } : usageLabel(message, cleanText);
 
+  const changed = message.checkpoint?.files;
+
   return (
-    <article className={"group flex min-w-0 flex-col"}>
+    <article className={`group flex min-w-0 flex-col ${mine ? 'items-end' : ''}`}>
       {!mine && <h2 className={message.agent === 'Compacted Context' ? 'font-semibold' : 'sr-only'}>{tr(message.agent ?? '')}</h2>}
       {mine ? (
         <>
-          <h2 className="request w-fit max-w-[88%] rounded-[.625rem] px-3.5 py-2.5 text-base break-words whitespace-pre-wrap">{cleanText}</h2>
+          <h2 className="request w-fit max-w-[82%] rounded-2xl px-4 py-2 text-base break-words whitespace-pre-wrap">{cleanText}</h2>
           {Boolean(message.attachments?.length) && (
-            <ul aria-label={tr('Attached files')} className="mt-2 flex flex-wrap gap-1.5">
+            <ul aria-label={tr('Attached files')} className="mt-2 flex flex-wrap justify-end gap-1.5">
               {message.attachments!.map((a) => (
                 <li key={a.name} title={tr('{name} · {x} characters', { name: a.name, x: a.text.length.toLocaleString('en') })} className="flex items-center gap-1 rounded-lg bg-raised px-2 py-0.5 text-xs text-muted">
                   <Icon name="file" size={12} />
@@ -286,18 +296,32 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
       {!mine && Boolean(message.skills?.length) && <p className="mt-1 text-xs text-muted">{tr('Skills used:')} {message.skills!.join(', ')}</p>}
       {!mine && Boolean(message.rules?.length) && <p className="mt-1 text-xs text-muted">{tr('Project rules:')} {message.rules!.join(', ')}</p>}
       {message.checkpoint && (
-        <div aria-label={tr('Edit summary')} role="group" className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[.625rem] border border-line bg-surface py-2 pr-2 pl-3.5 text-sm">
-          {!message.checkpoint.reverted && <StateMark state={message.checkpoint.kept ? 'kept' : awaitingReview ? 'turn' : 'quiet'} />}
-          <div role="status" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-            {message.checkpoint.reverted ? (
-              <span className="font-medium text-ink">{tr('Reverted')}</span>
-            ) : (
-              <>
-                <span className="font-medium text-ink">
-                  {message.checkpoint.check
-                    ? trn(message.checkpoint.filesCount, '{n} file changed', '{n} files changed')
-                    : tr('Changes to review')}
-                </span>
+        <div aria-label={tr('Edit summary')} role="group" className="mt-3 overflow-hidden rounded-xl border border-line bg-surface">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 py-2 pr-2 pl-3.5">
+            {!message.checkpoint.reverted && <StateMark state={message.checkpoint.kept ? 'kept' : awaitingReview ? 'turn' : 'quiet'} />}
+            <p role="status" className="flex min-h-[1.875rem] min-w-0 flex-1 flex-wrap items-center gap-x-2.5">
+              <span className="font-semibold">{message.checkpoint.reverted ? tr('Reverted') : trn(message.checkpoint.filesCount, '{n} file changed', '{n} files changed')}</span>
+              {!message.checkpoint.reverted && changed && <PlusMinus files={changed} />}
+              {message.checkpoint.kept && !message.checkpoint.reverted && <span className="text-muted">{tr('Kept')}</span>}
+            </p>
+            {!message.checkpoint.reverted && (
+              <div className="flex gap-1.5">
+                <button type="button" className="chip" title={tr('Undo this edit')} disabled={!onRevert} onClick={onRevert}>{tr('Undo')}</button>
+                <button type="button" className={`btn ${awaitingReview ? 'btn-primary' : ''}`} disabled={!onViewDiff} onClick={onViewDiff}>{tr('Review')}</button>
+              </div>
+            )}
+          </div>
+          {!message.checkpoint.reverted && (
+            <>
+              {changed?.slice(0, 6).map((f) => (
+                <button key={f.path} type="button" className="flex w-full items-center gap-2.5 border-t border-line px-3.5 py-2 text-left hover:not-disabled:bg-raised" disabled={!onViewDiff} onClick={onViewDiff}>
+                  <Icon name="file" size={14} />
+                  <span className="min-w-0 flex-1 truncate font-mono text-[13px]" title={f.path}>{f.path}</span>
+                  <PlusMinus files={[f]} />
+                </button>
+              ))}
+              {changed && changed.length > 6 && <p className="border-t border-line px-3.5 py-2 text-sm text-muted">{trn(changed.length - 6, 'and {n} more file', 'and {n} more files')}</p>}
+              <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-2 border-t border-line py-1 pr-2 pl-3.5 text-sm">
                 <span
                   title={[message.checkpoint.check?.command, message.checkpoint.check?.detail].filter(Boolean).join('\n') || undefined}
                   className={message.checkpoint.check?.state === 'passed' ? 'text-good' : message.checkpoint.check?.state === 'failed' ? 'text-bad' : 'text-muted'}
@@ -306,51 +330,26 @@ export default function MessageItem({ message, busy, showNextSteps, onEdit, onFo
                     ? tr('Project check interrupted')
                     : message.checkpoint.check ? tr(CHECK_LABEL[message.checkpoint.check.state]) : tr('Project check status unknown')}
                 </span>
-                {message.checkpoint.kept && <span className="text-muted">{tr('Kept')}</span>}
-              </>
-            )}
-          </div>
-          {!message.checkpoint.reverted && (
-            <div className="flex flex-wrap gap-1.5">
-              {onRunProjectCheck && (
-                <button type="button" className="chip" disabled={!onRevert} onClick={onRunProjectCheck}>{tr('Run project check')}</button>
-              )}
-              <button type="button" className={`btn ${awaitingReview ? 'order-last border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90' : ''}`} disabled={!onViewDiff} onClick={onViewDiff}>{tr('Review changes')}</button>
-              <button type="button" className="chip" disabled={!onRevert} onClick={onRevert}>{tr('Undo this edit')}</button>
-            </div>
+                {onRunProjectCheck && (
+                  <button type="button" className="chip" disabled={!onRevert} onClick={onRunProjectCheck}>{tr('Run project check')}</button>
+                )}
+              </div>
+            </>
           )}
         </div>
       )}
       <div
-        className={`${mine ? '-mb-5 ' : ''}flex min-h-8 flex-wrap items-center gap-1 transition-opacity duration-[180ms] ${
+        className={`${mine ? '-mb-5 ' : ''}-ml-1.5 flex min-h-8 flex-wrap items-center gap-0.5 transition-opacity duration-[180ms] ${
           busy ? 'invisible' : onRegenerate ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
         }`}
       >
         <CopyButton text={cleanText} />
-        {onEdit && (
-          <button type="button" className="chip text-xs" onClick={onEdit}>
-            {tr('Edit')}
-          </button>
-        )}
-        {onFork && (
-          <button type="button" className="chip text-xs" title={tr('Fork conversation from here')} onClick={onFork}>
-            <Icon name="branch" size={12} />
-            {tr('Fork')}
-          </button>
-        )}
-        {onPin && (
-          <button type="button" className="chip text-xs" title={tr('Pin to Scratchpad')} onClick={() => onPin(cleanText)}>
-            <Icon name="pin" size={12} />
-            {tr('Pin')}
-          </button>
-        )}
-        {onRegenerate && (
-          <button type="button" className="chip text-xs" onClick={onRegenerate}>
-            {tr('Regenerate')}
-          </button>
-        )}
+        {onEdit && <Tool icon="pencil" label={tr('Edit')} onClick={onEdit} />}
+        {onRegenerate && <Tool icon="reload" label={tr('Try again')} onClick={onRegenerate} />}
+        {onFork && <Tool icon="branch" label={tr('Fork conversation from here')} onClick={onFork} />}
+        {onPin && <Tool icon="pin" label={tr('Pin to Scratchpad')} onClick={() => onPin(cleanText)} />}
         {costLabel && (
-          <span data-usage className="ml-1 min-w-0 truncate rounded-md border border-line bg-sidebar px-1.5 py-0.5 text-[11px] text-muted" title={`${costLabel}. ${costDetail}`}>
+          <span data-usage className="ml-1.5 min-w-0 truncate text-xs text-muted" title={`${costLabel}. ${costDetail}`}>
             {costLabel}
           </span>
         )}

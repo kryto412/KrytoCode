@@ -137,10 +137,10 @@ app.whenReady().then(async () => {
     await checkButton();
     await wait(`() => /1 file changed.*Project check passed/s.test(document.querySelector('${summary}')?.innerText ?? '')`);
     assert.equal(cartCheck().status, 0);
-    await click('Review changes', `${summary} button`);
+    await click('Review', `${summary} button`);
     await wait(`() => document.body.innerText.includes('1 line changed in cart.mjs') && document.body.innerText.includes('return items.reduce')`);
-    await run(`document.querySelector('[aria-label="Close review"]').click()`);
-    await click('Undo this edit', `${summary} button`);
+    await run(`document.querySelector('header [aria-label="Side panel"]').click()`);
+    await click('Undo', `${summary} button`);
     await wait(`() => document.querySelector('${summary}')?.innerText.trim() === 'Reverted'`);
     assert.deepEqual(readFileSync(cartPath), originalCart);
     assert.equal(readFileSync(notes, 'utf8'), 'Unrelated user edit\n');

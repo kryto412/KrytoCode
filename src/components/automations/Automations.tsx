@@ -28,8 +28,7 @@ interface Props {
   onClose: () => void;
 }
 
-const PRIMARY = 'btn border-transparent bg-accent font-semibold text-accent-ink hover:not-disabled:bg-accent hover:not-disabled:opacity-90';
-const YOUR_TURN = 'btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90';
+const PRIMARY = 'btn btn-primary';
 
 /** Checks and AI tasks that run by themselves while the app is open. */
 export default function Automations({ list, workspaceDir, models, model, onFix, onOpenTask, onClose }: Props) {
@@ -133,7 +132,7 @@ function Row({ automation: a, task, onEdit, onFix, onOpenTask }: { automation: A
       ) : (
         <div className="flex flex-wrap gap-2">
           {a.kind === 'check' && a.last?.status === 'failed' && !a.running && (
-            <button type="button" className={YOUR_TURN} onClick={onFix}>{tr('Ask for a fix')}</button>
+            <button type="button" className={PRIMARY} onClick={onFix}>{tr('Ask for a fix')}</button>
           )}
           {task && <button type="button" className="btn" onClick={() => onOpenTask(task.id)}>{tr('See result')}</button>}
           {a.running ? (

@@ -23,7 +23,7 @@ function createWindow() {
     autoHideMenuBar: true,
     title: 'KrytoCode',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#18191b', symbolColor: '#ededef', height: 43 },
+    titleBarOverlay: { color: '#1c1c1c', symbolColor: '#ededed', height: 43 },
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

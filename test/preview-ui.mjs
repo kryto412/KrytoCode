@@ -110,8 +110,8 @@ app.whenReady().then(async () => {
     await win.loadFile(indexHtml);
     await wait(`document.querySelector('main')?.innerText.includes('Runs on this computer')`, 'the home screen');
 
-    await test('without a project there is no preview button', async () => {
-      assert.equal(await run(`!!document.querySelector('[aria-label="Toggle preview"]')`), false);
+    await test('without a project there is no side panel to open', async () => {
+      assert.equal(await run(`!!document.querySelector('[aria-label="Side panel"]')`), false);
     });
     await test('the sample opens with its shop beside the chat, and the fault can be seen', async () => {
       await click('Open the sample');
@@ -122,7 +122,7 @@ app.whenReady().then(async () => {
       assert.match(await site(`document.querySelector('#items').innerText`), /\$13\.50/);
       assert.equal(await run('document.documentElement.scrollWidth - innerWidth'), 0, 'the page scrolls sideways');
       const home = await run(`document.querySelector('main').innerText`);
-      assert.doesNotMatch(home, /Try it on a small shop|Open the sample/, 'the sample is not offered while it is open');
+      assert.doesNotMatch(home, /Open the sample/, 'the sample is not offered while it is open');
       assert.match(home, /Press Send/, 'the next step is named instead');
       await shot('1-sample');
     });
@@ -149,7 +149,7 @@ app.whenReady().then(async () => {
     await test('after an allowed edit the page loads again by itself, fixed', async () => {
       await click('Send');
       await click('Allow');
-      await wait(`document.body.innerText.includes('Review changes')`, 'the reply to finish');
+      await wait(`!!document.querySelector('[aria-label="Edit summary"]')`, 'the reply to finish');
       // Three notebooks were in the cart, so two means it is a fresh page.
       await until(async () => (await notebooks()) === '2', 'the page to load again');
       assert.equal(await total(), '$11.50');
@@ -161,7 +161,7 @@ app.whenReady().then(async () => {
       await shot('2-fixed');
     });
     await test('the review explains each part in plain words, with the model in use', async () => {
-      await click('Review changes');
+      await click('Review');
       await wait(`!!document.querySelector('[aria-label="Review changes"][role="region"]')`, 'the review');
       assert.equal(await run(`${PANEL}.checkVisibility()`), false, 'the preview makes room for the review');
       const picture = (side) => `document.querySelector('[aria-label="Review changes"][role="region"] img[alt="Your site ${side} the change"]')`;
@@ -174,9 +174,10 @@ app.whenReady().then(async () => {
       assert.match(explains[0].prompt, /Part 1, cart\.mjs/);
       assert.equal(await run(`[...document.querySelectorAll('button')].some((b) => b.textContent.includes('Explain in plain words'))`), false);
       await shot('3-explained');
-      await click('Close review');
+      await run(`document.querySelectorAll('[role=tab]')[1].click()`);
+      await wait(`${PANEL}.checkVisibility()`, 'the preview again');
       assert.equal(await total(), '$16.00', 'the page was kept as it was');
-      await click('Review changes');
+      await run(`document.querySelectorAll('[role=tab]')[0].click()`);
       await wait(`document.querySelector('[aria-label="Review changes"][role="region"]')?.innerText.includes('so it follows the quantity')`, 'the saved explanation');
       await click('Undo it');
       await until(async () => (await notebooks()) === '2', 'the page to load again after the undo');
@@ -186,7 +187,7 @@ app.whenReady().then(async () => {
     await test('an error in the page is shown and can be put in the message box', async () => {
       await openProject(project('errors', { 'index.html': '<h1>Broken</h1><script>startShop()</script>' }));
       assert.equal(await run(`!!${PANEL}`), false, 'the preview does not open by itself in a project');
-      await click('Toggle preview');
+      await click('Side panel');
       await wait(`${PANEL}.innerText.includes('startShop is not defined')`, 'the page error');
       await shot('4-page-error');
       await click('Ask for a fix');
@@ -203,7 +204,7 @@ app.whenReady().then(async () => {
     const pkg = JSON.stringify({ scripts: { dev: 'node server.js' } });
     await test("a project's own command runs only after a click", async () => {
       await openProject(project('app', { 'package.json': pkg, 'server.js': serve({ 'content-type': 'text/html' }) }));
-      await click('Toggle preview');
+      await click('Side panel');
       await wait(`${PANEL}.innerText.includes('npm run dev')`, 'the command');
       await sleep(400);
       assert.ok(!existsSync(ran), 'nothing ran yet');
@@ -213,34 +214,34 @@ app.whenReady().then(async () => {
       await click('Phone width');
       assert.equal(await run(`${PANEL}.querySelector('iframe').offsetWidth`), 390);
       const { url } = await run('window.krytocode.preview.state()');
-      await click('Close preview');
+      await click('Side panel');
       await until(() => fetch(url).then(() => false, () => true), 'the command to end when the preview closes');
     });
     await test("a project with its own command gets both pictures while its preview runs", async () => {
       const reads = `const s = require('http').createServer((q, r) => r.writeHead(200, { 'content-type': 'text/html' }).end('<h1>' + require('fs').readFileSync('title.txt') + '</h1>')); s.listen(0, '127.0.0.1', () => console.log('Local: http://127.0.0.1:' + s.address().port + '/'));`;
       await openProject(project('hello', { 'package.json': pkg, 'server.js': reads, 'title.txt': 'Hello' }));
-      await click('Toggle preview');
+      await click('Side panel');
       await click('Start the preview');
       await until(() => site('document.body.innerText').then((t) => t.includes('Hello')), 'the app');
       await type('Say hello');
       await click('Send');
       await click('Allow all edits');
-      await click('Review changes');
+      await click('Review');
       const src = (side) => `document.querySelector('[aria-label="Review changes"][role="region"] img[alt="Your site ${side} the change"]')?.src`;
       await wait(`!!${src('before')} && !!${src('after')}`, 'the pictures');
       assert.ok(await run(`${src('before')} !== ${src('after')}`));
-      await click('Close review');
-      await click('Close preview');
+      await click('Side panel');
+      assert.equal(await run(`!!document.querySelector('.side-panel')`), false, 'one click closes the panel');
     });
     await test('a site that refuses to be shown says so', async () => {
       await openProject(project('refuses', { 'package.json': pkg, 'server.js': serve({ 'content-type': 'text/html', 'x-frame-options': 'DENY' }) }));
-      await click('Toggle preview');
+      await click('Side panel');
       await click('Start the preview');
       await wait(`${PANEL}.innerText.includes('This site cannot be shown here')`, 'the reason');
     });
     await test('a command that fails gives the reason', async () => {
       await openProject(project('fails', { 'package.json': pkg, 'server.js': `throw new Error('no database here')` }));
-      await click('Toggle preview');
+      await click('Side panel');
       await click('Start the preview');
       await wait(`${PANEL}.innerText.includes('no database here')`, 'the reason');
       assert.match(await panel(), /Your site did not start/);
@@ -248,7 +249,7 @@ app.whenReady().then(async () => {
     });
     await test('a page the AI makes shows up without another click', async () => {
       await openProject(project('empty', { 'notes.txt': 'x' }));
-      await click('Toggle preview');
+      await click('Side panel');
       await wait(`${PANEL}.innerText.includes('There is no page to show yet')`, 'the empty state');
       await type('Make a page');
       await click('Send');

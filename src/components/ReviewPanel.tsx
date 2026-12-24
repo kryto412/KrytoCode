@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { reviewFiles, type ReviewState } from '../hooks/useCheckpoints';
 import { partKey } from '../lib/explain';
 import { langOf } from '../lib/highlight';
-import { closingWords } from '../lib/reply';
+import { closingWords, countChanges } from '../lib/reply';
 import type { Message } from '../types';
 import type { ChangePictures, HunkLine } from '../types/ipc';
 import CodeLines from './CodeLines';
 import Icon from './Icon';
+import PlusMinus from './PlusMinus';
 import Markdown from './Markdown';
 import { msg, tr, trn } from '../lib/i18n';
 
@@ -26,7 +27,6 @@ interface Props {
   /** Keeps the change, except the parts in `leftOut`. */
   onKeep: (leftOut: LeftOut) => void;
   onUndo: () => void;
-  onClose: () => void;
 }
 
 /** A replaced line counts once, so one line swapped for another reads as "1 line changed". */
@@ -52,7 +52,7 @@ const CHECK_TEXT = {
   running: msg('The project check is running…'),
   passed: msg('The project check passed.'),
   failed: msg('The project check failed.'),
-  unconfigured: msg('This project has no check yet. Set a command under Add files, Verify until green.'),
+  unconfigured: msg('This project has no check yet. Set a command under +, Verify until green.'),
   unavailable: msg('The project check could not run.'),
 };
 
@@ -100,7 +100,7 @@ function BeforeAfter({ pictures }: { pictures: Exclude<ChangePictures, { same: t
 }
 
 /** Shows one reply's changes beside the chat: what changed, the code, and the choice to keep or undo it. */
-export default function ReviewPanel({ review, message, checking, onCheck, onExplain, explaining, explainHint, onKeep, onUndo, onClose }: Props) {
+export default function ReviewPanel({ review, message, checking, onCheck, onExplain, explaining, explainHint, onKeep, onUndo }: Props) {
   const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -141,25 +141,15 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
     <section
       role="region"
       aria-label={tr('Review changes')}
-      className="review-panel"
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return;
-        e.stopPropagation();
-        onClose();
-      }}
+      className="side-body"
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <header className="px-6 pt-4 pb-5">
-          <div className="flex items-start gap-3">
-          <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 pt-0.5 text-[1.125rem] leading-[1.35] font-semibold break-words outline-none">
+        <header className="px-5 pt-2 pb-5">
+          <h2 ref={heading} tabIndex={-1} className="text-[1.0625rem] leading-[1.35] font-semibold break-words outline-none">
             {names.length === 1
               ? tr('{lines} in {file}', { lines: lineLabel(total), file: names[0].split('/').pop() })
               : trn(names.length, '{lines} in {n} file', '{lines} in {n} files', { lines: lineLabel(total) })}
           </h2>
-          <button type="button" className="icon-btn" aria-label={tr('Close review')} title={tr('Close (Esc)')} onClick={onClose}>
-            <Icon name="close" />
-          </button>
-          </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1 text-mid">
             <p title={check?.command} className={check?.state === 'failed' ? 'text-bad' : ''}>{tr(CHECK_TEXT[check?.state ?? 'idle'])}</p>
             {onCheck && check && (
@@ -185,11 +175,11 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
         </header>
 
             {files.map((file) => (
-              <figure key={file.path} className="mb-4">
-                <figcaption className="flex items-center gap-2 px-6 pb-2 text-sm text-muted">
-                  <Icon name="file" size={15} />
-                  <span className="min-w-0 truncate font-mono text-[13px] text-ink" title={file.path}>{file.path}</span>
-                  <span className="shrink-0">{lineLabel(file.hunks.reduce((sum, h) => sum + countLines(h.lines), 0))}</span>
+              <figure key={file.path} className="border-t border-line">
+                <figcaption className="flex items-center gap-2.5 px-5 py-2 text-muted">
+                  <Icon name="file" size={14} />
+                  <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink" title={file.path}>{file.path}</span>
+                  <PlusMinus files={countChanges([file])} />
                 </figcaption>
                 {file.hunks.map((hunk, i) => {
                   const id = hunk.id === undefined ? null : key(file.path, hunk.id);
@@ -197,8 +187,8 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
                   const words = explained[partKey({ path: file.path, lines: hunk.lines })];
                   return (
                     <div key={i}>
-                    {words && <p className="max-w-[62ch] px-6 pt-1 pb-3">{words}</p>}
-                    <div className="mx-6 mb-2 overflow-hidden rounded-[.4375rem] bg-sidebar">
+                    {words && <p className="max-w-[62ch] px-5 pt-1 pb-3">{words}</p>}
+                    <div className="border-t border-line bg-[color-mix(in_srgb,var(--sidebar)_60%,var(--canvas))]">
                       <div className={out ? 'opacity-40' : ''}>
                         <CodeLines lines={hunk.lines} lang={langOf(file.path)} oldStart={hunk.oldStart} newStart={hunk.newStart} />
                       </div>
@@ -215,12 +205,12 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
                 })}
               </figure>
             ))}
-            {!files.length && <p className="px-6 text-muted">{tr('The files now match how they were before this reply.')}</p>}
+            {!files.length && <p className="px-5 text-muted">{tr('The files now match how they were before this reply.')}</p>}
       </div>
 
-      <footer className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-t border-line px-6 py-3">
+      <footer className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-t border-line px-5 py-2.5">
         {!kept && (
-          <button type="button" className="btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90" disabled={checking} onClick={keep}>
+          <button type="button" className="btn btn-primary" disabled={checking} onClick={keep}>
             {leftOut.size ? tr('Keep the rest') : tr('Keep the change')}
           </button>
         )}

@@ -10,11 +10,13 @@ interface Props {
   width?: string;
   /** Opens the menu from elsewhere each time this number goes up. */
   openSignal?: number;
+  /** Sits in a line of text. */
+  inline?: boolean;
   children: (close: () => void) => ReactNode;
 }
 
 /** Disclosure popover: closes on Escape, an outside press, or focus leaving. */
-export default function Menu({ label, trigger, triggerClass = 'chip', up, align = 'left', width = 'w-56', openSignal = 0, children }: Props) {
+export default function Menu({ label, trigger, triggerClass = 'chip', up, align = 'left', width = 'w-56', openSignal = 0, inline = false, children }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -87,7 +89,7 @@ export default function Menu({ label, trigger, triggerClass = 'chip', up, align 
   return (
     <div
       ref={root}
-      className="relative min-w-0"
+      className={`relative min-w-0 ${inline ? 'inline-block max-w-full' : ''}`}
       onKeyDown={(e) => {
         if (open && e.key === 'Escape') {
           e.preventDefault();

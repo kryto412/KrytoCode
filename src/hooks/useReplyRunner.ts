@@ -1,3 +1,4 @@
+import { countChanges } from '../lib/reply';
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { QueuedItem } from '../components/composer/QueuedMessagesCard';
 import { folderSkills } from '../components/settings/catalog';
@@ -133,10 +134,11 @@ export function useReplyRunner({
         if (ws && window.krytocode?.checkpoints && !controller.signal.aborted) {
           const res = await window.krytocode.checkpoints.finalize(ws, replyId).catch(() => ({ filesCount: 0 }));
           if (res.filesCount > 0) {
+            const files = await window.krytocode.checkpoints.hunks(ws, replyId).then(countChanges, () => undefined);
             review = true;
             patch(threadId, replyId, (m) => ({
               ...m,
-              checkpoint: { workspaceDir: ws, filesCount: res.filesCount, check: { state: verifier ? 'running' : 'idle' } },
+              checkpoint: { workspaceDir: ws, filesCount: res.filesCount, files, check: { state: verifier ? 'running' : 'idle' } },
             }));
           }
         }

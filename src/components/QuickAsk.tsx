@@ -1,3 +1,4 @@
+import Logo from './Logo';
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_PREFS } from '../data';
 import { defaultModel } from '../lib/roles';
@@ -101,9 +102,7 @@ export default function QuickAsk() {
     <div className="flex h-full w-full items-start justify-center p-3">
       <div className="animate-pop flex max-h-full w-full flex-col overflow-hidden rounded-3xl border border-line-strong bg-surface/90 shadow-2xl backdrop-blur-xl">
         <div className="flex items-center gap-2 border-b border-[var(--border)] px-3.5 py-2.5">
-          <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-accent text-xs font-semibold text-accent-ink">
-            K
-          </span>
+          <Logo size={20} />
           <input
             ref={inputRef}
             type="text"

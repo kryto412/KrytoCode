@@ -86,7 +86,7 @@ app.whenReady().then(async () => {
     await win.loadFile(indexHtml);
     await refresh();
     await win.loadFile(indexHtml);
-    await wait(`document.body.innerText.includes('Nima yaratamiz yoki tuzatamiz?')`, 'the home screen in Uzbek');
+    await wait(`document.body.innerText.includes('Nima yaratamiz?')`, 'the home screen in Uzbek');
     await wait(`document.body.innerText.includes('kodingiz shu yerda qoladi')`, 'where the model runs, in Uzbek');
     assert.equal(await run('document.documentElement.lang'), 'uz');
     await check('home, Uzbek');
@@ -110,7 +110,7 @@ app.whenReady().then(async () => {
     await wait(`document.querySelector('aside, [aria-label="Боковая панель"]')?.innerText.includes('Новая задача')`, 'Russian at once');
     await shot('ru-0-settings');
     await win.loadFile(indexHtml);
-    await wait(`document.body.innerText.includes('Что создадим или исправим?')`, 'Russian after a restart');
+    await wait(`document.body.innerText.includes('Что создадим?')`, 'Russian after a restart');
     assert.equal(await run('document.documentElement.lang'), 'ru');
     await check('home, Russian');
     for (const el of ['h1', 'main button', 'main textarea']) assert.match(await run(`getComputedStyle(document.querySelector(${JSON.stringify(el)})).fontFamily`), /^"?Segoe UI/, `${el}: one font for Russian`);
@@ -119,14 +119,14 @@ app.whenReady().then(async () => {
     await click('Открыть пример');
     await wait(`document.querySelector('main textarea').value.startsWith('Исправь сумму')`, 'the sample request in Russian');
     await click('Отправить');
-    await wait(`document.querySelector('main').innerText.includes('Изменить 1 строку в cart.mjs?')`, 'the permission request');
+    await wait(`document.querySelector('main').innerText.includes('Изменить cart.mjs?')`, 'the permission request');
     assert.match(await run(`document.querySelector('main').innerText`), /Файлы прочитаны: cart\.mjs и cart\.test\.mjs/);
     await check('permission request, Russian');
     await shot('ru-1-ask');
     await click('Разрешить');
     await wait(`document.querySelector('main').innerText.includes('Изменён 1 файл')`, 'the summary');
     await check('reply, Russian');
-    await click('Посмотреть изменения');
+    await click('Посмотреть');
     await click('Объяснить простыми словами');
     await wait(`document.body.innerText.includes('Сумма считается заново.')`, 'the explanation');
     await check('review, Russian');

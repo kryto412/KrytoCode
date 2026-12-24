@@ -1,8 +1,8 @@
 // Plain-sentence steps, reply splitting, code colours and the home list. Run: node test/design.mjs
 import assert from 'node:assert/strict';
 import { highlight, langOf } from '../src/lib/highlight.ts';
-import { closingWords, outcome, pickups, replyParts } from '../src/lib/reply.ts';
-import { describeSteps } from '../src/lib/steps.ts';
+import { closingWords, countChanges, outcome, replyParts } from '../src/lib/reply.ts';
+import { describeSteps, stepsSummary } from '../src/lib/steps.ts';
 
 let failed = 0;
 const test = (name, fn) => {
@@ -57,6 +57,19 @@ test('test runs say whether the tests passed', () => {
   assert.deepEqual(titles('run_command git show latest · exit code 0'), ['Ran a command']);
 });
 
+test('several steps fold into one line that never hides a problem', () => {
+  const line = (...raw) => stepsSummary(describeSteps(raw));
+  assert.equal(line('read_file a.mjs:1-2', 'read_file b.mjs:1-2', 'edit_file a.mjs', 'edit_file a.mjs', 'run_command npm test · exit code 0'), 'Read 2 files, changed 1 file, ran 1 command');
+  assert.equal(line('list_files . · 3 entries', 'search "total" · 2 matches', 'write_file n.md'), 'Searched the project, changed 1 file');
+  assert.equal(line('read_file a.mjs:1-2', 'edit_file a.mjs · declined', 'run_command npm test · exit code 1'), 'Read 1 file, 2 steps did not work out');
+  assert.equal(line('You answered · Colour: Blue', 'search "x" · 1 matches'), 'Searched the project, 1 other step');
+});
+
+test('added and removed lines are counted for each file', () => {
+  const lines = ['ctx', 'del', 'add', 'add'].map((type) => ({ type, text: 'x' }));
+  assert.deepEqual(countChanges([{ path: 'a.mjs', hunks: [{ lines }, { lines: lines.slice(0, 2) }] }]), [{ path: 'a.mjs', add: 2, del: 2 }]);
+});
+
 test('a line it does not know is shown as it is', () => {
   const [step] = describeSteps(['You answered · Colour: Blue\nWhich colour?\n→ Blue']);
   assert.equal(step.title, 'You answered · Colour: Blue');
@@ -106,12 +119,6 @@ test('the home list tells the truth about each task', () => {
   assert.ok(!outcome([agent({ checkpoint: cp() })], 'done').review);
   assert.equal(outcome([agent({ error: true, text: 'HTTP 500' })]).text, 'Stopped with an error');
   assert.equal(outcome([agent({ text: '<tool>read_file a:1-2</tool>\n\nIt **works** like this.' })]).text, 'It works like this.');
-});
-
-test('work waiting for review comes first, and empty tasks are left out', () => {
-  const threads = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, folder: 'Chats', title: id, status: id === 'e' ? 'review' : 'done' }));
-  const list = pickups(threads, { a: [], b: [agent()], c: [agent()], d: [agent()], e: [agent({ checkpoint: cp() })] }, 3);
-  assert.deepEqual(list.map((p) => p.thread.id), ['e', 'b', 'c']);
 });
 
 console.log(failed ? `design: ${failed} failed` : 'design: ok');
