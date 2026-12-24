@@ -99,6 +99,8 @@ app.whenReady().then(async () => {
 
     await win.loadFile(indexHtml);
     await refresh();
+    // The first screen saves its own starting values once it is up; a project set before that would be lost.
+    await wait(`document.querySelector('main')?.innerText.includes('Runs on this computer')`, 'the first screen');
     await load(shop);
 
     await test('a check is added with the command that was found, and says when it runs', async () => {

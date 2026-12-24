@@ -118,6 +118,8 @@ app.whenReady().then(async () => {
 
     await win.loadFile(indexHtml);
     await refresh();
+    // The first screen saves its own starting values once it is up; a project set before that would be lost.
+    await wait(`document.querySelector('main')?.innerText.includes('Runs on this computer')`, 'the first screen');
     await load(cartDir);
 
     await test('home asks one question and says where the model runs', async () => {
