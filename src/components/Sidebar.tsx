@@ -63,7 +63,7 @@ export default function Sidebar({ open, threads, activeId, stateOf, atOf, noteOf
         <div className="h-full w-[264px] shrink-0">
         <div className="studio-sidebar h-full overflow-hidden">
         <div className="flex h-full flex-col">
-        <div className="app-drag flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
+        <div className="app-drag mac-buttons flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
           <span className="flex items-center gap-2.5 font-semibold" translate="no">
             <Logo /> KrytoCode
           </span>

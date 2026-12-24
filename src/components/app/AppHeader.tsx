@@ -29,6 +29,7 @@ export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children
   return (
     <header
       className={`app-drag title-bar relative z-20 flex shrink-0 items-center gap-1.5 pl-4 transition-[height,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        sidebar ? '' : 'mac-buttons'} ${
         zen ? 'pointer-events-none invisible h-0 overflow-hidden opacity-0' : 'h-11 opacity-100'
       }`}
     >

@@ -315,6 +315,15 @@ app.whenReady().then(async () => {
       await click('New task', 'aside button');
       await shot('7-home-light');
     }
+    await test('on a Mac nothing sits under the round window buttons', async () => {
+      win.webContents.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome Electron');
+      await load();
+      const left = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().left`);
+      assert.ok((await left('aside .app-drag span')) >= 80, 'the logo beside the open sidebar');
+      await run(`document.querySelector('[aria-label="Close sidebar"]').click()`);
+      await wait(`!!document.querySelector('[aria-label="Open sidebar"]')`);
+      assert.ok((await left('[aria-label="Open sidebar"]')) >= 76, 'the button that opens it again');
+    });
     await test('no errors in the window', async () => assert.deepEqual(errors, []));
     console.log(failures.length ? `design UI: ${failures.length} failed` : 'design UI: ok');
     app.exit(failures.length ? 1 : 0);

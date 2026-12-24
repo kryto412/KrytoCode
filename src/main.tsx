@@ -9,6 +9,8 @@ import { adoptNewLook } from './lib/look';
 
 document.title = 'KrytoCode';
 adoptNewLook(localStorage);
+// The window buttons sit on the other side on a Mac.
+if (window.krytocode?.window && navigator.userAgent.includes('Mac OS X')) document.documentElement.dataset.os = 'mac';
 // Saved chats come from disk, so load them before the first render.
 void initChatStore().finally(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>

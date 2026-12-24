@@ -1,6 +1,8 @@
 {
   "name": "krytocode",
   "version": "0.1.0",
+  "description": "Desktop app for building and fixing code with AI, including models that run on your own computer",
+  "homepage": "https://github.com/kryto412/KrytoCode",
   "private": true,
   "type": "module",
   "main": "dist-electron/electron/main.js",
@@ -9,7 +11,8 @@
     "doctor": "tsc -p tsconfig.electron.json && node scripts/doctor.mjs",
     "build": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.electron.json && vite build",
     "build:win": "npm run build && electron-builder --win",
-    "release:win": "npm run build && electron-builder --win --publish always",
+    "build:linux": "npm run build && electron-builder --linux",
+    "build:mac": "npm run build && electron-builder --mac",
     "start": "npm run build && electron .",
     "build:web": "tsc --noEmit -p tsconfig.json && vite build",
     "test": "node scripts/test.mjs",
@@ -55,6 +58,27 @@
       "createStartMenuShortcut": true,
       "shortcutName": "KrytoCode",
       "artifactName": "KrytoCode-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "category": "Development",
+      "maintainer": "KrytoCode <kryto412@users.noreply.github.com>",
+      "synopsis": "Build and fix code with AI",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "artifactName": "KrytoCode-${version}-linux-x64.${ext}"
+    },
+    "mac": {
+      "icon": "assets/icon.png",
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "target": [
+        "dmg"
+      ],
+      "artifactName": "KrytoCode-${version}-mac-${arch}.${ext}"
     },
     "directories": {
       "output": "release"

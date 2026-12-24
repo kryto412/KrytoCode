@@ -356,6 +356,8 @@ aside:not([inert]) + .sheet { border-radius: .75rem 0 0 .75rem; box-shadow: 0 0 
 .side-panel { display: flex; flex-direction: column; flex: 0 0 max(26rem, 52%); min-width: 0; overflow: hidden; border-left: 1px solid var(--line); }
 .side-body { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .side-body[hidden] { display: none; }
+/* macOS draws its three buttons over the top left corner. */
+[data-os='mac'] .mac-buttons { padding-left: 5.25rem; }
 /* Windows draws its three buttons over the top right corner, whichever bar is under it. */
 .title-bar { padding-right: var(--controls); }
 @media (min-width: 1081px) {

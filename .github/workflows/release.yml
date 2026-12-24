@@ -1,19 +1,35 @@
-# Builds the Windows installer and publishes it as a GitHub Release when you push a version tag.
+# Builds KrytoCode for Windows, macOS and Linux when you push a version tag, installs and starts every build once,
+# and publishes them together as a GitHub Release. If one system fails, nothing is published.
 #   1. Bump "version" in package.json (e.g. 0.2.0) and commit.
 #   2. git tag v0.2.0 && git push origin v0.2.0
-# Installed copies of KrytoCode find the new release within a few hours and update on their next restart.
+# Installed Windows and AppImage copies find the new release within a few hours and update on their next restart.
+# Started by hand (Run workflow), it builds and tests everything but publishes nothing.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, runner: windows-latest, target: --win }
+          - { name: linux, runner: ubuntu-latest, target: --linux --x64 }
+          - { name: mac-arm64, runner: macos-latest, target: --mac --arm64 }
+          - { name: mac-x64, runner: macos-15-intel, target: --mac --x64 }
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,14 +38,80 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Check the tag matches package.json
-        shell: bash
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           v="$(node -p "require('./package.json').version")"
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME but package.json says $v"; exit 1; }
-      - run: npm run release:win
+      - run: npm run build
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Sign-in for the released app. Set both under Settings > Secrets and variables > Actions > Variables.
           # The anon key is public by design; never put the service_role key here.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      - run: npx electron-builder ${{ matrix.target }} --publish never
+      - run: ls -la release && mkdir -p pictures
+
+      # Each installer is really installed, then the installed app is started.
+      - name: Install and start (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release/KrytoCode-Setup-*.exe | Select-Object -First 1
+          $dir = Join-Path $env:RUNNER_TEMP 'KrytoCode'
+          Start-Process $setup.FullName -ArgumentList '/S', "/D=$dir" -Wait
+          node test/packaged-start.mjs (Join-Path $dir 'KrytoCode.exe') pictures/windows.png
+          exit $LASTEXITCODE
+      - name: Install and start (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libfuse2t64 "./$(ls release/*.deb)"
+          xvfb-run -a -s '-screen 0 1440x900x24' node test/packaged-start.mjs /usr/bin/krytocode pictures/linux-deb.png
+          chmod +x release/*.AppImage
+          xvfb-run -a -s '-screen 0 1440x900x24' node test/packaged-start.mjs "$(ls "$PWD"/release/*.AppImage)" pictures/linux-appimage.png
+      - name: Install and start (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach "$(ls release/*.dmg)" -nobrowse -mountpoint "$RUNNER_TEMP/dmg"
+          cp -R "$RUNNER_TEMP/dmg/KrytoCode.app" "$RUNNER_TEMP/"
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/KrytoCode.app"
+          lipo -archs "$RUNNER_TEMP/KrytoCode.app/Contents/MacOS/KrytoCode"
+          node test/packaged-start.mjs "$RUNNER_TEMP/KrytoCode.app/Contents/MacOS/KrytoCode" "pictures/${{ matrix.name }}.png"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.name }}
+          path: pictures
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            release/*.exe
+            release/*.exe.blockmap
+            release/*.dmg
+            release/*.deb
+            release/*.AppImage
+            release/latest.yml
+            release/latest-linux.yml
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: files
+          merge-multiple: true
+      - run: ls -la files
+      - run: gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "KrytoCode ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -595,7 +595,7 @@ function MainApp() {
 
       <main
         className={`sheet relative flex min-w-0 flex-1 overflow-hidden ${panelTab ? 'with-panel' : ''}`}
-        style={{ '--controls': window.krytocode?.window ? '144px' : '12px' } as CSSProperties}
+        style={{ '--controls': window.krytocode?.window && document.documentElement.dataset.os !== 'mac' ? '144px' : '12px' } as CSSProperties}
       >
         <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader

@@ -23,7 +23,8 @@ function createWindow() {
     autoHideMenuBar: true,
     title: 'KrytoCode',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#1c1c1c', symbolColor: '#ededed', height: 43 },
+    // macOS keeps its three round buttons at the top left; Windows and Linux draw theirs over the top right corner.
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 16, y: 15 } } : { titleBarOverlay: { color: '#1c1c1c', symbolColor: '#ededed', height: 43 } }),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -176,9 +177,8 @@ app.whenReady().then(() => {
     globalShortcut.unregisterAll();
     void unloadLocal();
   });
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  // macOS keeps the app running after its window closes; the Dock icon brings it back. Quick Ask is always open, so counting windows is not enough.
+  app.on('activate', () => void showMainWindow());
 });
 
 app.on('window-all-closed', () => {
