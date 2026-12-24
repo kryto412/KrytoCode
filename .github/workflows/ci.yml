@@ -1,0 +1,30 @@
+# Runs the offline test suite (npm test: build, node tests, Electron tests) on every pull request,
+# so a PR shows green or red before it is merged.
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # scripts/test.mjs runs Electron under xvfb-run with a throwaway gnome-keyring when these are installed.
+      - name: Virtual screen and keyring for the Electron tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb dbus-x11 gnome-keyring >/dev/null
+      - run: npm test

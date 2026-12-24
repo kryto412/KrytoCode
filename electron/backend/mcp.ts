@@ -219,11 +219,18 @@ export class McpManager {
     };
     const listed: { name: string; description?: string; inputSchema: Record<string, unknown>; annotations?: { readOnlyHint?: boolean } }[] = [];
     let cursor: string | undefined;
-    do {
-      const page = await withTimeout(client.listTools(cursor ? { cursor } : undefined), CONNECT_TIMEOUT_MS, `Listing ${spec.name} tools`);
-      listed.push(...(page.tools as typeof listed));
-      cursor = page.nextCursor;
-    } while (cursor && listed.length < MAX_TOOLS_PER_SERVER);
+    try {
+      do {
+        const page = await withTimeout(client.listTools(cursor ? { cursor } : undefined), CONNECT_TIMEOUT_MS, `Listing ${spec.name} tools`);
+        listed.push(...(page.tools as typeof listed));
+        cursor = page.nextCursor;
+      } while (cursor && listed.length < MAX_TOOLS_PER_SERVER);
+    } catch (error) {
+      // The connection is not cached on failure, so close it here or the server process is left running.
+      connection.closed = true;
+      await client.close().catch(() => {});
+      throw error;
+    }
 
     connection.tools = listed.slice(0, MAX_TOOLS_PER_SERVER).map((t) => ({
       name: exposedName(spec.name, t.name),

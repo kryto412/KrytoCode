@@ -168,15 +168,17 @@ app.whenReady().then(async () => {
     assert.match(health['lmstudio:qwen/qwen3.5-9b'].lastError, /HTTP 500/);
     assert.equal(health['openrouter:openrouter/free'].status, 'down');
     assert.equal(health['kilo:kilo-auto/free'].status, 'ok');
-    // The picker shows it as a dot with the reason in its tooltip.
+    // The picker keeps the resting model the user picked, with the reason in its tooltip. Other resting models are gone.
     const dots = await win.webContents.executeJavaScript(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       await wait(300);
       [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith('Model:'))?.click();
       await wait(500);
-      return [...document.querySelectorAll('[data-health]')].map((d) => [d.dataset.health, d.getAttribute('title')]);
+      return [...document.querySelectorAll('.brand-row [data-health]')].map((d) => [d.dataset.health, d.getAttribute('title')]);
     })()`);
-    assert.ok(dots.some(([status, title]) => status === 'down' && /Failed once/.test(title)), JSON.stringify(dots));
+    const resting = dots.filter(([status]) => status === 'down');
+    assert.equal(resting.length, 1, JSON.stringify(dots));
+    assert.match(resting[0][1], /Failed once/);
     assert.ok(dots.some(([status, title]) => status === 'ok' && /Answered/.test(title)), JSON.stringify(dots));
     console.log('UI: a local model stays local, online ones fall back OK');
     app.exit(0);

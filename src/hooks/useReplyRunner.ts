@@ -4,6 +4,7 @@ import type { QueuedItem } from '../components/composer/QueuedMessagesCard';
 import { folderSkills } from '../components/settings/catalog';
 import { projectRules } from '../lib/rules';
 import { failReason, fallbackOrder, retellIdentity, shouldFailover } from '../lib/failover';
+import { effectivePermission } from '../lib/orchestratorRoles';
 import { platform, PROVIDER_NAMES, type Request } from '../lib/platform';
 import { workspaceOf } from '../lib/workspace';
 import type { Agent, Message, Model, Prefs, Thread } from '../types';
@@ -82,7 +83,7 @@ export function useReplyRunner({
 
       // With a workspace attached on desktop, the model can read, search, edit and run commands there.
       let currentReq: Request =
-        ws && window.krytocode?.agent ? { ...ready, agent: { workspaceDir: ws, messageId: replyId, permission: prefs.permission, mcpServers: prefs.customMcps } } : ready;
+        ws && window.krytocode?.agent ? { ...ready, agent: { workspaceDir: ws, messageId: replyId, permission: effectivePermission(prefs.permission, agent.permission), mcpServers: prefs.customMcps } } : ready;
       for (let attempt = 0; ; attempt++) {
         // Once text or a tool line has arrived, another model must not start over on top of it.
         let streamed = false;
@@ -125,23 +126,22 @@ export function useReplyRunner({
       }
     };
 
+    // Files the agent changed get a review card, also when the reply ends in an error after some edits.
+    const finalizeCheckpoint = async (check: 'running' | 'idle'): Promise<boolean> => {
+      if (!ws || !window.krytocode?.checkpoints || controller.signal.aborted) return false;
+      const res = await window.krytocode.checkpoints.finalize(ws, replyId).catch(() => ({ filesCount: 0 }));
+      if (res.filesCount <= 0) return false;
+      const files = await window.krytocode.checkpoints.hunks(ws, replyId).then(countChanges, () => undefined);
+      patch(threadId, replyId, (m) => ({ ...m, checkpoint: { workspaceDir: ws, filesCount: res.filesCount, files, check: { state: check } } }));
+      return true;
+    };
+
     runWithFallback()
       .then(async () => {
         const verifier = verifyRef.current && (agent.id === 'build' || agent.id === 'debugger')
           ? window.krytocode?.verify
           : undefined;
-        let review = false;
-        if (ws && window.krytocode?.checkpoints && !controller.signal.aborted) {
-          const res = await window.krytocode.checkpoints.finalize(ws, replyId).catch(() => ({ filesCount: 0 }));
-          if (res.filesCount > 0) {
-            const files = await window.krytocode.checkpoints.hunks(ws, replyId).then(countChanges, () => undefined);
-            review = true;
-            patch(threadId, replyId, (m) => ({
-              ...m,
-              checkpoint: { workspaceDir: ws, filesCount: res.filesCount, files, check: { state: verifier ? 'running' : 'idle' } },
-            }));
-          }
-        }
+        const review = await finalizeCheckpoint(verifier ? 'running' : 'idle');
         if (controller.signal.aborted) return;
         setStatus(threadId, review ? 'review' : 'done');
         if (verifier && ws) {
@@ -171,9 +171,11 @@ export function useReplyRunner({
           }
         }
       })
-      .catch((error) => {
+      .catch(async (error) => {
         if (controller.signal.aborted) return;
-        setStatus(threadId, 'done');
+        const review = await finalizeCheckpoint('idle');
+        if (controller.signal.aborted) return;
+        setStatus(threadId, review ? 'review' : 'done');
         const reason = error instanceof Error ? error.message : String(error);
         const needsSetup = /No model|No API key|Cannot reach|HTTP 401|HTTP 403/i.test(reason);
         patch(threadId, replyId, (m) => ({

@@ -3,10 +3,13 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, shell, typ
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AgentPermission, ApprovalRequest, AutomationInput, ChatRequest, ConfigView, EffortLevel, McpServerSpec, ModelsView, NewTask, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
+import type { AgentPermission, AgentRun, ApprovalRequest, AutomationInput, ChatRequest, ConfigView, EffortLevel, McpServerSpec, ModelCheckResult, ModelRef, ModelsView, NewTask, OrchestratePlan, ProviderId, QuestionRequest, QuickAskPayload, RunOptions, Usage } from '../src/types/ipc.js';
 
 const EFFORTS = new Set<EffortLevel>(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'standard', 'deep']);
-import { matchesAllowed } from './backend/agent.js';
+// Instructions carry project rules (up to 40k characters) and the user's skills, so the cap matches a message's.
+const MAX_INSTRUCTIONS = 200_000;
+import { matchesAllowed, type ToolContext } from './backend/agent.js';
+import { checkModels } from './backend/modelCheck.js';
 import { ProviderCatalog } from './backend/catalog.js';
 import { CheckpointManager } from './backend/checkpoints.js';
 import { Automations } from './backend/automations.js';
@@ -33,9 +36,6 @@ import { readProjectRules } from './backend/rules.js';
 import { Vault } from './backend/vault.js';
 import { assertThreadId, ChatStore } from './backend/chats.js';
 
-/** Room for project rules (up to 40,000 characters), two folder skills (24,000) and the agent's own text. */
-const MAX_SYSTEM_CHARS = 100_000;
-
 /** One name per folder: Windows paths differ only in case. */
 const folderKey = (dir: string) => (process.platform === 'win32' ? path.resolve(dir).toLowerCase() : path.resolve(dir));
 
@@ -53,6 +53,17 @@ export interface IpcOptions {
     openInMain(payload: QuickAskPayload): void;
     setShortcut(accelerator: string): { ok: boolean; error?: string };
   };
+}
+
+function modelRef(value: unknown): ModelRef {
+  const ref = (value ?? {}) as Partial<ModelRef>;
+  return { provider: assertProvider(ref.provider), modelId: assertText(ref.modelId, 'model id') };
+}
+
+function orchestratePlan(value: unknown): OrchestratePlan {
+  const plan = (value ?? {}) as Partial<Record<keyof OrchestratePlan, unknown>>;
+  const list = (refs: unknown) => (Array.isArray(refs) ? refs.slice(0, 5).map(modelRef) : []);
+  return { planner: list(plan.planner), advisor: list(plan.advisor), reader: list(plan.reader), workers: list(plan.workers) };
 }
 
 /** Returns `refresh`, which the app calls once at startup to detect and sync models. */
@@ -296,6 +307,31 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
 
   handle('models:list', () => modelsView());
   handle('models:refresh', refresh);
+  // One model check at a time; its results land in model health, so failed models drop out of the picker.
+  let checking: AbortController | null = null;
+  handle('models:check', async (items, event: IpcMainInvokeEvent) => {
+    if (checking) throw new Error('A check is already running');
+    if (!Array.isArray(items) || items.length > 500) throw new Error('Invalid model list');
+    const refs = items.map(modelRef);
+    checking = new AbortController();
+    try {
+      return await checkModels(
+        refs,
+        { complete: route, health, keyFor: (p) => vault.get(p), baseUrlFor: (p) => config.data.baseUrls[p] ?? (p === 'lmstudio' ? registry.lmstudioUrl : undefined) },
+        {
+          signal: checking.signal,
+          onResult: (result: ModelCheckResult, done: number, total: number) => {
+            if (!event.sender.isDestroyed()) event.sender.send('models:check-progress', { done, total, result });
+          },
+        },
+      );
+    } finally {
+      checking = null;
+      health.flush();
+      modelsChanged();
+    }
+  });
+  handle('models:check-cancel', () => void checking?.abort());
   handle('openrouter:syncFree', syncFree);
   handle('local:detectOllama', detectOllama);
 
@@ -352,15 +388,16 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
     let finalUsage: Usage | null = null;
     let agentFolder = '';
     try {
-      const { provider, modelId, system, messages, effort, strict } = request as ChatRequest;
+      const { provider, modelId, system, messages, effort, strict, orchestrate } = request as ChatRequest;
       if (!Array.isArray(messages) || !messages.length || messages.length > 200) throw new Error('Invalid conversation');
       const clean: ChatRequest = {
         provider: assertProvider(provider),
         modelId: assertText(modelId, 'model id'),
-        system: assertText(system, 'instructions', MAX_SYSTEM_CHARS),
+        system: assertText(system, 'instructions', MAX_INSTRUCTIONS),
         messages: messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: assertText(m.content, 'message', 200_000) })),
         effort: effort && EFFORTS.has(effort) ? effort : undefined,
         strict: strict === true,
+        orchestrate: orchestrate ? orchestratePlan(orchestrate) : undefined,
       };
       const onDelta = (text: string) => {
         if (!event.sender.isDestroyed()) event.sender.send('chat:delta', requestId, text);
@@ -369,7 +406,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
       if (clean.provider === 'lmstudio') await localReady;
       const usage: Usage = { input: 0, output: 0 };
       const run = (request as ChatRequest).agent;
-      if (run && typeof run === 'object') {
+      const toolContext = async (run: AgentRun): Promise<ToolContext> => {
         const workspaceDir = assertText(run.workspaceDir, 'workspace path', 500);
         agentFolder = folderKey(workspaceDir);
         agentFolders.push(agentFolder);
@@ -378,58 +415,55 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
         const servers = Array.isArray(run.mcpServers) ? run.mcpServers.slice(0, 20).map(mcpServer) : [];
         const { tools: mcpTools, errors } = await mcp.prepare(servers, workspaceDir);
         for (const e of errors) onDelta(`<tool>MCP server ${e.name} is unavailable: ${e.message.split('\n')[0].slice(0, 300)}</tool>\n\n`);
-        await orchestrator.agentChat(
-          clean,
-          {
-            workspaceDir,
-            permission,
-            mcpTools,
-            signal: controller.signal,
-            commandAllowed: (command) => matchesAllowed(config.allowedCommands(workspaceDir), command),
-            beforeWrite: async (rel) => {
-              if (!Number.isInteger(messageId)) return;
-              checkpoints.track(workspaceDir, messageId, rel);
-              await pictures.beforeChange(workspaceDir, messageId);
-            },
-            approve: (ask) =>
-              new Promise<boolean>((resolve) => {
-                if (controller.signal.aborted || event.sender.isDestroyed()) return resolve(false);
-                const id = crypto.randomUUID();
-                const settle = (ok: boolean) => {
-                  if (!approvals.delete(id)) return;
-                  controller.signal.removeEventListener('abort', onAbort);
-                  if (!event.sender.isDestroyed()) event.sender.send('agent:approval-closed', id);
-                  resolve(ok);
-                };
-                const onAbort = () => settle(false);
-                approvals.set(id, { requestId, resolve: settle, workspaceDir, pattern: ask.pattern });
-                controller.signal.addEventListener('abort', onAbort, { once: true });
-                const payload: ApprovalRequest = { id, requestId, ...ask };
-                event.sender.send('agent:approval', payload);
-              }),
-            ask: (questions) =>
-              new Promise<string[][] | null>((resolve) => {
-                if (controller.signal.aborted || event.sender.isDestroyed()) return resolve(null);
-                const id = crypto.randomUUID();
-                const settle = (answers: string[][] | null) => {
-                  if (!questionsPending.delete(id)) return;
-                  controller.signal.removeEventListener('abort', onAbort);
-                  if (!event.sender.isDestroyed()) event.sender.send('agent:question-closed', id);
-                  resolve(answers);
-                };
-                const onAbort = () => settle(null);
-                questionsPending.set(id, settle);
-                controller.signal.addEventListener('abort', onAbort, { once: true });
-                const payload: QuestionRequest = { id, requestId, questions };
-                event.sender.send('agent:question', payload);
-              }),
+        return {
+          workspaceDir,
+          permission,
+          mcpTools,
+          signal: controller.signal,
+          commandAllowed: (command) => matchesAllowed(config.allowedCommands(workspaceDir), command),
+          beforeWrite: async (rel) => {
+            if (!Number.isInteger(messageId)) return;
+            checkpoints.track(workspaceDir, messageId, rel);
+            await pictures.beforeChange(workspaceDir, messageId);
           },
-          onDelta,
-          usage,
-        );
-      } else {
-        await orchestrator.chat(clean, controller.signal, onDelta, usage);
-      }
+          approve: (ask) =>
+            new Promise<boolean>((resolve) => {
+              if (controller.signal.aborted || event.sender.isDestroyed()) return resolve(false);
+              const id = crypto.randomUUID();
+              const settle = (ok: boolean) => {
+                if (!approvals.delete(id)) return;
+                controller.signal.removeEventListener('abort', onAbort);
+                if (!event.sender.isDestroyed()) event.sender.send('agent:approval-closed', id);
+                resolve(ok);
+              };
+              const onAbort = () => settle(false);
+              approvals.set(id, { requestId, resolve: settle, workspaceDir, pattern: ask.pattern });
+              controller.signal.addEventListener('abort', onAbort, { once: true });
+              const payload: ApprovalRequest = { id, requestId, ...ask };
+              event.sender.send('agent:approval', payload);
+            }),
+          ask: (questions) =>
+            new Promise<string[][] | null>((resolve) => {
+              if (controller.signal.aborted || event.sender.isDestroyed()) return resolve(null);
+              const id = crypto.randomUUID();
+              const settle = (answers: string[][] | null) => {
+                if (!questionsPending.delete(id)) return;
+                controller.signal.removeEventListener('abort', onAbort);
+                if (!event.sender.isDestroyed()) event.sender.send('agent:question-closed', id);
+                resolve(answers);
+              };
+              const onAbort = () => settle(null);
+              questionsPending.set(id, settle);
+              controller.signal.addEventListener('abort', onAbort, { once: true });
+              const payload: QuestionRequest = { id, requestId, questions };
+              event.sender.send('agent:question', payload);
+            }),
+        };
+      };
+      const ctx = run && typeof run === 'object' ? await toolContext(run) : null;
+      if (clean.orchestrate) await orchestrator.orchestrate(clean, ctx, controller.signal, onDelta, usage);
+      else if (ctx) await orchestrator.agentChat(clean, ctx, onDelta, usage);
+      else await orchestrator.chat(clean, controller.signal, onDelta, usage);
       finalUsage = usage;
       broadcast('quota:changed', await quota.snapshot());
       return null;
@@ -621,7 +655,7 @@ export function registerIpc({ dataDir, appUrl, complete: completeWith = complete
       title: typeof task.title === 'string' && task.title.trim() ? assertText(task.title, 'title', 200) : undefined,
       provider: assertProvider(task.provider),
       modelId: assertText(task.modelId, 'model id'),
-      system: task.system ? assertText(task.system, 'instructions', 8000) : undefined,
+      system: task.system ? assertText(task.system, 'instructions', MAX_INSTRUCTIONS) : undefined,
       autoApprove: task.autoApprove === true,
     });
   });

@@ -1,5 +1,6 @@
 import type { Language } from './lib/i18n';
 import type { LlmProvider } from './lib/llm';
+import type { Role } from './lib/orchestratorRoles';
 import type { EffortLevel, ModelHealthEntry, Usage } from './types/ipc';
 
 export type { EffortLevel };
@@ -26,6 +27,8 @@ export interface Agent {
   name: string;
   about: string;
   modelId: string;
+  /** Caps the session's permission for this agent: it can only make it stricter. */
+  permission?: 'edit' | 'ask' | 'read';
 }
 
 /** A file added to a message, with the text the model reads. */
@@ -100,11 +103,16 @@ export interface Prefs {
   autoSkills: boolean;
   /** Keyed by built-in skill id, or by SKILL.md path for folder skills. */
   skillModes: Record<string, SkillMode>;
-  localFirst: boolean;
   freeFailover: boolean;
+  /** Orchestrator role -> `provider:modelId`; missing or '' means Auto. */
+  roles: Partial<Record<Role, string>>;
+  /** Let Auto pick paid models for the Orchestrator roles. */
+  allowPaidAuto: boolean;
+  /** Show models resting after failed checks or replies in the picker. */
+  showRestingModels: boolean;
   sendKey: 'enter' | 'mod-enter';
   whileBusy: 'queue' | 'interrupt';
-  /** Application, notification and plugin switches, keyed by id. */
+  /** Notification switches and skills set to always on, keyed by id. */
   flags: Record<string, boolean>;
   disabledProviders: LlmProvider[];
   hiddenModelIds: string[];

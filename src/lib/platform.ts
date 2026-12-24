@@ -1,5 +1,5 @@
 // One interface for both builds: desktop goes through the Electron preload, web calls providers directly.
-import type { KrytoCodeApi, AgentRun, CustomProviderConfig, EffortLevel, ModelHealthEntry, ModelsView, Usage } from '../types/ipc';
+import type { KrytoCodeApi, AgentRun, CustomProviderConfig, EffortLevel, ModelHealthEntry, ModelsView, OrchestratePlan, Usage } from '../types/ipc';
 import { displayName, isChatModel, listModels, streamChat, type ChatTurn, type LlmModel, type LlmProvider } from './llm';
 
 export const PROVIDER_NAMES: Record<LlmProvider, string> = {
@@ -44,6 +44,8 @@ export interface Request {
   messages: ChatTurn[];
   effort?: EffortLevel;
   strict?: boolean;
+  /** Desktop only: run the Orchestrator's roles. */
+  orchestrate?: OrchestratePlan;
   /** Desktop only: lets the model use tools in this workspace. */
   agent?: AgentRun;
 }

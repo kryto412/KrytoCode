@@ -1,7 +1,7 @@
 // Deterministic test of the agent tool loop with a scripted model that streams in tiny chunks.
 // Run after `tsc -p tsconfig.electron.json`: node test/agent-loop.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Orchestrator } from '../dist-electron/electron/backend/orchestrator.js';
@@ -12,7 +12,7 @@ writeFileSync(path.join(ws, 'hello.txt'), 'hello world\nsecond line\n');
 
 const script = [
   'I will read it first.\n<tool_call name="read_file">\n<path>\nhello.txt\n</path>\n</tool_call>',
-  'Now the edit.<tool_call name="edit_file">\n<path>\nhello.txt\n</path>\n<old>\nhello world\n</old>\n<new>\nhello KrytoCode\n</new>\n</tool_call>',
+  'Now the edit.<tool_call name="edit_file">\n<path>\nhello.txt\n</path>\n<old>\nhello world\n</old>\n<new>\nhello $& KrytoCode\n</new>\n</tool_call>',
   '<tool_call name="run_command">\n<command>\nnode -e "console.log(6*7)"\n</command>\n</tool_call>',
   '<tool_call name="write_file">\n<path>\n../escape.txt\n</path>\n<content>\nx\n</content>\n</tool_call>',
   'Done: changed hello.txt and checked the command output.',
@@ -49,7 +49,7 @@ await orchestrator.agentChat(
   (t) => (streamed += t),
 );
 
-assert.equal(readFileSync(path.join(ws, 'hello.txt'), 'utf8'), 'hello KrytoCode\nsecond line\n');
+assert.equal(readFileSync(path.join(ws, 'hello.txt'), 'utf8'), 'hello $& KrytoCode\nsecond line\n'); // `$&` stays literal
 assert.ok(!streamed.includes('<tool_call'), 'raw tool_call tags must not reach the chat');
 assert.match(streamed, /I will read it first\./);
 assert.match(streamed, /<tool>read_file hello\.txt:1-3<\/tool>/);
@@ -140,5 +140,28 @@ for (const size of [1, 3, 500]) {
   assert.deepEqual(await ask('write_file', { path: 'new.txt', content: 'one\ntwo' }), ['one', 'two'], 'a new file is shown whole');
 }
 
+
+// A link inside the project must not reach files outside it, and .git is off limits in any letter case.
+const outside = mkdtempSync(path.join(tmpdir(), 'kc-outside-'));
+writeFileSync(path.join(outside, 'secret.txt'), 'secret\n');
+let linked = true;
+try {
+  symlinkSync(outside, path.join(ws, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
+} catch {
+  linked = false; // Windows without the right to create links
+}
+const editCtx = { workspaceDir: ws, permission: 'edit', approve: async () => true, beforeWrite: () => {} };
+const tool = (name, args) => runTool({ name, args }, editCtx);
+if (linked) {
+  await assert.rejects(tool('read_file', { path: 'linked/secret.txt' }), /outside the project/);
+  await assert.rejects(tool('write_file', { path: 'linked/new.txt', content: 'x' }), /outside the project/);
+  await assert.rejects(tool('write_file', { path: 'linked/deeper/new.txt', content: 'x' }), /outside the project/);
+  assert.ok(!existsSync(path.join(outside, 'new.txt')));
+}
+mkdirSync(path.join(ws, '.git'), { recursive: true });
+await assert.rejects(tool('write_file', { path: '.GIT/hooks/pre-commit', content: 'x' }), /\.git folder is off limits/);
+await assert.rejects(tool('read_file', { path: '.git/config' }), /\.git folder is off limits/);
+// Ordinary files, including new folders, still work.
+assert.match((await tool('write_file', { path: 'src/new/file.txt', content: 'ok' })).result, /Created src\/new\/file\.txt/);
 console.log('agent loop: all assertions passed');
 console.log('--- streamed transcript ---\n' + streamed);

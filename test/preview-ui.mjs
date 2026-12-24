@@ -67,11 +67,11 @@ app.whenReady().then(async () => {
     const errors = [];
     win.webContents.on('console-message', (event) => event.level === 'error' && event.frame === win.webContents.mainFrame && errors.push(event.message));
     const run = (code) => win.webContents.executeJavaScript(code);
-    /** Runs code inside the shown page. */
+    /** Runs code inside the shown page. A page that reloads at that moment never answers, so the question ends and `until` asks again. */
     const site = (code) => {
       const frame = win.webContents.mainFrame.frames[0];
       if (!frame) throw new Error('no page is shown');
-      return frame.executeJavaScript(code);
+      return Promise.race([frame.executeJavaScript(code), sleep(2_000).then(() => Promise.reject(new Error('the page did not answer')))]);
     };
     const until = async (check, label, ms = 15_000) => {
       const end = Date.now() + ms;

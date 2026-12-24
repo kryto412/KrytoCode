@@ -22,6 +22,8 @@ import Sidebar from './components/Sidebar';
 import { DEFAULT_PREFS, STARTER_PLAYBOOKS } from './data';
 import { needsReview, outcome } from './lib/reply';
 import { errorMessage, platform } from './lib/platform';
+import { identityLine } from './lib/failover';
+import { effectivePermission, rolePlan } from './lib/orchestratorRoles';
 import { helperModel, onThisComputer } from './lib/roles';
 import { shortTitle } from './lib/title';
 import { isSample, workspaceOf } from './lib/workspace';
@@ -50,7 +52,7 @@ import { messageContent, withAttachments } from './lib/attachments';
 import { transcriptParts } from './lib/compact';
 import { contextXray } from './lib/contextXray';
 import type { AutomationView, SymbolInfo } from './types/ipc';
-import type { Attachment, EffortLevel, Message, Playbook, Thread } from './types';
+import type { Attachment, EffortLevel, Message, Model, Playbook, Thread } from './types';
 import { answerIn, language, msg, setLanguage, tr, trn } from './lib/i18n';
 import { taskState } from './lib/status';
 
@@ -88,7 +90,7 @@ function MainApp() {
   const { questions, answerQuestion } = useQuestions();
   const [toast, setToast] = useToast();
   useUpdateNotice(setToast);
-  const { agents, setAgents, agentId, setAgentId, agent, models, model, localMissing, compareModel, setCompareModelId, hideModel } = useModels({ catalog, prefs, setPrefs, setToast });
+  const { agents, setAgents, agentId, setAgentId, agent, enabled, models, model, localMissing, compareModel, setCompareModelId, hideModel } = useModels({ catalog, prefs, setPrefs, setToast });
   const [workspaceDir, setWorkspaceDir] = useStored<string | null>('kryto.workspace', null);
   const [recentProjects, setRecentProjects] = useStored<string[]>('kryto.recentProjects', []);
   const [openingProject, setOpeningProject] = useState<'sample' | 'folder' | null>(null);
@@ -228,7 +230,7 @@ function MainApp() {
 
   useReplyRunner({ pending, setPending, threads, workspaceDir, prefs, models, localMissing, agent, setStatus, patch, setToast, setQueue, verifyRef, verifyAttempts, nextId });
 
-  const { compareMode, setCompareMode, compareRun, setCompareRun, keepCompareReply } = useCompare({ prefs, effortByModel, setMessagesByThread, nextId });
+  const { compareMode, setCompareMode, compareRun, setCompareRun, keepCompareReply } = useCompare({ prefs, threads, workspaceDir, effortByModel, setMessagesByThread, nextId });
 
   /** `keep` replaces the thread's messages first: used by edit and regenerate. */
   const dispatch = (threadId: string, text: string, attachments?: Attachment[], keep?: Message[]) => {
@@ -242,8 +244,8 @@ function MainApp() {
       ? '\n\nAt the end of substantive replies, append 1 to 3 concise follow-up suggestions inside <next_steps>[{"label":"Short 5-8 word card label","prompt":"Full self-contained follow-up prompt"}]</next_steps>. Do not mention these tags in your prose.'
       : '';
     const builtIn = skillPrompt(prefs, text);
-    const identity = model ? ` The model answering is ${model.name}. If earlier replies in this chat name a different model, they came from another model; do not repeat that claim.` : '';
-    const system = `You are the ${agent.name} agent. ${agent.about}.${identity}${prefs.permission === 'read' ? ' You are read-only: do not propose applying edits.' : ''}${builtIn.text}${nextStepsHint}${answerIn() && `${answerIn()} If the user writes in another language, use theirs.`}`;
+    const permission = effectivePermission(prefs.permission, agent.permission);
+    const system = `You are the ${agent.name} agent. ${agent.about.replace(/\.\s*$/, '')}.${permission === 'read' ? ' You are read-only: do not propose applying edits.' : ''}${builtIn.text}${nextStepsHint}${answerIn() && `${answerIn()} If the user writes in another language, use theirs.`}`;
     const turns = [...history.slice(-40), { role: 'user' as const, content: withAttachments(text, attachments) }];
 
     if (compareMode && model && compareModel) {
@@ -266,10 +268,18 @@ function MainApp() {
       return;
     }
 
+    // The Conductor runs on the desktop backend: planner, advisor, worker and reader, each Auto or the user's pick.
+    const conducting = agent.id === 'orchestrator' && Boolean(window.krytocode);
+    const roles = prefs.roles ?? {};
+    const worker = (conducting && roles.worker && enabled.find((m) => m.id === roles.worker)) || model;
+    const team = conducting && worker ? rolePlan(enabled, worker, { roles, allowPaid: prefs.allowPaidAuto, onThisComputer }) : undefined;
+    const refs = (list: Model[]) => list.map((m) => ({ provider: m.provider, modelId: m.modelId }));
+    const orchestrate = team && { planner: refs(team.planner), advisor: refs(team.advisor), reader: refs(team.reader), workers: refs(team.workers) };
+
     const replyId = nextId.current++;
     const added: Message[] = [
       { id: userId, from: 'user', text, at: Date.now(), ...files },
-      { id: replyId, from: 'agent', agent: agent.name, tier: model?.tier, provider: model?.provider, modelId: model?.modelId, modelName: model?.name, text: '', skills: builtIn.names },
+      { id: replyId, from: 'agent', agent: agent.name, tier: worker?.tier, provider: worker?.provider, modelId: worker?.modelId, modelName: worker?.name, text: '', skills: builtIn.names },
     ];
     setMessagesByThread((all) => ({
       ...all,
@@ -278,14 +288,15 @@ function MainApp() {
     setThreads((all) =>
       all.map((t) => (t.id === threadId && t.title === 'New conversation' ? { ...t, title: shortTitle(text) } : t)),
     );
-    const request = model
+    const request = worker
       ? {
-          provider: model.provider,
-          modelId: model.modelId,
-          system,
+          provider: worker.provider,
+          modelId: worker.modelId,
+          system: `${system}${identityLine(worker.name)}`,
           messages: turns,
-          effort: effortByModel[model.id],
+          effort: effortByModel[worker.id],
           strict: !prefs.freeFailover,
+          orchestrate,
         }
       : null;
     setPending({ threadId, replyId, text, request });
@@ -826,6 +837,7 @@ function MainApp() {
         settingsTab={settingsTab}
         setSettingsTab={setSettingsTab}
         agents={agents}
+        enabled={enabled}
         setAgents={setAgents}
         agentId={agentId}
         setAgentId={setAgentId}

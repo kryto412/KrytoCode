@@ -19,7 +19,11 @@ export function useModels({ catalog, prefs, setPrefs, setToast }: Deps) {
   const [storedAgents, setAgents] = useStored<Agent[]>('kryto.agents', AGENTS);
   const validStored = storedAgents.filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string');
   const agents: Agent[] = [
-    ...AGENTS.map((b) => ({ ...b, modelId: validStored.find((s) => s.id === b.id)?.modelId ?? b.modelId })),
+    ...AGENTS.map((b) => {
+      // A built-in keeps its id and name; the user may change its instructions, model and permission.
+      const saved = validStored.find((s) => s.id === b.id);
+      return { ...b, modelId: saved?.modelId ?? b.modelId, about: saved?.about?.trim() ? saved.about : b.about, permission: saved?.permission };
+    }),
     ...validStored.filter((s) => !AGENTS.some((b) => b.id === s.id)),
   ];
   const [agentId, setAgentId] = useState(AGENTS[0].id);
@@ -33,14 +37,17 @@ export function useModels({ catalog, prefs, setPrefs, setToast }: Deps) {
     tier: m.local ? 'local' : m.free ? 'free' : 'paid',
     health: catalog.health?.[`${m.provider}:${m.id}`],
   }));
-  const models = allModels.filter((m) => !prefs.disabledProviders.includes(m.provider) && !(prefs.hiddenModelIds ?? []).includes(m.id));
+  // Every model the user has not switched off, including ones resting after failures (Settings checks these too).
+  const enabled = allModels.filter((m) => !prefs.disabledProviders.includes(m.provider) && !(prefs.hiddenModelIds ?? []).includes(m.id));
   const agent = agents.find((a) => a.id === agentId) ?? agents[0];
   // Remembers that a model on this computer was in use, so closing it does not move the user online.
   const [stayLocal, setStayLocal] = useStored('kryto.stayLocal', false);
   // An agent the user pinned to a model keeps it; otherwise its role (hard or easy) decides.
   const model: Model | undefined =
-    models.find((m) => m.id === agent.modelId) ??
-    modelForRole(roleOf(agent.id), models, roleOf(agent.id) === 'hard' ? prefs.hardModelId : prefs.easyModelId, stayLocal);
+    enabled.find((m) => m.id === agent.modelId) ??
+    modelForRole(roleOf(agent.id), enabled, roleOf(agent.id) === 'hard' ? prefs.hardModelId : prefs.easyModelId, stayLocal);
+  // The picker keeps models that work; resting ones come back when their rest ends or a check passes. The one in use always stays.
+  const models = prefs.showRestingModels ? enabled : enabled.filter((m) => m.health?.status !== 'down' || m.id === model?.id);
   useEffect(() => {
     if (model) setStayLocal(onThisComputer(model));
   }, [model?.id]);
@@ -63,5 +70,5 @@ export function useModels({ catalog, prefs, setPrefs, setToast }: Deps) {
     });
   };
 
-  return { agents, setAgents, agentId, setAgentId, agent, models, model, localMissing: !model && stayLocal, compareModel, setCompareModelId, hideModel };
+  return { agents, setAgents, agentId, setAgentId, agent, enabled, models, model, localMissing: !model && stayLocal, compareModel, setCompareModelId, hideModel };
 }

@@ -1,9 +1,10 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { Catalog } from '../../lib/platform';
-import type { Prefs } from '../../types';
+import type { Agent, Model, Prefs } from '../../types';
 import Icon from '../Icon';
 import Modal from '../Modal';
 import AccountPane from './AccountPane';
+import AgentsPane from './AgentsPane';
 import AppearancePane from './AppearancePane';
 import ModelsPane from './ModelsPane';
 import { General, Notifications, Shortcuts } from './panes';
@@ -17,6 +18,7 @@ const TABS = [
   'Notifications',
   'Providers',
   'Models',
+  'Agents',
   'Plugins & Skills',
   'Account',
 ] as const;
@@ -29,11 +31,16 @@ export interface PaneProps {
 interface Props extends PaneProps {
   catalog: Catalog;
   onCatalog: (catalog: Catalog) => void;
+  agents: Agent[];
+  onAgents: (agents: Agent[]) => void;
+  /** Models the user has switched on, including resting ones. */
+  models: Model[];
+  pickerModel?: Model;
   initialTab?: string;
   onClose: () => void;
 }
 
-export default function SettingsModal({ prefs, onPrefs, catalog, onCatalog, initialTab, onClose }: Props) {
+export default function SettingsModal({ prefs, onPrefs, catalog, onCatalog, agents, onAgents, models, pickerModel, initialTab, onClose }: Props) {
   const [tab, setTab] = useState(() => {
     const idx = initialTab ? TABS.indexOf(initialTab as (typeof TABS)[number]) : -1;
     return idx >= 0 ? idx : 0;
@@ -108,6 +115,7 @@ export default function SettingsModal({ prefs, onPrefs, catalog, onCatalog, init
           {activeName === 'Notifications' && <Notifications {...pane} />}
           {activeName === 'Providers' && <ProvidersPane {...pane} catalog={catalog} onCatalog={onCatalog} />}
           {activeName === 'Models' && <ModelsPane {...pane} catalog={catalog} onCatalog={onCatalog} />}
+          {activeName === 'Agents' && <AgentsPane {...pane} agents={agents} onAgents={onAgents} models={models} pickerModel={pickerModel} />}
           {activeName === 'Plugins & Skills' && <PluginsPane {...pane} />}
           {activeName === 'Account' && <AccountPane />}
         </div>

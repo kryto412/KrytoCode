@@ -1,5 +1,9 @@
 // Which model answers next when one fails. Pure, no imports, so it is easy to test.
 
+/** Tells a model who it is, so it does not copy an identity claimed by an earlier reply in the chat. */
+export const identityLine = (name: string): string =>
+  `\n\nThe model answering is ${name}. If earlier replies in this chat name a different model, they came from another model; do not repeat that claim.`;
+
 /** Failures another model may not share. Budget caps and bad input are not among them. */
 export const shouldFailover = (message: string): boolean =>
   /HTTP (404|408|429|5\d\d)|rate.?limit|limit reached|overloaded|unavailable|timed? ?out|timeout|cannot reach|empty reply|no-route|did not start|not installed|no api key|exceeded.*quota|resource.?exhausted|upstream|^OpenCode(:| model error)/i.test(message);

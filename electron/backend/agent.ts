@@ -1,7 +1,7 @@
 // Agent tool loop: the model asks for tools in plain text tags, so it works with every provider,
 // including free and local models without native function calling.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { ToolSpec, ToolUse } from '../../src/lib/llm.js';
 import type { AgentPermission, ApprovalRequest, AskQuestion } from '../../src/types/ipc.js';
@@ -333,12 +333,38 @@ function tailOf(text: string, tag: string): number {
   return 0;
 }
 
+/** The real location of `full`: the nearest folder or file that exists, with symlinks resolved, plus the rest of the path. */
+function realLocation(full: string): string {
+  let existing = full;
+  const rest: string[] = [];
+  while (!existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) return full;
+    rest.unshift(path.basename(existing));
+    existing = parent;
+  }
+  try {
+    return path.join(realpathSync.native(existing), ...rest);
+  } catch {
+    return full;
+  }
+}
+
+// Windows and macOS folders ignore case, so `.GIT` is the same folder as `.git`.
+const isGitPath = (relPath: string) => /^\.git(\/|$)/i.test(relPath);
+const within = (root: string, full: string) => full === root || full.startsWith(`${root}${path.sep}`);
+
 function resolveIn(root: string, rel: string | undefined): { full: string; rel: string } {
   if (!rel?.trim()) throw new Error('Missing <path>');
   const full = path.resolve(root, rel.trim());
-  if (full !== root && !full.startsWith(`${root}${path.sep}`)) throw new Error(`Path is outside the project: ${rel}`);
+  if (!within(root, full)) throw new Error(`Path is outside the project: ${rel}`);
   const relPath = path.relative(root, full).replace(/\\/g, '/') || '.';
-  if (relPath === '.git' || relPath.startsWith('.git/')) throw new Error('The .git folder is off limits');
+  if (isGitPath(relPath)) throw new Error('The .git folder is off limits');
+  // A symlink inside the project must not lead the model to files outside it.
+  const realRoot = realLocation(root);
+  const real = realLocation(full);
+  if (!within(realRoot, real)) throw new Error(`Path is outside the project (it goes through a link): ${rel}`);
+  if (isGitPath(path.relative(realRoot, real).replace(/\\/g, '/'))) throw new Error('The .git folder is off limits');
   return { full, rel: relPath };
 }
 

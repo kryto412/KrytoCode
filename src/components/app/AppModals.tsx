@@ -21,6 +21,8 @@ type Props = {
   settingsTab: string | undefined;
   setSettingsTab: Dispatch<SetStateAction<string | undefined>>;
   agents: Agent[];
+  /** Every model the user has switched on, including resting ones. */
+  enabled: Model[];
   setAgents: Dispatch<SetStateAction<Agent[]>>;
   agentId: string;
   setAgentId: (id: string) => void;
@@ -57,6 +59,7 @@ export default function AppModals({
   settingsTab,
   setSettingsTab,
   agents,
+  enabled,
   setAgents,
   agentId,
   setAgentId,
@@ -90,6 +93,10 @@ export default function AppModals({
           onPrefs={setPrefs}
           catalog={catalog}
           onCatalog={setCatalog}
+          agents={agents}
+          onAgents={setAgents}
+          models={enabled}
+          pickerModel={model}
           initialTab={settingsTab}
           onClose={() => {
             setModal(null);

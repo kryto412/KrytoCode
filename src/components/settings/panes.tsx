@@ -42,7 +42,6 @@ export function General({ prefs, onPrefs }: PaneProps) {
       <AllowedCommands />
 
       <div className="divide-y divide-[var(--border)]">
-        <Switch label="Local-first code routing" about="Try a local model before a paid one for code tasks." checked={prefs.localFirst} onChange={(v) => set('localFirst', v)} />
         <Switch label="Switch to another free model on failure" about="When a free online model errors or is rate-limited, retry on another free model. A model on this computer never switches to an online one." checked={prefs.freeFailover} onChange={(v) => set('freeFailover', v)} />
         <Switch label="Show suggested next steps" about="Show follow-up suggestions below the latest assistant reply." checked={prefs.showNextSteps} onChange={(v) => set('showNextSteps', v)} />
         <Switch label="Smart clipboard error detection" about="Offer to debug copied stack traces when focusing KrytoCode." checked={prefs.clipboardErrorHint} onChange={(v) => set('clipboardErrorHint', v)} />
@@ -72,27 +71,6 @@ export function General({ prefs, onPrefs }: PaneProps) {
             ]}
           />
         </label>
-        <div className="divide-y divide-[var(--border)]">
-          <Switch
-            label="Show token & quota indicator"
-            about="Show the circular token/quota ring in the composer bar."
-            checked={prefs.showQuotaIndicator}
-            onChange={(v) => set('showQuotaIndicator', v)}
-          />
-        </div>
-        <label className="grid gap-1">
-          Indicator mode
-          <Select
-            value={prefs.quotaIndicatorMode}
-            onChange={(v) => set('quotaIndicatorMode', v)}
-            disabled={!prefs.showQuotaIndicator}
-            options={[
-              { value: 'auto', label: 'Auto (Quota or Context)' },
-              { value: 'tokens', label: 'Tokens Used Only' },
-              { value: 'off', label: 'Off' },
-            ]}
-          />
-        </label>
       </fieldset>
     </div>
   );
@@ -104,6 +82,7 @@ export function Shortcuts({ prefs, onPrefs }: PaneProps) {
     ['Toggle side chat', 'Ctrl+Shift+S'],
     ['Zen focus mode', 'Ctrl+Shift+Z'],
     ['Command palette', 'Ctrl+K'],
+    ['Background tasks', 'Ctrl+Shift+T'],
     ['Toggle voice input', 'Ctrl+Shift+M'],
     ['Open settings', 'Ctrl+,'],
     ['Send message', prefs.sendKey === 'enter' ? 'Enter' : 'Ctrl+Enter'],
