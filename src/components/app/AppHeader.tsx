@@ -2,7 +2,6 @@ import Icon from '../Icon';
 import type { ReactNode } from 'react';
 import type { ToastState } from '../../hooks/useToast';
 import Toast from './Toast';
-import TasksButton from '../tasks/TasksButton';
 import { tr } from '../../lib/i18n';
 
 const LOGO = new URL('../../../build/icon.ico', import.meta.url).href;
@@ -11,7 +10,7 @@ type Props = {
   zen: boolean;
   sidebar: boolean;
   onOpenSidebar: () => void;
-  /** The open task; absent on the home screen, which has its own heading. */
+  /** The open task, or what the screen shows; absent on the first start, which has its own heading. */
   title?: string;
   /** The project controls beside the title. */
   children?: ReactNode;
@@ -23,17 +22,18 @@ type Props = {
   /** Absent when no project is open. */
   onTogglePreview?: () => void;
   previewOpen: boolean;
-  sideChat: boolean;
-  onToggleSideChat: () => void;
-  onOpenTasks: () => void;
+  /** Absent until this task has changed something. */
+  onToggleChanges?: () => void;
+  changesOpen: boolean;
+  changesDisabled: boolean;
 };
 
 /** The draggable title bar above the conversation. Collapses in Zen mode. */
-export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children, mergeBranch, onMerge, toast, onToastDone, onTogglePreview, previewOpen, sideChat, onToggleSideChat, onOpenTasks }: Props) {
+export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children, mergeBranch, onMerge, toast, onToastDone, onTogglePreview, previewOpen, onToggleChanges, changesOpen, changesDisabled }: Props) {
   return (
     <header
       className={`app-drag relative z-20 flex shrink-0 items-center gap-1.5 pl-4 transition-[height,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        zen ? 'pointer-events-none invisible h-0 overflow-hidden opacity-0' : 'h-12 opacity-100'
+        zen ? 'pointer-events-none invisible h-0 overflow-hidden opacity-0' : `h-11 border-b opacity-100 ${title ? 'border-line' : 'border-transparent'}`
       }`}
       style={{ paddingRight: window.krytocode?.window ? 144 : 12 }}
     >
@@ -64,9 +64,12 @@ export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children
         </button>
       )}
       {toast && <Toast toast={toast} onDone={onToastDone} />}
-      <span className={toast ? '' : 'ml-auto'}>
-        <TasksButton onOpen={onOpenTasks} />
-      </span>
+      <span className={toast ? '' : 'ml-auto'} />
+      {onToggleChanges && (
+        <button type="button" aria-pressed={changesOpen} disabled={changesDisabled} title={changesOpen ? tr('Close the changes') : tr('See what the last reply changed')} onClick={onToggleChanges} className={`chip whitespace-nowrap disabled:opacity-50 ${changesOpen ? 'bg-raised text-ink' : ''}`}>
+          {tr('Changes')}
+        </button>
+      )}
       {onTogglePreview && (
         <button
           type="button"
@@ -74,23 +77,12 @@ export default function AppHeader({ zen, sidebar, onOpenSidebar, title, children
           aria-pressed={previewOpen}
           title={previewOpen ? tr('Close the preview') : tr('See your site beside the chat')}
           onClick={onTogglePreview}
-          className={`chip text-xs whitespace-nowrap ${previewOpen ? 'bg-raised text-ink' : ''}`}
+          className={`chip whitespace-nowrap ${previewOpen ? 'bg-raised text-ink' : ''}`}
         >
           <Icon name="monitor" size={14} />
           <span className="hidden sm:inline">{tr('Preview')}</span>
         </button>
       )}
-      <button
-        type="button"
-        aria-label={tr('Toggle Side Chat')}
-        aria-pressed={sideChat}
-        title={tr('Side Chat (Ctrl+Shift+S)')}
-        onClick={onToggleSideChat}
-        className={`chip text-xs whitespace-nowrap ${sideChat ? 'bg-raised text-ink' : ''}`}
-      >
-        <Icon name="panelRight" size={14} />
-        <span className="hidden sm:inline">{tr('Side Chat')}</span>
-      </button>
     </header>
   );
 }

@@ -1,6 +1,5 @@
 import type { Prefs } from '../../types';
 import { THEMES } from '../../lib/themes';
-import { Star } from '../Tile';
 import { LANGUAGES, tr, type Language } from '../../lib/i18n';
 import Select from '../Select';
 import Switch from '../Switch';
@@ -41,7 +40,7 @@ export default function AppearancePane({ prefs, onPrefs }: PaneProps) {
               {/* data-palette scopes the tokens, so each swatch shows its own colours. */}
               <span data-palette={t.id} aria-hidden="true" className="mb-2 flex h-12 overflow-hidden rounded-lg border border-line-strong bg-canvas">
                 <span className="w-1/4 bg-sidebar" />
-                <span className="m-auto flex w-1/2 items-center gap-2"><Star state="turn" size={14} /><span className="h-2.5 flex-1 rounded bg-accent" /></span>
+                <span className="m-auto flex w-1/2 items-center gap-2"><span className="turn-dot shrink-0" /><span className="h-2.5 flex-1 rounded bg-accent" /></span>
               </span>
               <span className="font-medium">{t.name}</span>
             </button>

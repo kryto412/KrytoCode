@@ -83,7 +83,7 @@ app.whenReady().then(async () => {
     await load();
 
     await test('the local model is used although an online one is connected', async () => {
-      await wait(`document.querySelector('main').innerText.includes('It runs on this computer')`);
+      await wait(`document.querySelector('main').innerText.includes('Runs on this computer')`);
       await send('Hello');
       assert.deepEqual(asked, ['lmstudio']);
     });
@@ -107,7 +107,7 @@ app.whenReady().then(async () => {
     });
     await test('Side Chat and Quick Ask stay local', async () => {
       asked = [];
-      await click('Toggle Side Chat');
+      await run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, shiftKey: true }))`);
       await fill('[aria-label="Quick side question"]', 'Side');
       await click('Send side question');
       await wait(`document.body.innerText.includes('Answer from')`);
@@ -134,7 +134,7 @@ app.whenReady().then(async () => {
       await run(`localStorage.setItem('kryto.agents', JSON.stringify([{ ...JSON.parse(localStorage.getItem('kryto.agents'))[0], modelId: 'kilo:kilo-auto/free' }]))`);
       await load();
       await click('New task');
-      assert.match(await status(), /It runs online/);
+      assert.match(await status(), /Runs online/);
       await send('Go online');
       assert.deepEqual(asked, ['kilo']);
     });

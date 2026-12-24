@@ -50,8 +50,8 @@ import { contextXray } from './lib/contextXray';
 import type { AutomationView, SymbolInfo } from './types/ipc';
 import type { Attachment, EffortLevel, Message, Playbook, Thread } from './types';
 import { answerIn, language, msg, setLanguage, tr, trn } from './lib/i18n';
-import { taskStar, wallTiles } from './lib/tiles';
-import { Star, TileWall } from './components/Tile';
+import { taskState } from './lib/status';
+import TaskList, { type TaskRow } from './components/app/TaskList';
 
 export default function App() {
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('quickAsk') === '1') {
@@ -77,7 +77,6 @@ function MainApp() {
   const automations = useAutomations();
   const [attached, setAttached] = useState<Attachment[]>([]);
   const [pending, setPending] = useState<PendingReply | null>(null);
-  const [searching, setSearching] = useState(false);
   const [modal, setModal] = useState<AppModal>(null);
   const [zen, setZen] = useState(false);
   const [compacting, setCompacting] = useState(false);
@@ -247,7 +246,7 @@ function MainApp() {
     if (compareMode && model && compareModel) {
       setMessagesByThread((all) => ({
         ...all,
-        [threadId]: [...(keep ?? all[threadId] ?? []), { id: userId, from: 'user', text, ...files }],
+        [threadId]: [...(keep ?? all[threadId] ?? []), { id: userId, from: 'user', text, at: Date.now(), ...files }],
       }));
       setThreads((all) =>
         all.map((t) => (t.id === threadId && t.title === 'New conversation' ? { ...t, title: shortTitle(text) } : t)),
@@ -266,7 +265,7 @@ function MainApp() {
 
     const replyId = nextId.current++;
     const added: Message[] = [
-      { id: userId, from: 'user', text, ...files },
+      { id: userId, from: 'user', text, at: Date.now(), ...files },
       { id: replyId, from: 'agent', agent: agent.name, tier: model?.tier, provider: model?.provider, modelId: model?.modelId, modelName: model?.name, text: '', skills: builtIn.names },
     ];
     setMessagesByThread((all) => ({
@@ -469,17 +468,21 @@ function MainApp() {
     input.current?.focus();
   };
 
-  useGlobalShortcuts({ setVoiceSignal, setSideChat, setZen, setSidebar, setModal });
-
-  const openSearch = (on: boolean) => {
-    setSearching(on);
-    if (on) setSidebar(true);
-  };
+  useGlobalShortcuts({ newChat, setVoiceSignal, setSideChat, setZen, setSidebar, setModal });
 
   // Only the reply in flight can ask, so the task it belongs to is the one that needs the user.
   const needsYouId = waiting.length || questions.length ? pending?.threadId : undefined;
   const now = { workingId: pending?.threadId, needsYouId };
-  const starOf = (t: Thread) => taskStar(t, messagesByThread[t.id], now);
+  const stateOf = (t: Thread) => taskState(t, messagesByThread[t.id], now);
+  const homeTasks: TaskRow[] = docked
+    ? []
+    : pickups(threads, messagesByThread, 40).map((p) => {
+        const last = messagesByThread[p.thread.id].filter((m) => m.from === 'user').at(-1);
+        return { ...p, project: projectOf(p.thread).name, state: stateOf(p.thread), at: last?.at ?? (last && last.id > 1.6e12 ? last.id : undefined) }; // Older messages: ids count up from the time the app started.
+      }).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  const firstStart = !docked && !homeTasks.length;
+  /** The newest reply here that changed files, for "Changes" in the title bar. */
+  const changed = messages.filter((m) => m.checkpoint && !m.checkpoint.reverted).at(-1);
   const askHere = Boolean(waiting[0]) && !questions[0] && pending?.threadId === activeId;
   const approvalCard = waiting[0] && !questions[0] && (
     <ApprovalCard
@@ -493,14 +496,14 @@ function MainApp() {
       }}
     />
   );
-  const projectBar = (part: 'project' | 'details') => (
+  const projectBar = (part: 'project' | 'details', up = false) => (
     <ProjectBar
       part={part}
       workspaceDir={workspaceDir}
       onWorkspace={selectWorkspace}
       recent={recentProjects}
       onPickWorkspace={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
-      up={false}
+      up={up}
       branchLocked={Boolean(thread?.worktree)}
     />
   );
@@ -522,9 +525,9 @@ function MainApp() {
         open={sidebar && !zen}
         threads={threads}
         activeId={activeId}
-        starOf={starOf}
-        searching={searching}
-        onSearching={openSearch}
+        stateOf={stateOf}
+        onSearch={() => setModal('palette')}
+        onOpenTasks={() => setModal('tasks')}
         onClose={() => setSidebar(false)}
         onNew={newChat}
         onSelect={(id) => {
@@ -544,12 +547,12 @@ function MainApp() {
           zen={zen}
           sidebar={sidebar}
           onOpenSidebar={() => setSidebar(true)}
-          title={docked ? thread?.title : undefined}
+          title={docked ? thread?.title : firstStart ? undefined : tr('Tasks')}
           mergeBranch={thread?.worktree && workspaceDir && window.krytocode?.worktrees ? thread.worktree.branch : undefined}
           onMerge={() => void mergeWorktree()}
           toast={toast}
           onToastDone={() => setToast(null)}
-          previewOpen={preview.open}
+          previewOpen={preview.open && !review}
           onTogglePreview={
             preview.available
               ? () => {
@@ -560,9 +563,13 @@ function MainApp() {
                 }
               : undefined
           }
-          sideChat={sideChat}
-          onToggleSideChat={() => setSideChat((open) => !open)}
-          onOpenTasks={() => setModal('tasks')}
+          changesOpen={Boolean(review && reviewed)}
+          changesDisabled={Boolean(pending) || checkRunning}
+          onToggleChanges={changed && (() => {
+            if (review) return setReview(null);
+            setSideChat(false);
+            void openReview(changed.checkpoint!, changed.id);
+          })}
         >
           {docked && projectBar('project')}
           {projectBar('details')}
@@ -570,13 +577,13 @@ function MainApp() {
 
         {/* The composer stays one element; the spacer below it collapses to dock it. */}
         <div className="flex min-h-0 flex-1">
-        <div className={`flex min-w-0 flex-1 flex-col ${docked ? 'px-4' : 'px-[clamp(1rem,3.5%,3rem)]'}`}>
+        <div className={`flex min-w-0 flex-1 flex-col px-5 ${firstStart ? 'justify-center overflow-y-auto pb-16' : ''}`}>
           <ConversationStream
             streamRef={stream}
             docked={docked}
             forkedFrom={thread?.forkedFrom}
             onJumpToParent={openThread}
-            heading={docked ? undefined : wsDir ? tr('What should change?') : tr('What do you want to work on?')}
+            heading={firstStart ? tr('What should we build or fix?') : undefined}
             hiddenCount={hiddenCount}
             onShowEarlier={() => setVisibleCount((n) => n + 60)}
           >
@@ -586,7 +593,6 @@ function MainApp() {
               <MessageItem
                 key={m.id}
                 message={m}
-                first={i === 0}
                 busy={pending?.replyId === m.id}
                 showNextSteps={prefs.showNextSteps && i === messages.length - 1}
                 onSelectStep={(prompt) => send(prompt)}
@@ -624,11 +630,23 @@ function MainApp() {
             )}
             {askHere && approvalCard}
             {pending && pending.threadId === activeId && !askHere && !questions[0] && (
-              <p className="flex items-center gap-3.5 text-muted"><span className="step-star"><Star state="working" size={26} /></span> {tr('Working…')}</p>
+              <p className="flex items-center gap-2 text-sm text-muted"><span aria-hidden="true" className="spinner" /> {tr('Working…')}</p>
             )}
           </ConversationStream>
 
-          <div className={`mx-auto w-full shrink-0 ${docked ? 'max-w-[45rem] pb-5' : 'max-w-[47.5rem] pb-3'}`}>
+          {homeTasks.length > 0 && (
+            <TaskList
+              tasks={homeTasks}
+              onOpen={(t) => openThread(t.id)}
+              onReview={(t, { checkpoint, messageId }) => {
+                openThread(t.id);
+                setSideChat(false);
+                if (!pending) void openReview(checkpoint, messageId, t.id);
+              }}
+            />
+          )}
+
+          <div className={`mx-auto w-full shrink-0 ${docked ? 'max-w-[47.5rem] pb-4' : firstStart ? 'max-w-[40rem] pb-1' : 'max-w-[47.5rem] pb-1'}`}>
             {editing && (
               <p className="mb-1 flex items-center justify-between px-2 text-xs text-muted">
                 {tr('Sending replaces that message and everything after it.')}
@@ -664,9 +682,9 @@ function MainApp() {
               onText={setDraft}
               attached={attached}
               onAttached={setAttached}
-              docked={docked}
-              lead={docked ? undefined : projectBar('project')}
-              placeholder={review ? tr('Ask for a change') : docked ? tr('Add something, or change direction') : wsDir ? tr('Say it in your own words. For example: the total is wrong when I change the quantity.') : tr('Ask a question, or pick a project to change its code.')}
+              docked={!firstStart}
+              lead={docked ? undefined : projectBar('project', !firstStart)}
+              placeholder={review ? tr('Ask for a change') : docked ? tr('Add something, or change direction') : firstStart ? tr('Describe it in your own words') : tr('Start a new task')}
               modelSignal={modelSignal}
               queued={threadQueue.length}
               streaming={Boolean((pending && pending.threadId === activeId) || (compareRun && compareRun.threadId === activeId && (!compareRun.left.done || !compareRun.right.done)))}
@@ -716,31 +734,21 @@ function MainApp() {
             />
           </div>
 
-          <HomePanel
-            docked={docked}
-            model={model}
-            loading={loading}
-            localMissing={localMissing}
-            opening={openingProject}
-            sampleOpen={isSample(wsDir)}
-            onSample={workspaceApi?.openSample ? () => void openWelcomeProject('sample') : undefined}
-            onOpenFolder={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
-            onSetUpModel={openModelSetup}
-            onChangeModel={() => setModelSignal((n) => n + 1)}
-            tasks={docked ? [] : pickups(threads, messagesByThread, 3).map((p) => ({ ...p, project: projectOf(p.thread).name }))}
-            workingId={pending?.threadId}
-            starOf={starOf}
-            onOpen={(t) => openThread(t.id)}
-            onReview={(t, { checkpoint, messageId }) => {
-              openThread(t.id);
-              setSideChat(false);
-              if (!pending) void openReview(checkpoint, messageId, t.id);
-            }}
-          />
+          {!docked && (
+            <HomePanel
+              model={model}
+              loading={loading}
+              localMissing={localMissing}
+              onSetUpModel={openModelSetup}
+              onChangeModel={() => setModelSignal((n) => n + 1)}
+              firstStart={firstStart}
+              opening={openingProject}
+              sampleOpen={isSample(wsDir)}
+              onSample={workspaceApi?.openSample ? () => void openWelcomeProject('sample') : undefined}
+              onOpenFolder={workspaceApi ? () => void openWelcomeProject('folder') : undefined}
+            />
+          )}
         </div>
-        {!docked && !review && !preview.open && !sideChat && !zen && (
-          <TileWall tiles={wallTiles(threads, messagesByThread, now)} onOpen={openThread} />
-        )}
         {review && reviewed && (
           <ReviewPanel
             key={reviewed.id}
@@ -811,6 +819,9 @@ function MainApp() {
         setToast={setToast}
         automations={automations}
         onFixCheck={fixCheck}
+        threads={threads}
+        onOpenThread={openThread}
+        onSideChat={() => setSideChat(true)}
       />
     </div>
   );

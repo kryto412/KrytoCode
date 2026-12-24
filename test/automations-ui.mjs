@@ -93,7 +93,7 @@ app.whenReady().then(async () => {
     const load = async (dir) => {
       await run(`localStorage.setItem('kryto.workspace', ${JSON.stringify(JSON.stringify(dir))})`);
       await win.loadFile(indexHtml);
-      await wait(`document.querySelector('main')?.innerText.includes('is ready')`, 'the home screen');
+      await wait(`document.querySelector('main')?.innerText.includes('Runs on this computer')`, 'the home screen');
       await run(`window.told = []; window.Notification = class { constructor(title, o) { window.told.push(title + ': ' + o.body); window.lastNote = this; } }; document.hasFocus = () => false; 0`);
     };
 

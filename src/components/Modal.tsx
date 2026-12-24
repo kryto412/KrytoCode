@@ -51,7 +51,7 @@ export default function Modal({ title, onClose, width = 'max-w-md', children }: 
     >
       <div className="flex max-h-[calc(100dvh-48px)] flex-col">
         <header className="flex shrink-0 items-center justify-between border-b border-line py-2.5 pr-3 pl-5">
-          <h2 className="display text-[13px]">{title}</h2>
+          <h2 className="font-semibold">{title}</h2>
           <button type="button" className="icon-btn" aria-label={tr('Close {title}', { title })} onClick={onClose}>
             <Icon name="close" />
           </button>

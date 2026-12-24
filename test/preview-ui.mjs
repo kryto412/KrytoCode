@@ -94,7 +94,7 @@ app.whenReady().then(async () => {
     const openProject = async (dir) => {
       await run(`localStorage.setItem('kryto.workspace', ${JSON.stringify(JSON.stringify(dir))}); localStorage.setItem('kryto.activeThread', 'null')`);
       await win.loadFile(indexHtml);
-      await wait(`document.querySelector('main')?.innerText.includes('is ready')`, 'the home screen');
+      await wait(`document.querySelector('main')?.innerText.includes('Runs on this computer')`, 'the home screen');
     };
     const shot = async (name) => {
       if (!process.env.SHOTS) return;
@@ -108,13 +108,13 @@ app.whenReady().then(async () => {
     await win.loadFile(indexHtml);
     await refresh();
     await win.loadFile(indexHtml);
-    await wait(`document.querySelector('main')?.innerText.includes('is ready')`, 'the home screen');
+    await wait(`document.querySelector('main')?.innerText.includes('Runs on this computer')`, 'the home screen');
 
     await test('without a project there is no preview button', async () => {
       assert.equal(await run(`!!document.querySelector('[aria-label="Toggle preview"]')`), false);
     });
     await test('the sample opens with its shop beside the chat, and the fault can be seen', async () => {
-      await click('Try the sample');
+      await click('Open the sample');
       await until(() => total().then((t) => t === '$7.00'), 'the shop page');
       assert.ok(await run(`document.activeElement === document.querySelector('main textarea')`), 'the cursor stays in the message box');
       await addNotebook();
@@ -122,7 +122,7 @@ app.whenReady().then(async () => {
       assert.match(await site(`document.querySelector('#items').innerText`), /\$13\.50/);
       assert.equal(await run('document.documentElement.scrollWidth - innerWidth'), 0, 'the page scrolls sideways');
       const home = await run(`document.querySelector('main').innerText`);
-      assert.doesNotMatch(home, /New here\?|Try the sample/, 'the sample is not offered while it is open');
+      assert.doesNotMatch(home, /Try it on a small shop|Open the sample/, 'the sample is not offered while it is open');
       assert.match(home, /Press Send/, 'the next step is named instead');
       await shot('1-sample');
     });
@@ -148,7 +148,7 @@ app.whenReady().then(async () => {
     });
     await test('after an allowed edit the page loads again by itself, fixed', async () => {
       await click('Send');
-      await click('Allow this edit');
+      await click('Allow');
       await wait(`document.body.innerText.includes('Review changes')`, 'the reply to finish');
       // Three notebooks were in the cart, so two means it is a fresh page.
       await until(async () => (await notebooks()) === '2', 'the page to load again');
@@ -252,7 +252,7 @@ app.whenReady().then(async () => {
       await wait(`${PANEL}.innerText.includes('There is no page to show yet')`, 'the empty state');
       await type('Make a page');
       await click('Send');
-      await click('Allow this edit');
+      await click('Allow');
       await until(() => site('document.body.innerText').then((t) => t.includes('Fresh page')), 'the new page');
     });
     await test('no errors in the app window', async () => assert.deepEqual(errors, []));

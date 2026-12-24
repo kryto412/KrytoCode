@@ -5,7 +5,7 @@ import type { EffortLevel, ModelHealthEntry, Usage } from './types/ipc';
 export type { EffortLevel };
 
 export type Tier = 'free' | 'local' | 'paid';
-export type ThemeId = 'samarkand' | 'samarkand-light' | 'obsidian' | 'light' | 'midnight' | 'sand' | 'nord' | 'rose';
+export type ThemeId = 'quiet' | 'quiet-light' | 'obsidian' | 'light' | 'midnight' | 'sand' | 'nord' | 'rose';
 
 /** Never, only when the message matches, or on every message. */
 export type SkillMode = 'off' | 'auto' | 'always';
@@ -36,6 +36,8 @@ export interface Attachment {
 
 export interface Message {
   id: number;
+  /** When the user sent it. */
+  at?: number;
   from: 'user' | 'agent';
   text: string;
   attachments?: Attachment[];

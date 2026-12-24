@@ -104,7 +104,7 @@ app.whenReady().then(async () => {
       if (workspace) await run(`localStorage.setItem('kryto.workspace', ${JSON.stringify(JSON.stringify(workspace))})`);
       await win.loadFile(indexHtml);
       await wait(`!!document.querySelector('main textarea')`);
-      await wait(`document.querySelector('main').innerText.includes('is ready')`, 'the model line');
+      await wait(`/qwen/.test(document.querySelector('main [aria-label^="Model:"]')?.innerText)`, 'the model');
     };
     const shot = async (name) => {
       if (!process.env.SHOTS) return;
@@ -120,11 +120,13 @@ app.whenReady().then(async () => {
 
     await test('home asks one question and says where the model runs', async () => {
       const text = await run(`document.querySelector('main').innerText`);
-      assert.match(text, /What should change\?/);
-      assert.match(text, /is ready\. It runs on this computer/);
+      assert.match(text, /What should we build or fix\?/);
+      assert.match(text, /Runs on this computer\. Free/);
       assert.match(text, /broken-cart/);
       assert.ok(!(await run(`!!document.querySelector('[aria-label="Mode"]')`)), 'no Automation tab that does nothing');
-      assert.match(text, /Every change you keep adds a tile here/, 'an empty wall says what it is for');
+      assert.match(text, /Open the sample/);
+      const box = await run(`document.querySelector('main .bezel').getBoundingClientRect().toJSON()`);
+      assert.ok(Math.abs(box.top + box.height / 2 - 400) < 120, `the message box is in the middle of the window, not at ${Math.round(box.top)}`);
       assert.match(await run(`document.querySelector('[aria-label^="Permission"]').innerText`), /Asks first/);
       const bar = await run(`[...document.querySelectorAll('main .bezel button')].filter((b) => b.checkVisibility()).length`);
       assert.ok(bar <= 5, `${bar} buttons in the message box`);
@@ -134,12 +136,13 @@ app.whenReady().then(async () => {
       await click('Back', 'button.menu-item');
       await wait(`[...document.querySelectorAll('button.menu-item')].some((b) => b.textContent.includes('Speak instead of typing'))`, 'voice in the menu');
       await run(`document.body.click(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+      await wait(`!document.querySelector('main button.menu-item')`, 'Escape to close the menu after Back');
       await shot('1-first-visit');
     });
 
     await test('an edit asks in the chat, in plain words, and typing cannot approve it', async () => {
       await send('Fix the total');
-      await wait(`document.querySelector('[role=log]').innerText.includes('Wants to change 1 line in cart.mjs')`, 'the request in the chat');
+      await wait(`document.querySelector('[role=log]').innerText.includes('Change 1 line in cart.mjs?')`, 'the request in the chat');
       assert.match(await log(), /Read cart\.mjs and cart\.test\.mjs/);
       assert.ok(await run(`!!document.querySelector('aside [aria-label="Your turn"]')`), 'the task list marks your turn');
       assert.equal(await run('document.activeElement.tagName'), 'TEXTAREA', 'the cursor stays in the message box');
@@ -147,10 +150,10 @@ app.whenReady().then(async () => {
       await sleep(400);
       assert.equal(readFileSync(cart, 'utf8'), original, 'the file is untouched');
       await shot('2-chat');
-      await click('Allow this edit');
+      await click('Allow');
       await idle();
       assert.match(await log(), /Changed cart\.mjs/);
-      assert.equal(await run(`document.querySelector('[role=log] h2').textContent`), 'Fix the total', 'the request is the headline');
+      assert.equal(await run(`document.querySelector('[role=log] h2').textContent`), 'Fix the total', 'the request is shown');
       assert.doesNotMatch(await log(), /edit_file|read_file/);
     });
 
@@ -184,35 +187,39 @@ app.whenReady().then(async () => {
       await wait(`!${PANEL}`, 'the panel to close');
       assert.match(await run(`document.querySelector('[aria-label="Edit summary"]').innerText`), /Kept/);
       assert.ok(!(await run(`!!document.querySelector('aside [aria-label="Your turn"]')`)));
-      assert.ok(await run(`!!document.querySelector('[aria-label="Edit summary"] .tile-fill')`), 'the tile gets its glaze');
       await click('New task', 'aside button');
-      await wait(`document.querySelector('main').innerText.includes('Pick up where you stopped')`);
-      assert.match(await run(`document.querySelector('main').innerText`), /1 file changed, kept/);
+      await wait(`document.querySelector('main').innerText.includes('Recent')`);
+      assert.match(await run(`document.querySelector('main').innerText`), /1 file changed, kept[\s\S]*Today/);
     });
 
-    await test('the kept change is a tile on the wall, and the tile opens its task', async () => {
-      const WALL = `document.querySelector('[aria-label="Your changes"]')`;
-      assert.match(await run(`${WALL}.innerText`), /1 change kept/);
-      win.setContentSize(1000, 760);
-      await wait(`!${WALL}.checkVisibility()`, 'a small window to hide the wall');
-      win.setContentSize(1280, 800);
-      await wait(`${WALL}.checkVisibility()`, 'the wall to come back');
-      await wait(`!!document.querySelector('[aria-label="Kept: Fix the total"]')`, 'the tile');
-      await run(`document.querySelector('[aria-label="Kept: Fix the total"]').click()`);
-      await wait(`document.querySelector('[role=log]').innerText.includes('Changed cart.mjs')`, 'its task');
-      assert.ok(!(await run(`!!${WALL}`)), 'the chat has the room to itself');
-      await click('New task', 'aside button');
+    await test('Search finds a task by what was said in it, and Changes opens its review', async () => {
+      const key = (key) => run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, ctrlKey: true }))`);
+      await key('k');
+      await wait(`!!document.querySelector('dialog[open] input[type=search]')`, 'Search');
+      const all = await run(`document.querySelector('dialog[open]').innerText`);
+      for (const name of ['Fix the total', 'Side Chat', 'Background tasks', 'Automations']) assert.ok(all.includes(name), name);
+      await run(`(() => { const a = document.querySelector('dialog[open] input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(a, 'works out its total'); a.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await wait(`document.querySelectorAll('dialog[open] li button').length === 1`, 'only the task that says it');
+      await click('Fix the total', 'dialog[open] button');
+      await wait(`document.querySelector('[role=log]').innerText.includes('Changed cart.mjs')`, 'the task');
+      await click('Changes', 'header button');
+      await wait(`!!${PANEL}`, 'the review');
+      await click('Changes', 'header button');
+      await wait(`!${PANEL}`, 'the review to close');
+      await key('n');
+      await wait(`!!document.querySelector('main ul')`, 'the home screen after Ctrl+N');
     });
 
     await test('undo in the review puts the file back', async () => {
       writeFileSync(cart, original);
       await send('Fix the total again');
-      await click('Allow this edit');
+      await click('Allow');
       await idle();
       await click('New task', 'aside button');
       await wait(`document.querySelector('main').innerText.includes('waiting for your review')`);
       await shot('5-home');
-      await click('Review change', 'main button');
+      assert.match(await run(`document.querySelector('main').innerText`), /Waiting for you[\s\S]*Fix the total again[\s\S]*Review[\s\S]*Recent/, 'what waits comes first');
+      await click('Review', 'main li button');
       await wait(`!!${PANEL}`, 'the review from the home screen');
       await click('Undo it');
       await wait(`!${PANEL}`, 'the panel to close');
@@ -224,7 +231,7 @@ app.whenReady().then(async () => {
       writeFileSync(file, PARTS);
       await click('New task', 'aside button');
       await send('Both ends');
-      await click('Allow this edit');
+      await click('Allow');
       await idle();
       await click('Review changes');
       await wait(`!!${PANEL}`, 'the review panel');
@@ -244,7 +251,7 @@ app.whenReady().then(async () => {
       assert.ok(existsSync(path.join(cartDir, 'note-1.txt')) && existsSync(path.join(cartDir, 'note-2.txt')));
       edits = 5;
       await send('Two notes again');
-      await wait(`document.querySelector('[role=log]').innerText.includes('Wants to create note-6.txt')`, 'the next reply to ask again');
+      await wait(`document.querySelector('[role=log]').innerText.includes('Create note-6.txt?')`, 'the next reply to ask again');
       await click("Don't allow");
       await idle();
       assert.ok(!existsSync(path.join(cartDir, 'note-6.txt')));
@@ -275,8 +282,8 @@ app.whenReady().then(async () => {
       await send('Leave a mark');
       await click('Hello from the site', 'aside button');
       await wait(`JSON.parse(localStorage.getItem('kryto.workspace')) === ${JSON.stringify(siteDir)}`);
-      await wait(`document.querySelector('main').innerText.includes('Wants to create mark.txt')`, 'the request, shown while another task is open');
-      await click('Allow this edit');
+      await wait(`document.querySelector('main').innerText.includes('Create mark.txt?')`, 'the request, shown while another task is open');
+      await click('Allow');
       await wait(`!document.querySelector('aside [aria-label="Working"]')`, 'the other task to finish');
       await sleep(300);
       assert.ok(existsSync(path.join(cartDir, 'mark.txt')), 'written in broken-cart');
@@ -293,7 +300,7 @@ app.whenReady().then(async () => {
     });
 
     if (process.env.SHOTS) {
-      await run(`localStorage.setItem('kryto.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('kryto.prefs') ?? '{}'), theme: 'light' }))`);
+      await run(`localStorage.setItem('kryto.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('kryto.prefs') ?? '{}'), theme: 'quiet-light' }))`);
       await load();
       await click('New task', 'aside button');
       await shot('7-home-light');

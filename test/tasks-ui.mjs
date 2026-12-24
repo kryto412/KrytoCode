@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
       complete,
     });
     const win = new BrowserWindow({
-      show: Boolean(process.env.SHOT),
+      show: false,
       width: 1360,
       height: 860,
       webPreferences: { sandbox: true, contextIsolation: true, preload: path.join(root, 'dist-electron/electron/preload.cjs') },
@@ -82,9 +82,10 @@ app.whenReady().then(async () => {
       }
     };
 
-    // Open the board from the header button, then start two tasks through the form.
-    await waitFor(`return Boolean(document.querySelector('[aria-label^="Background tasks"]'))`, 'tasks button');
-    await js(`document.querySelector('button[aria-label^="Background tasks"]').click()`);
+    // Open the board from Search, then start two tasks through the form.
+    await waitFor(`return Boolean(document.querySelector('main textarea'))`, 'the app');
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))`);
+    await waitFor(`const b = [...document.querySelectorAll('dialog[open] button.menu-item')].find((x) => x.textContent.startsWith('Background tasks')); b?.click(); return Boolean(b)`, 'background tasks in Search');
     await waitFor(`return Boolean(document.querySelector('dialog[open] textarea[aria-label="New task"]'))`, 'board');
     const startTask = (text) =>
       js(`

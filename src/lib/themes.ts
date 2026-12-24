@@ -1,8 +1,8 @@
 import type { ThemeId } from '../types';
 
 export const THEMES: { id: ThemeId; name: string; canvas: string; light?: boolean }[] = [
-  { id: 'samarkand', name: 'Samarkand', canvas: '#0e1c2e' },
-  { id: 'samarkand-light', name: 'Samarkand Light', canvas: '#eaf0f0', light: true },
+  { id: 'quiet', name: 'Dark', canvas: '#18191b' },
+  { id: 'quiet-light', name: 'Light', canvas: '#ffffff', light: true },
   { id: 'obsidian', name: 'Kryto Studio', canvas: '#171716' },
   { id: 'light', name: 'Crisp Light', canvas: '#ffffff', light: true },
   { id: 'midnight', name: 'Midnight Slate', canvas: '#12141f' },

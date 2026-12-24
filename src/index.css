@@ -9,10 +9,11 @@
   --ink: #f3efe8; --muted: #a8a296; --accent: #f3efe8; --accent-ink: #1b1a18;
   --mid: color-mix(in srgb, var(--ink) 62%, var(--muted));
   --focus-ring: color-mix(in srgb, var(--ink) 70%, transparent);
-  /* Amber means one thing in this app: it is your turn. Do not use it for anything else. */
+  /* --turn means one thing in this app: it is your turn. Do not use it for anything else. */
   --turn: #efba78; --turn-ink: #21180e;
   --code-key: #9db4d0; --code-str: #a9c29b; --code-num: #d6b0a4; --code-fn: #e6d3b1; --code-note: #918b80;
   --good: #8ccfa6; --warn: #e3c07f; --bad: #eb9a94;
+  --added: var(--good); --removed: var(--bad);
 }
 [data-palette='midnight'] {
   --canvas: #12141f; --sidebar: #0f111b; --surface: #1a1d2c; --raised: #252a3f;
@@ -51,40 +52,40 @@
   --code-key: #2f5580; --code-str: #3b6330; --code-num: #8f4430; --code-fn: #6b4d10; --code-note: #66666f;
 }
 
-/* Samarkand: the blue, turquoise and gold of glazed tiles. The default look, in dark and light. */
-[data-palette='samarkand'] {
-  --canvas: #0e1c2e; --sidebar: #0a1524; --surface: #152840; --raised: #1f3757;
-  --line: rgb(190 220 235 / .12); --line-strong: rgb(190 220 235 / .2);
+:is([data-palette='midnight'], [data-palette='nord'], [data-palette='rose']) { --turn: #efba78; --turn-ink: #21180e; }
+
+/* Quiet: plain greys and one blue. The default look, in dark and light. */
+[data-palette='quiet'] {
+  --canvas: #18191b; --sidebar: #131416; --surface: #202124; --raised: #292a2e;
+  --line: #2a2b2f; --line-strong: #393a3f;
   --border: var(--line); --border-strong: var(--line-strong);
   --specular: transparent;
-  --ink: #eef2ea; --mid: #c4d0d6; --muted: #93a7b8; --accent: #eef2ea; --accent-ink: #0e1c2e;
-  --turn: #efb65a; --turn-ink: #2a1a05;
-  --good: #5cc7bb; --warn: #e6c98c; --bad: #f0907d;
-  --code-key: #8dbdec; --code-str: #8fd3b4; --code-num: #e3b3a2; --code-fn: #f0d49c; --code-note: #8398a9;
+  --ink: #ededef; --mid: #b0b1b7; --muted: #909198; --accent: #ededef; --accent-ink: #18191b;
+  --turn: #5b9bff; --turn-ink: #0c1a30;
+  --good: #b0b1b7; --warn: #d9bd8b; --bad: #f0908a;
+  --added: #30a46c; --removed: #e5484d;
+  --code-key: #a9bfe0; --code-str: #b3c9ab; --code-num: #d3b8ab; --code-fn: #dcd3bd; --code-note: #85868d;
 }
-[data-palette='samarkand-light'] {
+[data-palette='quiet-light'] {
   color-scheme: light;
-  --canvas: #eaf0f0; --sidebar: #dde7e8; --surface: #fbfdfc; --raised: #d3e0e1;
-  --line: rgb(16 38 59 / .13); --line-strong: rgb(16 38 59 / .24);
+  --canvas: #ffffff; --sidebar: #f6f6f7; --surface: #ffffff; --raised: #ececee;
+  --line: #e3e3e6; --line-strong: #d2d2d7;
   --border: var(--line); --border-strong: var(--line-strong);
   --specular: transparent;
-  --ink: #10263b; --mid: #33495c; --muted: #4c6272; --accent: #123f77; --accent-ink: #ffffff;
-  --focus-ring: rgb(16 38 59 / .6);
-  --turn: #965607; --turn-ink: #ffffff;
-  --good: #0c6b64; --warn: #7a5209; --bad: #a83a2a;
-  --code-key: #1f5f9c; --code-str: #1c6b4f; --code-num: #934329; --code-fn: #7a5209; --code-note: #566b7a;
-}
-/* The tile wall and the stars follow whichever look is chosen. */
-:root {
-  --grid: color-mix(in srgb, var(--ink) 13%, transparent);
-  --cross: #123f77;
-  --cross-faint: color-mix(in srgb, var(--cross) 26%, var(--sidebar));
+  --ink: #1b1c1e; --mid: #4d4e55; --muted: #686970; --accent: #1b1c1e; --accent-ink: #ffffff;
+  --focus-ring: rgb(27 28 30 / .6);
+  --turn: #1f66d6; --turn-ink: #ffffff;
+  --good: #4d4e55; --warn: #7a5209; --bad: #b3261e;
+  --added: #30a46c; --removed: #e5484d;
+  --code-key: #2f5580; --code-str: #3b6330; --code-num: #8f4430; --code-fn: #6b4d10; --code-note: #686970;
 }
 
 @theme inline {
-  --font-display: 'Michroma', 'Plus Jakarta Sans Variable', system-ui, sans-serif;
-  --font-sans: 'Schibsted Grotesk Variable', 'Plus Jakarta Sans Variable', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  /* Windows' own fonts: sharp at small sizes, and they have Russian letters. */
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --text-sm: .8125rem;
+  --text-base: .9375rem;
   --color-mid: var(--mid);
   --color-turn: var(--turn);
   --color-turn-ink: var(--turn-ink);
@@ -122,7 +123,7 @@
   button:not([class*='lg-']), input:not([class*='lg-']), textarea, select, summary, a {
     transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, opacity 180ms ease, transform 120ms ease;
   }
-  body { background: var(--canvas); color: var(--ink); font-size: .9375rem; -webkit-font-smoothing: antialiased; }
+  body { background: var(--canvas); color: var(--ink); font-size: .875rem; font-family: var(--font-sans); }
   button, select, summary, label { touch-action: manipulation; }
   button:not(:disabled), select, summary { cursor: pointer; }
   button:not(:disabled):not([class*='lg-']):active { transform: scale(0.97); }
@@ -139,33 +140,33 @@
 }
 
 @utility btn {
-  display: inline-flex; min-height: 2rem; align-items: center; justify-content: center; gap: .375rem;
-  border-radius: 999px; border: 1px solid var(--border-strong); padding-inline: .9rem; font-weight: 500;
-  background-color: color-mix(in srgb, var(--ink) 4%, transparent); box-shadow: inset 0 1px 0 var(--specular);
-  &:hover:not(:disabled) { background-color: color-mix(in srgb, var(--ink) 11%, transparent); }
+  display: inline-flex; min-height: 1.875rem; align-items: center; justify-content: center; gap: .375rem;
+  border-radius: .375rem; padding-inline: .75rem; font-size: .8125rem; font-weight: 600; white-space: nowrap;
+  background-color: var(--raised);
+  &:hover:not(:disabled) { background-color: color-mix(in srgb, var(--ink) 8%, var(--raised)); }
   &:active:not(:disabled) { transform: scale(0.97); }
   &:disabled { opacity: .4; }
 }
 @utility icon-btn {
-  display: inline-flex; width: 2rem; height: 2rem; flex-shrink: 0; align-items: center; justify-content: center;
-  border-radius: 999px; color: var(--muted);
+  display: inline-flex; width: 1.75rem; height: 1.75rem; flex-shrink: 0; align-items: center; justify-content: center;
+  border-radius: .375rem; color: var(--muted);
   &:hover { background-color: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
   &:active:not(:disabled) { transform: scale(0.97); }
 }
 @utility chip {
-  display: inline-flex; min-height: 2rem; min-width: 0; align-items: center; gap: .25rem; border-radius: 999px;
-  padding-inline: .7rem; font-weight: 500; color: var(--muted);
+  display: inline-flex; min-height: 1.75rem; min-width: 0; align-items: center; gap: .375rem; border-radius: .375rem;
+  padding-inline: .5625rem; font-size: .8125rem; color: var(--muted);
   &:hover, &[aria-expanded='true'] { background-color: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
   &:active:not(:disabled) { transform: scale(0.97); }
 }
 @utility field {
-  min-height: 2.125rem; width: 100%; border-radius: 999px; border: 1px solid var(--border-strong);
-  background-color: color-mix(in srgb, var(--canvas) 70%, transparent); padding-inline: .875rem; box-shadow: inset 0 1px 2px rgb(0 0 0 / .18);
-  &:is(textarea) { border-radius: .875rem; padding-block: .5rem; }
+  min-height: 2rem; width: 100%; border-radius: .375rem; border: 1px solid var(--border-strong);
+  background-color: color-mix(in srgb, var(--canvas) 70%, transparent); padding-inline: .625rem;
+  &:is(textarea) { border-radius: .375rem; padding-block: .5rem; }
 }
 @utility menu-item {
-  display: flex; min-height: 2.125rem; width: 100%; align-items: center; gap: .5rem; border-radius: .75rem;
-  padding-inline: .625rem; text-align: left;
+  display: flex; min-height: 1.875rem; width: 100%; align-items: center; gap: .5625rem; border-radius: .375rem;
+  padding-inline: .5rem; text-align: left;
   &:hover { background-color: color-mix(in srgb, var(--ink) 8%, transparent); }
   &:active:not(:disabled) { transform: scale(0.97); }
 }
@@ -200,9 +201,6 @@
 .glass-panel.lg-glass { --lg-glass: color-mix(in srgb, var(--surface) 93%, transparent); --lg-blur: 18px; box-shadow: inset 0 0 0 1px var(--border-strong), inset 0 1px 0 var(--specular), 0 28px 60px -24px rgb(0 0 0 / .75); }
 .search-wide.lg-input { max-width: none; }
 
-/* Display type, as on the product photo: wide and calm. Headings only. */
-.display { font-family: var(--font-display); letter-spacing: .01em; }
-
 /* Formatted replies (components/Markdown.tsx). */
 .md { display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; line-height: 1.625; overflow-wrap: break-word; }
 .md p { white-space: pre-wrap; }
@@ -232,22 +230,22 @@
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent; }
 
 /* On paper-white themes the same light would read as a grey smudge. */
-:root[data-theme='light'] .bezel { box-shadow: inset 0 1px 0 0 var(--specular), 0 18px 44px -30px rgb(0 0 0 / .35); }
+:root[data-theme='light'] .bezel { box-shadow: 0 1px 3px rgb(0 0 0 / .07); }
 
 /* ───────── Model vendors: each gets its own colour, type and shape ─────────
    `.brand-<id>` only sets variables, so it can sit on a row, a chip or a card.
    `--b` colour · `--bhead` header font · `--bbody` reply font · `--cr` card corners · `--br` chip corners */
-.brand-google { --b: #4285f4; --bhead: 'Google Sans', 'Product Sans', 'Plus Jakarta Sans Variable', system-ui, sans-serif; --cr: 1.5rem; --br: 999px; }
+.brand-google { --b: #4285f4; --bhead: 'Google Sans', 'Product Sans', system-ui, sans-serif; --cr: 1.5rem; --br: 999px; }
 .brand-anthropic { --b: #d97757; --bhead: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif; --bbody: var(--bhead); --cr: 1.1rem; --br: 999px; }
-.brand-openai { --b: #10a37f; --bhead: 'Schibsted Grotesk Variable', system-ui, sans-serif; --bbody: var(--bhead); --cr: .5rem; --br: .5rem; }
-.brand-openrouter { --b: #6467f2; --bhead: 'Plus Jakarta Sans Variable', system-ui, sans-serif; --cr: .75rem; --br: .75rem; }
-.brand-groq { --b: #f55036; --bhead: 'JetBrains Mono', ui-monospace, Consolas, monospace; --cr: .25rem .75rem .75rem .25rem; --br: .35rem; }
-.brand-mistral { --b: #fa520f; --bhead: 'JetBrains Mono', ui-monospace, Consolas, monospace; --cr: 2px; --br: 2px; }
-.brand-nvidia { --b: #76b900; --bhead: 'Schibsted Grotesk Variable', system-ui, sans-serif; --cr: .25rem; --br: .3rem; }
-.brand-deepseek { --b: #4d6bfe; --bhead: 'Plus Jakarta Sans Variable', system-ui, sans-serif; --cr: 1.25rem; --br: 999px; }
-.brand-xai { --b: var(--ink); --bhead: 'JetBrains Mono', ui-monospace, Consolas, monospace; --cr: 0; --br: 0; }
-.brand-local { --b: #8b7cf6; --bhead: 'JetBrains Mono', ui-monospace, Consolas, monospace; --cr: .5rem; --br: .5rem; }
-.brand-opencode { --b: #2fb8a6; --bhead: 'JetBrains Mono', ui-monospace, Consolas, monospace; --cr: .75rem; --br: .75rem; }
+.brand-openai { --b: #10a37f; --bhead: system-ui, sans-serif; --bbody: var(--bhead); --cr: .5rem; --br: .5rem; }
+.brand-openrouter { --b: #6467f2; --bhead: system-ui, sans-serif; --cr: .75rem; --br: .75rem; }
+.brand-groq { --b: #f55036; --bhead: ui-monospace, Consolas, monospace; --cr: .25rem .75rem .75rem .25rem; --br: .35rem; }
+.brand-mistral { --b: #fa520f; --bhead: ui-monospace, Consolas, monospace; --cr: 2px; --br: 2px; }
+.brand-nvidia { --b: #76b900; --bhead: system-ui, sans-serif; --cr: .25rem; --br: .3rem; }
+.brand-deepseek { --b: #4d6bfe; --bhead: system-ui, sans-serif; --cr: 1.25rem; --br: 999px; }
+.brand-xai { --b: var(--ink); --bhead: ui-monospace, Consolas, monospace; --cr: 0; --br: 0; }
+.brand-local { --b: #8b7cf6; --bhead: ui-monospace, Consolas, monospace; --cr: .5rem; --br: .5rem; }
+.brand-opencode { --b: #2fb8a6; --bhead: ui-monospace, Consolas, monospace; --cr: .75rem; --br: .75rem; }
 .brand-custom { --b: var(--muted); --cr: 1rem; --br: 999px; }
 
 .brand-mark { flex-shrink: 0; }
@@ -267,7 +265,7 @@
   background: linear-gradient(100deg, color-mix(in srgb, var(--good) 20%, transparent) 40%, color-mix(in srgb, var(--good) 42%, transparent) 50%, color-mix(in srgb, var(--good) 20%, transparent) 60%) 0 0 / 250% 100%;
   animation: tag-shine 3.2s ease-in-out infinite; }
 .tier-free svg { margin-left: -.1rem; }
-.tier-local { color: var(--ink); border: 1px dashed color-mix(in srgb, var(--ink) 40%, transparent); font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; font-weight: 500; letter-spacing: .02em; }
+.tier-local { color: var(--ink); border: 1px dashed color-mix(in srgb, var(--ink) 40%, transparent); font-family: ui-monospace, Consolas, monospace; font-weight: 500; letter-spacing: .02em; }
 .tier-paid { color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 50%, transparent); }
 @keyframes tag-shine { 0%, 55% { background-position: 100% 0; } 100% { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .tier-free { animation: none; background: color-mix(in srgb, var(--good) 22%, transparent); } }
@@ -305,30 +303,20 @@
 ::selection { background: color-mix(in srgb, var(--ink) 26%, transparent); }
 :is(input, textarea) { caret-color: var(--ink); }
 
-/* A reply's timeline: one row per step, joined by a thin line. */
+/* What the user asked for. On white, a grey bubble shows better than a white one. */
+.request { background: var(--surface); }
+:root[data-theme='light'] .request { background: var(--raised); }
+
+/* A reply's steps: one short line each. */
 .steps { display: grid; }
-.step { position: relative; display: grid; grid-template-columns: 1.875rem minmax(0, 1fr); gap: .875rem; padding-bottom: .875rem; }
-.step:last-child { padding-bottom: 0; }
-.step:not(:last-child)::before { content: ''; position: absolute; top: 2.125rem; bottom: .25rem; left: .9375rem; width: 1px; background: var(--border-strong); }
-.step-star { display: grid; width: 1.875rem; height: 1.875rem; place-items: center; }
+.step { display: grid; grid-template-columns: .875rem minmax(0, 1fr); gap: .5625rem; color: var(--mid); font-size: .84375rem; }
+.step > .state-mark { height: 1.75rem; }
+.state-mark { display: grid; width: .875rem; flex-shrink: 0; place-items: center; color: var(--muted); }
+.state-mark[data-state='bad'] { color: var(--bad); }
+.turn-dot { width: .4375rem; height: .4375rem; border-radius: 50%; background: var(--turn); }
 .spinner { display: inline-block; width: .75rem; height: .75rem; flex-shrink: 0; border: 1.6px solid var(--muted); border-top-color: transparent; border-radius: 99px; animation: spin 900ms linear infinite; }
 
-/* The AI at work: a light runs round the star's outline. */
-.star-working { stroke-dasharray: 34 66; animation: star-run 1.8s linear infinite; }
-@keyframes star-run { to { stroke-dashoffset: -100; } }
-/* Keeping a change: the glaze runs in over the gold, from the middle outwards. */
-.tile-fill { animation: tile-fill 700ms cubic-bezier(.3, .7, .2, 1) both; transform-origin: center; }
-@keyframes tile-fill { from { clip-path: circle(0% at 50% 50%); transform: rotate(-45deg); } to { clip-path: circle(75% at 50% 50%); transform: none; } }
-
-/* A switch that is on has the colour of a kept change. */
-.lg-switch .lg-switch-fill { background: color-mix(in srgb, var(--good) 72%, var(--canvas)); }
-
-/* The user's wall, beside the message box at home. Smaller windows leave the room to the message box. */
-.tile-wall { display: flex; width: 320px; flex: none; flex-direction: column; margin: 0 .625rem .625rem 0; overflow: hidden; border-radius: 1rem; background: var(--sidebar); }
-@media (max-width: 1180px) { .tile-wall { display: none; } }
-.tile-button { position: absolute; border-radius: 50%; }
-.tile-button:hover { background: rgb(255 255 255 / .14); }
-.tile-button:focus-visible { outline-offset: -3px; outline-width: 3px; }
+.lg-switch .lg-switch-fill { background: color-mix(in srgb, var(--ink) 50%, var(--canvas)); }
 
 /* Kerning makes the browser measure an unbroken word again for every line it wraps to, so one long line
    (minified code, a data URL) in a reply could freeze the window for seconds. */
@@ -342,30 +330,30 @@
 [data-tok='num'] { color: var(--code-num); }
 [data-tok='fn'] { color: var(--code-fn); }
 [data-tok='note'] { color: var(--code-note); }
-.code-lines { padding-block: .5rem; font-family: var(--font-mono); font-size: .8125rem; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.code-lines { padding-block: .5rem; font-family: var(--font-mono); font-size: .78125rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
 .code-lines > div { min-height: 1.8em; padding: 0 1rem 0 1.75ch; text-indent: -1.75ch; }
 .code-lines > div:has(.code-number) { padding-left: calc(3.25rem + 1.75ch); text-indent: calc(-3.25rem - 1.75ch); }
 .code-lines span { text-indent: 0; }
-.code-lines [data-line='add'] { background: color-mix(in srgb, var(--good) 14%, transparent); }
-.code-lines [data-line='del'] { background: color-mix(in srgb, var(--bad) 13%, transparent); }
+.code-lines [data-line='add'] { background: color-mix(in srgb, var(--added) 15%, transparent); }
+.code-lines [data-line='del'] { background: color-mix(in srgb, var(--removed) 13%, transparent); }
 .code-number { display: inline-block; width: 3.25rem; padding-right: .75rem; text-align: right; color: var(--muted); user-select: none; }
 .code-sign { display: inline-block; width: 1.75ch; padding-left: .25ch; color: var(--muted); user-select: none; }
 
 /* The review sits beside the chat, and covers it only when there is no room for both. */
-.review-panel { display: flex; flex-direction: column; flex: 0 0 clamp(26rem, 57%, 50rem); min-width: 0; margin: 0 .625rem .625rem 0; overflow: hidden; border-radius: 1rem; background: var(--surface); }
+.review-panel { display: flex; flex-direction: column; flex: 0 0 max(26rem, 100% - 27.5rem); min-width: 0; overflow: hidden; border-left: 1px solid var(--line); }
 .review-panel[hidden] { display: none; }
 .review-panel .bg-canvas { overflow-x: auto; }
-@media (max-width: 1080px) { .review-panel { position: absolute; inset: 3rem .625rem .625rem; z-index: 30; margin: 0; border: 1px solid var(--border-strong); } }
+@media (max-width: 1080px) { .review-panel { position: absolute; inset: 2.75rem 0 0; z-index: 30; border-left: 0; background: var(--canvas); } }
 :root .glass-panel.lg-glass {
   --lg-glass: var(--surface);
   --lg-blur: 0px;
   border-radius: .75rem;
 }
 :root :is(.btn, .chip, .field, .icon-btn, .lg-btn, .lg-input, .lg-modal-card) {
-  border-radius: .55rem;
+  border-radius: .375rem;
 }
 :root .bezel {
-  border-radius: 1rem;
+  border-radius: .625rem;
   background: var(--surface);
   box-shadow: none;
 }
@@ -407,11 +395,8 @@
 .studio-menu {
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  border-radius: .75rem;
+  border-radius: .625rem;
   background: var(--surface);
   box-shadow: 0 12px 32px rgb(0 0 0 / .3);
 }
-.studio-sidebar { background: var(--sidebar); }
-
-/* The app's own fonts have no Russian letters; one font for everything looks better than two mixed in a line. */
-:root:lang(ru) :is(body, .display, .font-sans, .font-display) { font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
+.studio-sidebar { border-right: 1px solid var(--line); background: var(--sidebar); }

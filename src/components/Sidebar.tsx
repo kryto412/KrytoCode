@@ -1,22 +1,19 @@
-import { SearchField } from 'glisse';
-import { useEffect, useRef, useState } from 'react';
-import { searchChats } from '../lib/chatStore';
+import { useState } from 'react';
 import { projectOf } from '../lib/workspace';
-import type { StarState } from '../lib/tiles';
+import type { State } from '../lib/status';
 import type { Thread } from '../types';
 import AccountMenu from './AccountMenu';
 import Icon from './Icon';
-import { Star } from './Tile';
+import StateMark from './StateMark';
+import TasksButton from './tasks/TasksButton';
 import { tr } from '../lib/i18n';
 
 interface Props {
   open: boolean;
   threads: Thread[];
   activeId: string | null;
-  /** What the star beside a task shows. */
-  starOf: (thread: Thread) => { state: StarState; seed: number };
-  searching: boolean;
-  onSearching: (on: boolean) => void;
+  stateOf: (thread: Thread) => State;
+  onSearch: () => void;
   onClose: () => void;
   onNew: () => void;
   onSelect: (id: string) => void;
@@ -24,10 +21,10 @@ interface Props {
   /** Absent in the browser build, where nothing can run by itself. */
   onAutomations?: () => void;
   checkFailing: boolean;
+  onOpenTasks: () => void;
 }
 
-export default function Sidebar({ open, threads, activeId, starOf, searching, onSearching, onClose, onNew, onSelect, onSettings, onAutomations, checkFailing }: Props) {
-  const [query, setQuery] = useState('');
+export default function Sidebar({ open, threads, activeId, stateOf, onSearch, onClose, onNew, onSelect, onSettings, onAutomations, checkFailing, onOpenTasks }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const toggle = (key: string) =>
     setCollapsed((s) => {
@@ -35,27 +32,7 @@ export default function Sidebar({ open, threads, activeId, starOf, searching, on
       if (!next.delete(key)) next.add(key);
       return next;
     });
-  const input = useRef<HTMLInputElement>(null);
-  const needle = searching ? query.trim().toLowerCase() : '';
-  // Matches inside messages, keyed by thread id, with a snippet of the matching text.
-  const [inText, setInText] = useState<Map<string, string>>(new Map());
-  useEffect(() => {
-    if (needle.length < 2) return setInText(new Map());
-    let live = true;
-    const timer = setTimeout(() => {
-      void searchChats(needle).then((hits) => live && setInText(new Map(hits.map((h) => [h.threadId, h.snippet]))));
-    }, 200);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [needle]);
-  const shown = threads.filter((t) => `${projectOf(t).name} ${t.title}`.toLowerCase().includes(needle) || inText.has(t.id));
-  const groups = new Map(shown.map((t) => [projectOf(t).key, projectOf(t).name]));
-
-  useEffect(() => {
-    if (searching && open) input.current?.focus();
-  }, [searching, open]);
+  const groups = new Map(threads.map((t) => [projectOf(t).key, projectOf(t).name]));
 
   return (
     <>
@@ -64,19 +41,19 @@ export default function Sidebar({ open, threads, activeId, starOf, searching, on
         onClick={onClose}
         className={`fixed inset-0 z-30 bg-black/50 backdrop-blur-[2px] transition-opacity duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:hidden ${open ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
       />
-      {/* The width collapses while the inner column keeps its fixed 240px size, so text never squishes mid-motion. */}
+      {/* The width collapses while the inner column keeps its fixed 236px size, so text never squishes mid-motion. */}
       <aside
         inert={!open}
         aria-label={tr('Sidebar')}
         className={`fixed inset-y-0 left-0 z-40 shrink-0 overflow-hidden transition-[width,opacity,transform] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:static ${
-          open ? 'w-[256px] translate-x-0 opacity-100' : 'pointer-events-none w-[256px] -translate-x-full opacity-0 md:w-0 md:-translate-x-4'
+          open ? 'w-[236px] translate-x-0 opacity-100' : 'pointer-events-none w-[236px] -translate-x-full opacity-0 md:w-0 md:-translate-x-4'
         }`}
       >
-        <div className="h-full w-[256px] shrink-0">
+        <div className="h-full w-[236px] shrink-0">
         <div className="studio-sidebar h-full overflow-hidden">
         <div className="flex h-full flex-col">
-        <div className="app-drag flex h-12 shrink-0 items-center justify-between px-3">
-          <span className="display pl-2 text-[12.5px]" translate="no">
+        <div className="app-drag flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
+          <span className="font-semibold" translate="no">
             KrytoCode
           </span>
           <button type="button" className="icon-btn" aria-label={tr('Close sidebar')} title={tr('Close sidebar (Ctrl+B)')} onClick={onClose}>
@@ -85,62 +62,47 @@ export default function Sidebar({ open, threads, activeId, starOf, searching, on
         </div>
 
         <nav aria-label={tr('Primary')} className="grid gap-0.5 px-2">
-          <button type="button" className="menu-item font-medium" onClick={onNew}>
-            <Icon name="plus" /> {tr('New task')}
+          <button type="button" className="menu-item text-mid aria-[current=page]:bg-raised aria-[current=page]:text-ink" aria-current={activeId ? undefined : 'page'} onClick={onNew}>
+            <Icon name="plus" /> {tr('New task')} <kbd aria-hidden="true" className="ml-auto font-sans text-xs text-muted">Ctrl N</kbd>
           </button>
-          <button type="button" className="menu-item text-muted" aria-expanded={searching} onClick={() => onSearching(!searching)}>
-            <Icon name="search" /> {tr('Search')}
+          <button type="button" className="menu-item text-mid" onClick={onSearch}>
+            <Icon name="search" /> {tr('Search')} <kbd aria-hidden="true" className="ml-auto font-sans text-xs text-muted">Ctrl K</kbd>
           </button>
-          {searching && (
-            <SearchField
-              ref={input}
-              className="search-wide"
-              size="md"
-              aria-label={tr('Search conversations')}
-              placeholder={tr('Search titles and messages…')}
-              value={query}
-              onValueChange={setQuery}
-              onKeyDown={(e) => e.key === 'Escape' && onSearching(false)}
-            />
-          )}
           {onAutomations && (
-            <button type="button" className="menu-item text-muted" onClick={onAutomations}>
+            <button type="button" className="menu-item text-mid" onClick={onAutomations}>
               <Icon name="clock" /> {tr('Automations')}
               {checkFailing && (
                 <span className="ml-auto flex shrink-0 items-center gap-2 text-sm whitespace-nowrap text-mid">
-                  {tr('Check failed')} <Star state="turn" size={14} />
+                  {tr('Check failed')} <StateMark state="turn" />
                 </span>
               )}
             </button>
           )}
+          <TasksButton onOpen={onOpenTasks} />
         </nav>
 
         <div className="mt-4 min-h-0 flex-1 overflow-y-auto px-2">
           {[...groups].map(([folder, name]) => {
-            const inFolder = shown.filter((t) => projectOf(t).key === folder);
+            const inFolder = threads.filter((t) => projectOf(t).key === folder);
             const ids = new Set(inFolder.map((t) => t.id));
             // A fork sits under its parent when both are in this group; otherwise it is a top-level row.
             const childrenOf = (id: string) => inFolder.filter((t) => t.forkedFrom?.id === id);
             const roots = inFolder.filter((t) => !t.forkedFrom || !ids.has(t.forkedFrom.id));
-            const closed = collapsed.has(folder) && !needle;
+            const closed = collapsed.has(folder);
             const row = (t: Thread, depth: number): React.ReactNode => {
               const kids = childrenOf(t.id);
-              const kidsClosed = collapsed.has(t.id) && !needle;
-              const star = starOf(t);
+              const kidsClosed = collapsed.has(t.id);
+              const state = stateOf(t);
               return (
                 <li key={t.id}>
                   <div className="group/row flex items-center">
                     <button
                       type="button"
-                      className={`menu-item min-w-0 flex-1 text-mid aria-[current=page]:bg-surface aria-[current=page]:text-ink ${depth ? 'pl-7' : ''}`}
+                      className={`menu-item min-w-0 flex-1 text-mid aria-[current=page]:bg-raised aria-[current=page]:text-ink ${depth ? 'pl-7' : ''}`}
                       aria-current={t.id === activeId ? 'page' : undefined}
                       onClick={() => onSelect(t.id)}
                     >
-                      <Star {...star} label={star.state === 'turn' ? tr('Your turn') : star.state === 'working' ? tr('Working') : star.state === 'bad' ? tr('Stopped with an error') : undefined} />
-                      <span className="flex min-w-0 flex-col items-start">
-                        <span className="w-full truncate">{t.title}</span>
-                        {needle && inText.has(t.id) && <span className="w-full truncate text-[11px] text-muted">{inText.get(t.id)}</span>}
-                      </span>
+                      <span className="min-w-0 truncate">{t.title}</span>
                       {kids.length > 0 && (
                         <span
                           role="button"
@@ -171,6 +133,8 @@ export default function Sidebar({ open, threads, activeId, starOf, searching, on
                             <span className="truncate">{t.worktree.branch.split('/').pop()}</span>
                           </span>
                         )}
+                        {/* Only what needs attention is marked; a finished task is just its name. */}
+                        {state !== 'kept' && <StateMark state={state} label={state === 'turn' ? tr('Your turn') : state === 'working' ? tr('Working') : tr('Stopped with an error')} />}
                       </span>
                     </button>
                   </div>
@@ -180,7 +144,7 @@ export default function Sidebar({ open, threads, activeId, starOf, searching, on
             };
             return (
               <section key={folder} aria-label={name} className="mb-4">
-                <button type="button" aria-expanded={!closed} className="group/head flex w-full items-center gap-1 rounded-lg px-2.5 py-1 text-left text-sm text-muted hover:text-ink" title={folder} onClick={() => toggle(folder)}>
+                <button type="button" aria-expanded={!closed} className="group/head flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs text-muted hover:text-ink" title={folder} onClick={() => toggle(folder)}>
                   <span className="truncate">{name}</span>
                   <span className={`opacity-0 transition-[transform,opacity] group-hover/head:opacity-100 group-focus-visible/head:opacity-100 ${closed ? 'opacity-100' : ''} duration-150 ${closed ? '-rotate-90' : ''}`}>
                     <Icon name="chevron" size={12} />
@@ -190,14 +154,13 @@ export default function Sidebar({ open, threads, activeId, starOf, searching, on
               </section>
             );
           })}
-          {!shown.length && <p className="px-2 text-muted">{threads.length ? tr('No tasks match.') : tr('Your tasks will be listed here.')}</p>}
-        </div>
+                  </div>
 
-        <div className="flex items-center pr-2">
-          <div className="min-w-0 flex-1"><AccountMenu onSettings={onSettings} /></div>
-          <button type="button" className="icon-btn" aria-label={tr('Settings')} title={tr('Settings (Ctrl+,)')} onClick={() => onSettings()}>
-            <Icon name="gear" />
+        <div className="relative flex items-center gap-1 p-2">
+          <button type="button" className="menu-item min-w-0 text-mid" aria-label={tr('Settings')} title={tr('Settings (Ctrl+,)')} onClick={() => onSettings()}>
+            <Icon name="gear" /> {tr('Settings')}
           </button>
+          <AccountMenu onSettings={onSettings} />
         </div>
         </div>
         </div>

@@ -19,6 +19,6 @@ export function useAppearance(prefs: Prefs) {
       root.style.removeProperty('--accent');
       root.style.removeProperty('--accent-ink');
     }
-    void window.krytocode?.window?.setTheme(canvas, light ? '#10263b' : '#F3F4F6');
+    void window.krytocode?.window?.setTheme(canvas, light ? '#1b1c1e' : '#ededef');
   }, [prefs.theme, prefs.density, prefs.fontSize, prefs.accent]);
 }

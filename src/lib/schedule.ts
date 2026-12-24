@@ -12,6 +12,17 @@ export function scheduleText(s: AutomationSchedule): string {
   return tr('{days} at {time}', { days, time: s.time });
 }
 
+/** The day something happened, as short as people say it: "Yesterday", "Monday", "3 November". */
+export function dayText(ms: number, now = Date.now()): string {
+  const date = new Date(ms);
+  const today = new Date(now);
+  // Counted in calendar days, so a clock change never shifts it.
+  const ago = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())) / 86_400_000);
+  if (ago <= 0) return tr('Today');
+  if (ago === 1) return tr('Yesterday');
+  return ago < 7 ? tr(DAYS[date.getDay()]) : tr('{date} {month}', { date: date.getDate(), month: tr(MONTHS[date.getMonth()]) });
+}
+
 /** A moment as people say it: "tomorrow at 09:00". */
 export function whenText(ms: number, now = Date.now()): string {
   const date = new Date(ms);

@@ -87,9 +87,9 @@ function BeforeAfter({ pictures }: { pictures: Exclude<ChangePictures, { same: t
         <figure key={side} className="min-w-0">
           <figcaption className={`pb-1.5 text-sm font-medium ${side === 'before' ? 'text-muted' : ''}`}>{side === 'before' ? tr('Before') : tr('After')}</figcaption>
           {taking ? (
-            <div className="aspect-3/2 animate-pulse rounded-[10px] bg-raised" />
+            <div className="aspect-3/2 animate-pulse rounded-[.4375rem] bg-raised" />
           ) : (
-            <button type="button" aria-pressed={large} title={large ? tr('Show smaller') : tr('Show larger')} className="block w-full overflow-hidden rounded-[10px] border border-line" onClick={() => setLarge(!large)}>
+            <button type="button" aria-pressed={large} title={large ? tr('Show smaller') : tr('Show larger')} className="block w-full overflow-hidden rounded-[.4375rem] border border-line" onClick={() => setLarge(!large)}>
               <img src={pictures[side]} alt={side === 'before' ? tr('Your site before the change') : tr('Your site after the change')} className={`block w-full ${side === 'before' ? 'opacity-60' : ''}`} />
             </button>
           )}
@@ -101,7 +101,6 @@ function BeforeAfter({ pictures }: { pictures: Exclude<ChangePictures, { same: t
 
 /** Shows one reply's changes beside the chat: what changed, the code, and the choice to keep or undo it. */
 export default function ReviewPanel({ review, message, checking, onCheck, onExplain, explaining, explainHint, onKeep, onUndo, onClose }: Props) {
-  const [tab, setTab] = useState<'changes' | 'check'>('changes');
   const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -149,32 +148,35 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
         onClose();
       }}
     >
-      <nav aria-label={tr('Review')} className="flex shrink-0 items-center gap-1 px-4 pt-3">
-        {(['changes', 'check'] as const).map((id) => (
-          <button key={id} type="button" aria-pressed={tab === id} className="chip aria-pressed:text-ink" onClick={() => setTab(id)}>
-            {id === 'changes' ? tr('Changes') : tr('Project check')}
-          </button>
-        ))}
-        <button type="button" className="icon-btn ml-auto" aria-label={tr('Close review')} title={tr('Close (Esc)')} onClick={onClose}>
-          <Icon name="close" />
-        </button>
-      </nav>
-
       <div className="min-h-0 flex-1 overflow-y-auto">
         <header className="px-6 pt-4 pb-5">
-          <h2 ref={heading} tabIndex={-1} className="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.02em] break-words outline-none">
+          <div className="flex items-start gap-3">
+          <h2 ref={heading} tabIndex={-1} className="min-w-0 flex-1 pt-0.5 text-[1.125rem] leading-[1.35] font-semibold break-words outline-none">
             {names.length === 1
               ? tr('{lines} in {file}', { lines: lineLabel(total), file: names[0].split('/').pop() })
               : trn(names.length, '{lines} in {n} file', '{lines} in {n} files', { lines: lineLabel(total) })}
           </h2>
-          {tab === 'changes' && pictures && (pictures === 'taking' || !pictures.same) && <BeforeAfter pictures={pictures} />}
-          {tab === 'changes' && words && (
-            <div className="mt-3.5 max-w-[62ch] text-mid">
+          <button type="button" className="icon-btn" aria-label={tr('Close review')} title={tr('Close (Esc)')} onClick={onClose}>
+            <Icon name="close" />
+          </button>
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1 text-mid">
+            <p title={check?.command} className={check?.state === 'failed' ? 'text-bad' : ''}>{tr(CHECK_TEXT[check?.state ?? 'idle'])}</p>
+            {onCheck && check && (
+              <button type="button" className="chip" disabled={checking} onClick={onCheck}>
+                {checking ? tr('Running…') : tr('Run the check')}
+              </button>
+            )}
+          </div>
+          {check?.detail && check.state !== 'passed' && <pre className="mt-2 max-h-48 overflow-auto rounded-[.4375rem] bg-sidebar p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{check.detail}</pre>}
+          {pictures && (pictures === 'taking' || !pictures.same) && <BeforeAfter pictures={pictures} />}
+          {words && (
+            <div className="mt-3 max-w-[62ch]">
               <Markdown text={words} />
             </div>
           )}
-          {tab === 'changes' && pictures && pictures !== 'taking' && pictures.same && <p className="mt-2 text-sm text-muted">{tr('Your site looks the same when it opens. Use Preview to try the change.')}</p>}
-          {tab === 'changes' && onExplain && unexplained && parts.length > 0 && (
+          {pictures && pictures !== 'taking' && pictures.same && <p className="mt-2 text-sm text-muted">{tr('Your site looks the same when it opens. Use Preview to try the change.')}</p>}
+          {onExplain && unexplained && parts.length > 0 && (
             <button type="button" className="btn mt-3" disabled={explaining} title={explainHint} onClick={onExplain}>
               <Icon name="wand" size={15} />
               {explaining ? tr('Explaining…') : tr('Explain in plain words')}
@@ -182,8 +184,6 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
           )}
         </header>
 
-        {tab === 'changes' ? (
-          <>
             {files.map((file) => (
               <figure key={file.path} className="mb-4">
                 <figcaption className="flex items-center gap-2 px-6 pb-2 text-sm text-muted">
@@ -198,7 +198,7 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
                   return (
                     <div key={i}>
                     {words && <p className="max-w-[62ch] px-6 pt-1 pb-3">{words}</p>}
-                    <div className="mx-6 mb-2 overflow-hidden rounded-[10px] bg-canvas">
+                    <div className="mx-6 mb-2 overflow-hidden rounded-[.4375rem] bg-sidebar">
                       <div className={out ? 'opacity-40' : ''}>
                         <CodeLines lines={hunk.lines} lang={langOf(file.path)} oldStart={hunk.oldStart} newStart={hunk.newStart} />
                       </div>
@@ -216,22 +216,9 @@ export default function ReviewPanel({ review, message, checking, onCheck, onExpl
               </figure>
             ))}
             {!files.length && <p className="px-6 text-muted">{tr('The files now match how they were before this reply.')}</p>}
-          </>
-        ) : (
-          <div className="grid gap-3 px-6 pb-5">
-            <p className={check?.state === 'passed' ? 'text-good' : check?.state === 'failed' ? 'text-bad' : 'text-mid'}>{tr(CHECK_TEXT[check?.state ?? 'idle'])}</p>
-            {check?.command && <p className="font-mono text-[13px] break-words text-muted">{check.command}</p>}
-            {check?.detail && <pre className="overflow-x-auto rounded-lg bg-canvas p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{check.detail}</pre>}
-            {onCheck && check && (
-              <button type="button" className="btn justify-self-start" disabled={checking} onClick={onCheck}>
-                {checking ? tr('Running…') : tr('Run the check')}
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
-      <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-6 py-3.5">
+      <footer className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-t border-line px-6 py-3">
         {!kept && (
           <button type="button" className="btn border-transparent bg-turn font-semibold text-turn-ink hover:not-disabled:bg-turn hover:not-disabled:opacity-90" disabled={checking} onClick={keep}>
             {leftOut.size ? tr('Keep the rest') : tr('Keep the change')}

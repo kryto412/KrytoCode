@@ -1,19 +1,20 @@
 import { isActive, useTasks } from '../../hooks/useTasks';
 import { tr } from '../../lib/i18n';
-import { Star } from '../Tile';
+import StateMark from '../StateMark';
+import Icon from '../Icon';
 
-/** Header button for the task board; shows how many tasks are running and if one needs you. */
+/** Sidebar row for background tasks. It is there only while one runs or needs the user; Search always has them. */
 export default function TasksButton({ onOpen }: { onOpen: () => void }) {
   const tasks = useTasks();
-  if (!window.krytocode?.tasks) return null;
   const running = tasks.filter(isActive).length;
   const waiting = tasks.some((t) => t.status === 'waiting');
   const review = tasks.filter((t) => t.status === 'review').length;
-  const label = waiting ? tr('A task needs you') : running ? tr('{running} running', { running }) : review ? tr('{review} to review', { review }) : tr('Tasks');
+  if (!window.krytocode?.tasks || !(running || waiting || review)) return null;
+  const label = waiting ? tr('A task needs you') : running ? tr('{running} running', { running }) : tr('{review} to review', { review });
   return (
-    <button type="button" onClick={onOpen} title={tr('Background tasks (Ctrl+Shift+T)')} aria-label={tr('Background tasks: {label}', { label })} className="chip shrink-0 text-xs">
-      <Star state={waiting || (review && !running) ? 'turn' : running ? 'working' : 'quiet'} size={14} />
-      <span className="hidden sm:inline">{label}</span>
+    <button type="button" onClick={onOpen} title={tr('Background tasks (Ctrl+Shift+T)')} aria-label={tr('Background tasks: {label}', { label })} className="menu-item text-mid">
+      <Icon name="bolt" /> <span className="min-w-0 flex-1 truncate">{label}</span>
+      <StateMark state={waiting || !running ? 'turn' : 'working'} />
     </button>
   );
 }

@@ -9,12 +9,12 @@ import { folderName } from '../../lib/workspace';
 import type { Model } from '../../types';
 import type { AutomationInput, AutomationSchedule, AutomationView, TaskView } from '../../types/ipc';
 import Icon from '../Icon';
-import { Star } from '../Tile';
+import StateMark from '../StateMark';
 import Modal from '../Modal';
 import Select from '../Select';
 import { STATUS_LABEL } from '../tasks/TaskBoard';
 import { msg, tr } from '../../lib/i18n';
-import type { StarState } from '../../lib/tiles';
+import type { State } from '../../lib/status';
 
 interface Props {
   list: AutomationView[];
@@ -83,11 +83,11 @@ function lastText(a: AutomationView, task: TaskView | undefined): { text: string
 }
 
 /** A failed check waits for the user; a finished AI task does too, until it is merged. */
-function starOf(a: AutomationView, task: TaskView | undefined): { state: StarState; seed: number } {
-  if (a.running || task?.status === 'running' || task?.status === 'queued') return { state: 'working', seed: 0 };
-  if (task?.status === 'waiting' || task?.status === 'review' || (a.kind === 'check' && a.last?.status === 'failed')) return { state: 'turn', seed: 0 };
-  if (a.last?.status === 'failed' || task?.status === 'failed') return { state: 'bad', seed: 0 };
-  return { state: a.last?.status === 'passed' || task?.status === 'merged' || task?.status === 'pushed' ? 'kept' : 'quiet', seed: 0 };
+function stateOf(a: AutomationView, task: TaskView | undefined): State {
+  if (a.running || task?.status === 'running' || task?.status === 'queued') return 'working';
+  if (task?.status === 'waiting' || task?.status === 'review' || (a.kind === 'check' && a.last?.status === 'failed')) return 'turn';
+  if (a.last?.status === 'failed' || task?.status === 'failed') return 'bad';
+  return a.last?.status === 'passed' || task?.status === 'merged' || task?.status === 'pushed' ? 'kept' : 'quiet';
 }
 
 function Row({ automation: a, task, onEdit, onFix, onOpenTask }: { automation: AutomationView; task: TaskView | undefined; onEdit: () => void; onFix: () => void; onOpenTask: (id: string) => void }) {
@@ -104,8 +104,8 @@ function Row({ automation: a, task, onEdit, onFix, onOpenTask }: { automation: A
 
   return (
     <li aria-label={title} className="grid gap-2 border-t border-line py-4">
-      <div className="flex items-start gap-4">
-        <Star {...starOf(a, task)} size={34} />
+      <div className="flex items-start gap-3">
+        <span className="grid h-5 w-3.5 shrink-0 place-items-center"><StateMark state={stateOf(a, task)} /></span>
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-semibold" title={a.kind === 'task' ? a.prompt : a.command}>{title}</h3>
           <p className="text-sm text-muted">

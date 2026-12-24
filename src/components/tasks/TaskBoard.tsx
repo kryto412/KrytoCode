@@ -4,8 +4,8 @@ import { PROVIDER_NAMES } from '../../lib/platform';
 import type { Model } from '../../types';
 import type { TaskDiff, TaskStatus, TaskView } from '../../types/ipc';
 import Icon from '../Icon';
-import { Star } from '../Tile';
-import type { StarState } from '../../lib/tiles';
+import StateMark from '../StateMark';
+import type { State } from '../../lib/status';
 import Markdown from '../Markdown';
 import Modal from '../Modal';
 import { msg, tr, trn } from '../../lib/i18n';
@@ -40,7 +40,7 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   pushed: msg('Pushed'),
 };
 
-const STATUS_STAR: Record<TaskStatus, StarState> = {
+const STATUS_MARK: Record<TaskStatus, State> = {
   queued: 'quiet',
   running: 'working',
   waiting: 'turn',
@@ -166,7 +166,7 @@ export default function TaskBoard({ workspaceDir, model, agentAbout, initialId =
               <button
                 type="submit"
                 disabled={Boolean(blocker) || starting || !prompt.trim()}
-                className="ml-auto rounded-full bg-accent px-4 py-1.5 text-xs font-medium text-accent-ink transition-opacity duration-150 hover:opacity-90 disabled:opacity-40"
+                className="ml-auto rounded-md bg-accent px-4 py-1.5 text-xs font-medium text-accent-ink transition-opacity duration-150 hover:opacity-90 disabled:opacity-40"
                 title={tr('Start (Ctrl+Enter)')}
               >
                 {starting ? tr('Starting…') : tr('Start task')}
@@ -196,7 +196,7 @@ export default function TaskBoard({ workspaceDir, model, agentAbout, initialId =
                       >
                         <span className="line-clamp-2 text-sm font-medium text-ink">{task.title}</span>
                         <span className="flex items-center gap-1.5 text-[11px]">
-                          <Star state={STATUS_STAR[task.status]} />
+                          <StateMark state={STATUS_MARK[task.status]} />
                           <span className={STATUS_TONE[task.status]}>{tr(STATUS_LABEL[task.status])}</span>
                           <span className="ml-auto text-muted">{elapsed(task, now)}</span>
                         </span>
@@ -265,7 +265,7 @@ function TaskDetail({ task, now, onClosed }: { task: TaskView; now: number; onCl
   return (
     <aside aria-label={tr('Task: {title}', { title: task.title })} className="flex min-h-[420px] w-full shrink-0 flex-col gap-3 rounded-2xl border border-line bg-raised/60 p-3 md:w-[44%]">
       <header className="flex items-start gap-3">
-        <Star state={STATUS_STAR[task.status]} size={26} />
+        <span className="pt-1"><StateMark state={STATUS_MARK[task.status]} /></span>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-medium text-ink">{task.title}</h3>
           <p className="mt-0.5 truncate text-[11px] text-muted" title={task.worktreePath}>

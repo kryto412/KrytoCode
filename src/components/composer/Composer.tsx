@@ -827,16 +827,16 @@ export default function Composer(props: Props) {
           {props.streaming ? (
             <div className="flex shrink-0 items-center gap-1">
               {text.trim() && (
-                <button type="button" aria-label={tr('Queue or send message')} title={tr('Queue / Send')} onClick={() => void send()} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink">
+                <button type="button" aria-label={tr('Queue or send message')} title={tr('Queue / Send')} onClick={() => void send()} className="grid size-7 shrink-0 place-items-center rounded-[.375rem] bg-accent text-accent-ink">
                   <Icon name="send" size={14} />
                 </button>
               )}
-              <button type="button" aria-label={tr('Stop generating')} title={tr('Stop generating')} onClick={props.onStop} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-raised text-ink">
+              <button type="button" aria-label={tr('Stop generating')} title={tr('Stop generating')} onClick={props.onStop} className="grid size-7 shrink-0 place-items-center rounded-[.375rem] bg-raised text-ink">
                 <Icon name="stop" size={14} />
               </button>
             </div>
           ) : (
-            <button type="button" aria-label={tr('Send')} onClick={() => void send()} disabled={!text.trim() || props.sendBlocked} className="grid size-[2.125rem] shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink disabled:bg-raised disabled:text-muted">
+            <button type="button" aria-label={tr('Send')} onClick={() => void send()} disabled={!text.trim() || props.sendBlocked} className="grid size-7 shrink-0 place-items-center rounded-[.375rem] bg-accent text-accent-ink disabled:bg-raised disabled:text-muted">
               <Icon name="send" />
             </button>
           )}

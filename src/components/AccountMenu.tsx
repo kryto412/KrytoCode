@@ -16,7 +16,7 @@ function readOldPhoto(): string {
   }
 }
 
-/** The account row at the bottom of the sidebar, with its menu. */
+/** The account picture at the bottom of the sidebar, with its menu. The row around it places the menu. */
 export default function AccountMenu({ onSettings }: { onSettings: (tab?: string) => void }) {
   const auth = useAuthState();
   const photo = usePhotoUpload();
@@ -81,7 +81,7 @@ export default function AccountMenu({ onSettings }: { onSettings: (tab?: string)
   return (
     <div
       ref={root}
-      className="relative p-2"
+      className="shrink-0"
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return;
         e.stopPropagation();
@@ -94,15 +94,12 @@ export default function AccountMenu({ onSettings }: { onSettings: (tab?: string)
       }}
     >
       {photo.input}
-      <button ref={trigger} type="button" className="menu-item min-h-11" aria-label={tr('Account: {name}', { name })} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
-        <Avatar auth={auth} />
-        <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
-        <span className="text-muted">
-          <Icon name="chevron" />
-        </span>
+      <button ref={trigger} type="button" className="icon-btn" aria-label={tr('Account: {name}', { name })} title={name} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+        <Avatar auth={auth} className="size-6 text-xs" />
       </button>
       {open && (
         <div className="absolute inset-x-2 bottom-full mb-1 grid gap-0.5 rounded-xl border border-line-strong bg-surface p-1.5 shadow-xl">
+          <p className="truncate px-2 pt-1 font-medium">{name}</p>
           {auth.email && <p className="truncate px-2 py-1 text-xs text-muted">{auth.email}</p>}
           {auth.user ? (
             <>

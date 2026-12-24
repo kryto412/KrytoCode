@@ -19,8 +19,8 @@ type Props = {
 /** The scrolling conversation log, with the heading of an empty one. */
 export default function ConversationStream({ streamRef, docked, forkedFrom, onJumpToParent, heading, hiddenCount, onShowEarlier, children }: Props) {
   return (
-    <div ref={streamRef} role="log" aria-label={tr('Conversation')} className={docked ? 'flex min-h-0 flex-[1_1_0] flex-col overflow-y-auto' : 'shrink-0 pt-[clamp(0.5rem,7vh,4rem)]'}>
-      <div className={`mx-auto flex w-full flex-col ${docked ? 'max-w-[45rem] gap-5 py-4' : 'max-w-[47.5rem] gap-3 pb-6'}`}>
+    <div ref={streamRef} role="log" aria-label={tr('Conversation')} className={docked ? 'flex min-h-0 flex-[1_1_0] flex-col overflow-y-auto' : 'shrink-0'}>
+      <div className={`mx-auto flex w-full flex-col ${docked ? 'max-w-[47.5rem] gap-4 pt-6 pb-4' : 'max-w-[40rem]'}`}>
         {forkedFrom && (
           <div className="flex items-center justify-center">
             <button
@@ -34,7 +34,7 @@ export default function ConversationStream({ streamRef, docked, forkedFrom, onJu
             </button>
           </div>
         )}
-        {heading !== undefined && <h1 className="text-[2.75rem] leading-[1.1] font-semibold tracking-[-0.025em] text-balance">{heading}</h1>}
+        {heading !== undefined && <h1 className="pb-3.5 text-[1.375rem] leading-[1.3] font-semibold text-balance">{heading}</h1>}
         {hiddenCount > 0 && (
           <button type="button" className="chip mx-auto text-xs" onClick={onShowEarlier}>
             {tr('Show earlier messages ({hiddenCount})', { hiddenCount })}

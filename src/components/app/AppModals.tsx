@@ -2,7 +2,7 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { AppModal } from '../../hooks/useGlobalShortcuts';
 import type { ToastState } from '../../hooks/useToast';
 import type { Catalog } from '../../lib/platform';
-import type { Agent, Model, Playbook, Prefs } from '../../types';
+import type { Agent, Model, Playbook, Prefs, Thread } from '../../types';
 import type { AutomationView } from '../../types/ipc';
 import Automations from '../automations/Automations';
 import CommandPaletteModal from '../CommandPaletteModal';
@@ -41,6 +41,9 @@ type Props = {
   setToast: Dispatch<SetStateAction<ToastState | null>>;
   automations: AutomationView[];
   onFixCheck: (automation: AutomationView) => void;
+  threads: Thread[];
+  onOpenThread: (id: string) => void;
+  onSideChat: () => void;
 };
 
 /** Settings, custom agent, command palette, playbook and checkpoint diff dialogs. */
@@ -74,6 +77,9 @@ export default function AppModals({
   setToast,
   automations,
   onFixCheck,
+  threads,
+  onOpenThread,
+  onSideChat,
 }: Props) {
   const [taskId, setTaskId] = useState<string | null>(null);
   return (
@@ -111,6 +117,10 @@ export default function AppModals({
           activeTheme={prefs.theme}
           sidebarOpen={sidebar}
           zenMode={zen}
+          threads={threads}
+          onOpenThread={onOpenThread}
+          onSideChat={onSideChat}
+          onOpenAutomations={window.krytocode?.automations ? () => setModal('automations') : undefined}
           onNewChat={newChat}
           onNewWorktree={workspaceDir && window.krytocode?.worktrees ? () => void newWorktree() : undefined}
           onOpenTasks={window.krytocode?.tasks ? () => setModal('tasks') : undefined}

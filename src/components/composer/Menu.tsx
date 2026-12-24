@@ -65,8 +65,18 @@ export default function Menu({ label, trigger, triggerClass = 'chip', up, align 
       if (target?.closest('[data-model-context-menu]')) return;
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
+    // The item that had focus can go away (a page of the menu closing), which leaves focus on the page itself.
+    const escape = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.activeElement !== document.body) return;
+      setOpen(false);
+      button.current?.focus();
+    };
     document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
   }, [open]);
 
   const close = () => {

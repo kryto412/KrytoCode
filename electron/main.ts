@@ -19,11 +19,11 @@ function createWindow() {
     height: 900,
     minWidth: 1080,
     minHeight: 640,
-    backgroundColor: '#0e1c2e',
+    backgroundColor: '#18191b',
     autoHideMenuBar: true,
     title: 'KrytoCode',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#0e1c2e', symbolColor: '#F2F3F5', height: 48 },
+    titleBarOverlay: { color: '#18191b', symbolColor: '#ededef', height: 43 },
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -52,7 +52,7 @@ function createWindow() {
 function setTitlebarTheme(color: string, symbolColor: string) {
   if (process.platform === 'darwin' || !mainWin || mainWin.isDestroyed()) return;
   mainWin.setBackgroundColor(color);
-  mainWin.setTitleBarOverlay({ color, symbolColor, height: 48 });
+  mainWin.setTitleBarOverlay({ color, symbolColor, height: 43 });
 }
 
 function createQuickAskWindow(): BrowserWindow {

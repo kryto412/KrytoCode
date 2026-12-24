@@ -55,7 +55,7 @@ export default function ProjectBar({ part, workspaceDir, onWorkspace, recent, on
         trigger={
           <>
             <Icon name="folder" size={16} />
-            <span className="truncate">{workspaceDir ? nameOf(workspaceDir) : tr('No Project')}</span>
+            <span className="truncate">{workspaceDir ? nameOf(workspaceDir) : tr('Choose a project')}</span>
             <Icon name="chevron" size={12} />
           </>
         }

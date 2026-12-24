@@ -17,7 +17,7 @@ export const AGENTS: Agent[] = [
 export const THREADS: Thread[] = [];
 
 export const DEFAULT_PREFS: Prefs = {
-  theme: 'samarkand',
+  theme: 'quiet',
   permission: 'ask',
   autoSkills: true,
   skillModes: {},

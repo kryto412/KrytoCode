@@ -3,6 +3,8 @@ import { useEffect, type Dispatch, type SetStateAction } from 'react';
 export type AppModal = 'settings' | 'agent' | 'palette' | 'playbook' | 'tasks' | 'automations' | null;
 
 type Setters = {
+  /** Called from a listener that is set once, so it must only use setters and refs. */
+  newChat: () => void;
   setVoiceSignal: Dispatch<SetStateAction<number>>;
   setSideChat: Dispatch<SetStateAction<boolean>>;
   setZen: Dispatch<SetStateAction<boolean>>;
@@ -11,7 +13,7 @@ type Setters = {
 };
 
 /** Window-wide Ctrl/Cmd shortcuts. Ignored while a dialog is open. */
-export function useGlobalShortcuts({ setVoiceSignal, setSideChat, setZen, setSidebar, setModal }: Setters) {
+export function useGlobalShortcuts({ newChat, setVoiceSignal, setSideChat, setZen, setSidebar, setModal }: Setters) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('dialog[open]')) return;
@@ -37,7 +39,8 @@ export function useGlobalShortcuts({ setVoiceSignal, setSideChat, setZen, setSid
         return;
       }
       if (e.shiftKey) return;
-      if (key === 'b') setSidebar((open) => !open);
+      if (key === 'n') newChat();
+      else if (key === 'b') setSidebar((open) => !open);
       else if (key === 'k') setModal('palette');
       else if (key === ',') setModal('settings');
       else return;

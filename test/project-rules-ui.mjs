@@ -119,7 +119,7 @@ app.whenReady().then(async () => {
       await wait(`() => Boolean(${target})`);
       await run(`${target}.click()`);
     };
-    await click('Allow this edit');
+    await click('Allow');
     const summary = '[aria-label="Edit summary"]';
     await wait(`() => /1 file changed.*Project check not run/s.test(document.querySelector('${summary}')?.innerText ?? '')`);
     const checkButton = () => click('Run project check', `${summary} button`);

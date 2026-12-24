@@ -41,13 +41,13 @@ assert.deepEqual(problems, []);
 // Which language Windows asks for; everything that is not Uzbek or Russian is English.
 assert.deepEqual(['uz-Latn-UZ', 'uz-Cyrl-UZ', 'ru', 'ru-RU', 'en-US', 'de', ''].map(languageOf), ['uz', 'uz', 'ru', 'ru', 'en', 'en', 'en']);
 
-assert.equal(tr('Allow this edit'), 'Allow this edit', 'English outside the app');
+assert.equal(tr('Allow'), 'Allow', 'English outside the app');
 assert.equal(answerIn(), '');
 const files_ = (n) => trn(n, '{n} file changed', '{n} files changed');
 assert.deepEqual([1, 2].map(files_), ['1 file changed', '2 files changed']);
 
 setLanguage('ru');
-assert.equal(tr('Allow this edit'), 'Разрешить эту правку');
+assert.equal(tr('Allow'), 'Разрешить');
 assert.equal(tr('A text nobody translated'), 'A text nobody translated');
 assert.deepEqual([1, 2, 5, 11, 21].map(files_), ['Изменён 1 файл', 'Изменено 2 файла', 'Изменено 5 файлов', 'Изменено 11 файлов', 'Изменён 21 файл']);
 assert.equal(describeSteps(['read_file a.mjs:1-3', 'read_file b.mjs:1-3'])[0].title, 'Файлы прочитаны: a.mjs и b.mjs');
@@ -56,7 +56,7 @@ assert.match(whenText(new Date(2026, 11, 25, 9).getTime(), new Date(2026, 11, 23
 assert.match(answerIn(), /Russian/);
 
 setLanguage('uz');
-assert.equal(tr('Allow this edit'), 'Bu tahrirga ruxsat berish');
+assert.equal(tr('Allow'), 'Ruxsat berish');
 assert.equal(files_(3), '3 ta fayl o‘zgardi');
 assert.equal(scheduleText({ every: 'week', day: 1, time: '09:00' }), 'Har dushanba, soat 09:00');
 assert.match(answerIn(), /Uzbek/);
